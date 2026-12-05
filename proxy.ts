@@ -1,0 +1,70 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/env";
+
+// Pages anyone can open without signing in.
+const PUBLIC = ["/", "/auth/callback", "/reset-password"];
+// Two-step sign-in: set up or enter the authenticator app code.
+const MFA = "/mfa";
+
+/**
+ * Keeps the Supabase session fresh on every request and does the optimistic
+ * redirects: signed-out visitors go to the sign-in page, signed-in users who
+ * have not entered their authenticator code yet go to /mfa, and fully signed-in
+ * users skip both. Real access control is Row Level Security in the database,
+ * which also refuses sessions without two-step sign-in.
+ */
+export async function proxy(request: NextRequest) {
+  if (!supabaseConfigured) return NextResponse.next({ request });
+
+  let response = NextResponse.next({ request });
+
+  const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet, headers) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        Object.entries(headers ?? {}).forEach(([key, value]) => response.headers.set(key, value));
+      },
+    },
+  });
+
+  // Validates the token (and refreshes it when needed). Don't put code between
+  // createServerClient and this call.
+  const { data } = await supabase.auth.getClaims();
+  const signedIn = Boolean(data?.claims?.sub);
+  // "aal2" once the authenticator code was entered in this session.
+  const verified = data?.claims?.aal === "aal2";
+  const path = request.nextUrl.pathname;
+  const isPublic = PUBLIC.includes(path);
+
+  const redirectTo = (to: string) => {
+    const url = request.nextUrl.clone();
+    url.pathname = to;
+    url.search = "";
+    const res = NextResponse.redirect(url);
+    response.cookies.getAll().forEach((c) => res.cookies.set(c));
+    return res;
+  };
+
+  if (!signedIn) return isPublic ? response : redirectTo("/");
+  // Email links and password reset still work; everything else waits for the code.
+  if (!verified) return path === MFA || (isPublic && path !== "/") ? response : redirectTo(MFA);
+  if (path === "/" || path === MFA) return redirectTo("/dashboard");
+  return response;
+}
+
+export const config = {
+  // Everything except static files and images.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|Team Cargo design/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+};
