@@ -19,6 +19,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { toast } from "@/lib/toast";
 import { addShift, fillFromUsual, publishWeek, updateShift, type TextKind } from "./actions";
 import { Board } from "./Board";
+import { ConfirmHoursDialog } from "./ConfirmHoursDialog";
 import { DayDialog } from "./DayDialog";
 import { DriverPanel } from "./DriverPanel";
 import { DriverWeekDialog } from "./DriverWeekDialog";
@@ -37,6 +38,7 @@ type Open =
   | { kind: "fill" }
   | { kind: "publish" }
   | { kind: "text"; textKind: TextKind }
+  | { kind: "confirm" }
   | null;
 
 const CUBE = (
@@ -71,6 +73,8 @@ export function PlanningView(data: PlanningData) {
   for (const d of data.days)
     openSpots += Math.max(0, d.needed - data.shifts.filter((s) => s.depotId === d.depotId && s.day === d.day).length);
   const placed = data.drivers.filter((d) => d.placements.length > 0);
+  // Planned shifts from today back that still need their hours confirmed.
+  const toConfirm = data.shifts.filter((s) => s.status === "planned" && s.day <= week.today).length;
   const answered = placed.filter((d) => d.link?.answeredAt).length;
   const tiles = [
     { value: needed, label: t.tiles.needed },
@@ -192,6 +196,22 @@ export function PlanningView(data: PlanningData) {
               {t.fill}
             </button>
           )}
+          {data.canConfirm && week.monday <= week.today && (
+            <button
+              type="button"
+              className="btn2"
+              onClick={() => setOpen({ kind: "confirm" })}
+              aria-label={toConfirm > 0 ? t.confirm.buttonCount(toConfirm) : undefined}
+              style={{ ...toolBtn, display: "inline-flex", alignItems: "center", gap: 8 }}
+            >
+              {t.confirm.button}
+              {toConfirm > 0 && (
+                <span aria-hidden="true" style={badge}>
+                  {toConfirm}
+                </span>
+              )}
+            </button>
+          )}
           {canEdit && week.publishedAt && (
             <button type="button" className="btn2" onClick={() => setOpen({ kind: "text", textKind: "schedule" })} style={toolBtn}>
               {t.sms.textSchedule}
@@ -296,6 +316,9 @@ export function PlanningView(data: PlanningData) {
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === "confirm" && (
+        <ConfirmHoursDialog data={data} look={look} days={days} initialDay={null} onClose={() => setOpen(null)} />
+      )}
       {open?.kind === "standard" && <StandardWeekDialog depots={depots} canEdit={canEdit} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "driver" && look.drivers.get(open.driverId) && (
         <DriverWeekDialog
@@ -372,4 +395,16 @@ const note: CSSProperties = {
   background: "var(--chip)",
   color: "var(--text2)",
   fontSize: 13,
+};
+
+const badge: CSSProperties = {
+  minWidth: 22,
+  height: 22,
+  padding: "0 6px",
+  borderRadius: 11,
+  background: "var(--warn-bg)",
+  color: "var(--warn)",
+  font: `700 12px ${F.body}`,
+  display: "inline-grid",
+  placeItems: "center",
 };
