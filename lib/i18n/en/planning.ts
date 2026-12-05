@@ -46,6 +46,9 @@ const en = {
     changedSince: "Changed since publishing",
     noVan: "No van",
     noRoute: "No route",
+    /** "Worked 8,5 h" (the number comes formatted) */
+    worked: (h: string) => `Worked ${h} h`,
+    noShow: "No-show",
   },
   legend: {
     full: "Full",
@@ -122,6 +125,9 @@ const en = {
     removed: "Taken off this day.",
     saved: "Saved.",
     added: (name: string) => `${name} is planned.`,
+    /** "8,5" comes formatted. */
+    confirmedNote: (h: string) => `Confirmed as worked: ${h} hours. Change it under Confirm hours.`,
+    noShowNote: "Marked as a no-show. Change it under Confirm hours.",
   },
   day: {
     title: (depot: string, day: string) => `${depot} · ${day}`,
@@ -187,6 +193,42 @@ const en = {
     unpublished: "Publish the week first, then text the schedule.",
     session: "Your session has ended. Sign in again.",
   },
+  confirm: {
+    button: "Confirm hours",
+    /** "Confirm hours (12)" for the button's label to screen readers */
+    buttonCount: (n: number) => `Confirm hours: ${count(n, "shift", "shifts")} to confirm`,
+    /** "Confirm hours · Mon 7 Dec" */
+    title: (day: string) => `Confirm hours · ${day}`,
+    intro: "Check each planned shift. Worked hours go to the Hours page, where they are approved like the rest.",
+    day: "Day",
+    /** "Mon 7 Dec · 3 to confirm" / "Mon 7 Dec · done" */
+    dayOption: (day: string, open: number) => (open > 0 ? `${day} · ${open} to confirm` : `${day} · done`),
+    noShifts: "Nobody was planned this day.",
+    worked: "Worked",
+    noShow: "No-show",
+    notYet: "Not yet",
+    outcome: (name: string) => `${name}: worked, no-show or not yet`,
+    start: "Start",
+    end: "End",
+    break: "Break",
+    minutes: "min",
+    /** "8,5 h" (formatted) */
+    hours: (h: string) => `${h} h`,
+    total: (h: string) => `Total ${h} h`,
+    breakHint: "Breaks follow the Working Hours Act: 30 minutes after 5.5 hours, 45 after 10.",
+    approved: "Approved on the Hours page. Undo the approval there to change it.",
+    allWorked: "Mark the rest as worked",
+    save: (n: number) => (n === 0 ? "Nothing changed" : `Save ${count(n, "shift", "shifts")}`),
+    saving: "Saving…",
+    saved: (n: number) => `${count(n, "shift", "shifts")} saved. Worked hours are on the Hours page.`,
+    notAllowed: 'Confirming hours needs Planning "edit" and Hours "edit".',
+    nothing: "Nothing to save.",
+    needTimes: "Enter a start and end time for every worked shift.",
+    badBreak: "Enter the break in minutes, from 0 to 600.",
+    badHours: "Check the times: hours worked must be more than 0 and at most 24.",
+    future: "Hours can be confirmed from the day itself on.",
+    approvedError: "Some hours were approved in the meantime. Reload the page.",
+  },
   fillDialog: {
     title: "Fill from usual?",
     body: "Each depot gets its own drivers (their placement there) on the days they said yes, with their usual route and van, until the depot has enough. Days before today are skipped and nobody is planned twice on a day.",
@@ -235,6 +277,7 @@ const en = {
     invalidNeeded: "Enter a number of drivers from 0 to 500.",
     alreadyThere: "This driver is already planned at this depot that day.",
     gone: "This shift no longer exists. Reload the page.",
+    settled: "This shift is already confirmed. Change it under Confirm hours.",
     save: (m: string) => `Could not save: ${m}`,
   },
 };
