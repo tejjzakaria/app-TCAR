@@ -21,6 +21,17 @@ export type NewPerson = { name: string; email: string };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const smallBtn = {
+  height: 32,
+  padding: "0 12px",
+  borderRadius: 10,
+  border: "1px solid var(--line)",
+  background: "var(--field)",
+  color: "var(--text)",
+  font: `600 13px ${F.body}`,
+  cursor: "pointer",
+} as const;
+
 /** `text` with its first `part` in bold. */
 function withBold(text: string, part: string) {
   const at = text.indexOf(part);
@@ -39,7 +50,8 @@ function withBold(text: string, part: string) {
  * "Start from" fills the grid from a template, to adjust from there.
  * With readOnly (your own access, or without full access) it only shows.
  * With create it adds someone: their name and email first, and once added,
- * what is left to do before they can sign in.
+ * what is left to do before they can sign in. With onInvite it can also email
+ * them the Supabase sign-in invite.
  */
 export function AccessDialog({
   name,
@@ -48,6 +60,7 @@ export function AccessDialog({
   create,
   note,
   onSave,
+  onInvite,
   onClose,
 }: {
   name: string;
@@ -58,6 +71,8 @@ export function AccessDialog({
   note?: string;
   /** Resolves to an error, or null when saved. `person` is the name and email typed in create mode. */
   onSave?: (next: Permissions, person: NewPerson) => Promise<string | null>;
+  /** Create mode: email the sign-in invite. Resolves to an error, or null when sent. */
+  onInvite?: (email: string) => Promise<string | null>;
   onClose: () => void;
 }) {
   const ta = useT("access");
@@ -74,6 +89,8 @@ export function AccessDialog({
   const [person, setPerson] = useState<NewPerson>({ name: "", email: "" });
   const [added, setAdded] = useState<NewPerson | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sendInvite, setSendInvite] = useState(Boolean(onInvite));
+  const [invite, setInvite] = useState<{ state: "idle" | "sending" | "sent" | "failed"; error?: string }>({ state: "idle" });
   const locked = readOnly || busy;
   const who = create ? person.name.trim() || t.newMember : name;
 
@@ -97,8 +114,17 @@ export function AccessDialog({
     const err = await onSave({ fullAccess, access }, typed);
     setBusy(false);
     if (err) setError(err);
-    else if (create) setAdded(typed);
-    else onClose();
+    else if (create) {
+      setAdded(typed);
+      if (onInvite && sendInvite) void invitePerson(typed.email);
+    } else onClose();
+  };
+
+  const invitePerson = async (email: string) => {
+    if (!onInvite) return;
+    setInvite({ state: "sending" });
+    const err = await onInvite(email);
+    setInvite(err ? { state: "failed", error: err } : { state: "sent" });
   };
 
   const copyEmail = async () => {
@@ -159,7 +185,7 @@ export function AccessDialog({
               {added ? t.addedTitle(added.name) : create ? t.addTitle : t.accessTitle(name)}
             </h2>
             <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-              {added ? t.oneMoreStep : accessSummary({ fullAccess, access }, ta)}
+              {added ? (invite.state === "sent" ? t.sentSubtitle : t.oneMoreStep) : accessSummary({ fullAccess, access }, ta)}
             </div>
           </div>
           <button
@@ -198,30 +224,46 @@ export function AccessDialog({
             <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 12 }}>
               {[
                 {
-                  title: t.step1Title,
-                  body: (
-                    <>
-                      {withBold(t.step1Body(added.email), added.email)}
-                      <div style={{ marginTop: 8 }}>
-                        <button
-                          type="button"
-                          onClick={() => void copyEmail()}
-                          style={{
-                            height: 32,
-                            padding: "0 12px",
-                            borderRadius: 10,
-                            border: "1px solid var(--line)",
-                            background: "var(--field)",
-                            color: "var(--text)",
-                            font: `600 13px ${F.body}`,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {copied ? t.emailCopied : t.copyEmail}
-                        </button>
-                      </div>
-                    </>
-                  ),
+                  title:
+                    invite.state === "sending"
+                      ? t.sendingTitle
+                      : invite.state === "sent"
+                        ? t.sentTitle(added.email)
+                        : invite.state === "failed"
+                          ? t.notSentTitle
+                          : t.step1Title,
+                  body:
+                    invite.state === "sending" ? (
+                      t.sendingBody
+                    ) : invite.state === "sent" ? (
+                      <>
+                        {t.sentBody}
+                        <div style={{ marginTop: 8 }}>
+                          <button type="button" onClick={() => void invitePerson(added.email)} style={smallBtn}>
+                            {t.sendAgain}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {invite.state === "failed" && (
+                          <span role="alert" style={{ display: "block", color: "var(--crit)", fontWeight: 600, marginBottom: 4 }}>
+                            {invite.error}
+                          </span>
+                        )}
+                        {withBold(onInvite ? t.step1BodyInvite(added.email) : t.step1Body(added.email), added.email)}
+                        <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          {onInvite && (
+                            <button type="button" onClick={() => void invitePerson(added.email)} style={smallBtn}>
+                              {invite.state === "failed" ? t.tryAgain : t.sendInvite}
+                            </button>
+                          )}
+                          <button type="button" onClick={() => void copyEmail()} style={smallBtn}>
+                            {copied ? t.emailCopied : t.copyEmail}
+                          </button>
+                        </div>
+                      </>
+                    ),
                 },
                 {
                   title: t.step2Title,
@@ -302,6 +344,17 @@ export function AccessDialog({
                   />
                   <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>{t.emailHint}</span>
                 </label>
+                {onInvite && (
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <Checkbox
+                      checked={sendInvite}
+                      onChange={setSendInvite}
+                      disabled={busy}
+                      label={<span style={{ fontWeight: 600 }}>{t.inviteNow}</span>}
+                      hint={t.inviteNowHint}
+                    />
+                  </div>
+                )}
               </div>
             )}
             {note && (
@@ -450,7 +503,7 @@ export function AccessDialog({
                 opacity: busy || !changed ? 0.6 : 1,
               }}
             >
-              {create ? (busy ? t.adding : t.add) : t.save}
+              {create ? (busy ? t.adding : onInvite && sendInvite ? t.addAndInvite : t.add) : t.save}
             </button>
           )}
         </div>

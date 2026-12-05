@@ -19,7 +19,7 @@ import { useRowKit } from "@/components/table/useRowKit";
 import type { FieldValue } from "@/lib/tables/types";
 import { accessSummary, TEMPLATES, type Access, type Permissions } from "@/lib/access";
 import { useT } from "@/lib/i18n/client";
-import { addMember, saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
+import { addMember, inviteMember, saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
 import { AccessDialog, type NewPerson } from "./AccessDialog";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
 
@@ -196,6 +196,11 @@ export function SettingsView({
 
   const addPerson = async (next: Permissions, person: NewPerson): Promise<string | null> => {
     const res = await call(() => addMember({ ...person, ...next }), t.unreachable);
+    return res.ok ? null : res.error;
+  };
+
+  const invitePerson = async (email: string): Promise<string | null> => {
+    const res = await call(() => inviteMember(email), t.unreachable);
     return res.ok ? null : res.error;
   };
 
@@ -600,6 +605,7 @@ export function SettingsView({
                     name=""
                     initial={{ fullAccess: false, access: {} }}
                     onSave={addPerson}
+                    onInvite={invitePerson}
                     onClose={() => setAdding(false)}
                   />
                 )}
