@@ -1,0 +1,351 @@
+"use client";
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { may, type AreaKey, type Permissions } from "@/lib/access";
+import { F } from "@/lib/fonts";
+import { Icon, ICONS } from "./Icon";
+
+export type SidebarUser = { name: string; initials: string } & Permissions;
+/** Live counts for the nav badges, keyed by link. A missing count hides the badge. */
+export type SidebarCounts = Partial<Record<"/drivers" | "/applications" | "/documents", number>>;
+
+type Item = {
+  href: string;
+  label: string;
+  d: string;
+  badgeKey?: keyof SidebarCounts;
+  badgeBg?: string;
+  badgeFg?: string;
+  /** Shown to people who may at least view this area (lib/access.ts). */
+  area?: AreaKey;
+};
+
+const GROUPS: { label: string; items: Item[] }[] = [
+  {
+    label: "OVERVIEW",
+    items: [
+      { href: "/dashboard", label: "Dashboard", d: ICONS.dashboard },
+      { href: "/reports", label: "Reports", d: ICONS.reports, area: "reports" },
+    ],
+  },
+  {
+    label: "PEOPLE",
+    items: [
+      { href: "/drivers", label: "Drivers", d: ICONS.drivers, area: "drivers", badgeKey: "/drivers" },
+      {
+        href: "/applications",
+        label: "Applications",
+        area: "applications",
+        d: ICONS.applications,
+        badgeKey: "/applications",
+        badgeBg: "#D4F25A",
+        badgeFg: "#1B2A06",
+      },
+      {
+        href: "/documents",
+        label: "Documents",
+        area: "documents",
+        d: ICONS.documents,
+        badgeKey: "/documents",
+        badgeBg: "var(--crit-bg)",
+        badgeFg: "var(--crit)",
+      },
+      { href: "/leave", label: "Leave", d: ICONS.leave, area: "leave" },
+    ],
+  },
+  {
+    label: "OPERATIONS",
+    items: [
+      { href: "/planning", label: "Planning", d: ICONS.planning, area: "planning" },
+      { href: "/placements", label: "Placements", d: ICONS.placements, area: "placements" },
+      { href: "/partners", label: "Partners", d: ICONS.partners, area: "partners" },
+      { href: "/fleet", label: "Fleet", d: ICONS.fleet, area: "fleet" },
+    ],
+  },
+  {
+    label: "FINANCE",
+    items: [
+      { href: "/hours", label: "Hours", d: ICONS.hours, area: "hours" },
+      { href: "/partner-work", label: "Partner work", d: ICONS.route, area: "partner_work" },
+      { href: "/invoicing", label: "Invoicing", d: ICONS.invoicing, area: "invoicing" },
+      { href: "/deductions", label: "Deductions", d: ICONS.deductions, area: "deductions" },
+      { href: "/bank", label: "Bank", d: ICONS.bank, area: "bank" },
+    ],
+  },
+  {
+    label: "SYSTEM",
+    items: [
+      { href: "/logs", label: "Logs", d: ICONS.logs, area: "logs" },
+      { href: "/settings", label: "Settings", d: ICONS.settings },
+    ],
+  },
+];
+
+// ── Folded sections, remembered in this browser ─────────────────────────────
+
+const FOLD_KEY = "tc-side-folded";
+const FOLD_EVENT = "tc-side-folded-change";
+const NONE: readonly string[] = [];
+let foldCache: { raw: string | null; value: readonly string[] } = { raw: null, value: NONE };
+
+function readFolded(): readonly string[] {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(FOLD_KEY);
+  } catch {
+    return foldCache.value;
+  }
+  if (raw === foldCache.raw) return foldCache.value;
+  let value: readonly string[] = NONE;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) value = parsed.filter((x): x is string => typeof x === "string");
+  } catch {
+    // A broken value: start with every section open.
+  }
+  foldCache = { raw, value };
+  return value;
+}
+
+function writeFolded(next: readonly string[]) {
+  try {
+    localStorage.setItem(FOLD_KEY, JSON.stringify(next));
+  } catch {
+    foldCache = { raw: null, value: next };
+  }
+  window.dispatchEvent(new Event(FOLD_EVENT));
+}
+
+function subscribeFolded(cb: () => void) {
+  window.addEventListener(FOLD_EVENT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(FOLD_EVENT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+type SidebarProps = { user?: SidebarUser; counts?: SidebarCounts };
+
+/** The sidebar for the current page. Must render inside <Suspense> (it reads the URL). */
+export function Sidebar(props: SidebarProps) {
+  return <SidebarView {...props} pathname={usePathname()} />;
+}
+
+/**
+ * The sidebar itself. With pathname null (the placeholder while the sidebar
+ * loads) no link is marked active, so it can be prerendered for every route.
+ */
+export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pathname: string | null }) {
+  const navRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null);
+  const placed = useRef(false);
+  const folded = useSyncExternalStore(subscribeFolded, readFolded, () => NONE);
+
+  // While the sidebar loads (no user yet) every page but the log is listed.
+  const visible = (it: Item) => !it.area || (user ? may(user, it.area) : it.area !== "logs");
+  const isOn = (it: Item) => pathname !== null && (pathname === it.href || pathname.startsWith(it.href + "/"));
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
+  const activeGroup = groups.find((g) => g.items.some(isOn))?.label;
+
+  // Going to a page in a folded section opens that section.
+  useEffect(() => {
+    if (activeGroup && readFolded().includes(activeGroup)) writeFolded(readFolded().filter((l) => l !== activeGroup));
+  }, [activeGroup]);
+
+  const toggle = (label: string) => {
+    const now = readFolded();
+    writeFolded(now.includes(label) ? now.filter((l) => l !== label) : [...now, label]);
+  };
+
+  // One indicator bar that slides to the active link, and follows it while sections fold.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const bar = barRef.current;
+    if (!nav || !bar) return;
+    const place = (animate: boolean) => {
+      const active = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!active || active.closest('[data-open="false"]')) {
+        bar.style.opacity = "0";
+        return;
+      }
+      const top = active.getBoundingClientRect().top - nav.getBoundingClientRect().top + 11;
+      bar.style.transition = animate && placed.current ? "transform .5s var(--ease-spring), opacity .2s" : "opacity .2s";
+      bar.style.transform = `translateY(${top}px)`;
+      bar.style.opacity = "1";
+      placed.current = true;
+    };
+    place(true);
+    const ro = new ResizeObserver(() => place(false));
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [pathname, folded]);
+
+  return (
+    <aside
+      className="side"
+      style={{
+        width: 248,
+        height: "calc(100vh - 32px)",
+        flex: "none",
+        borderRadius: 28,
+        padding: "22px 14px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 20,
+        overflowY: "auto",
+        background: "var(--side-bg)",
+        backdropFilter: "blur(28px) saturate(1.6)",
+        WebkitBackdropFilter: "blur(28px) saturate(1.6)",
+        border: "1px solid var(--glass-line)",
+        boxShadow: "var(--glass-sh)",
+        color: "var(--text)",
+      }}
+    >
+      <Link
+        href="/dashboard"
+        aria-label="Team Cargo dashboard"
+        style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 8px", textDecoration: "none", color: "var(--text)" }}
+      >
+        <Image src="/brand/mark.png" alt="" width={34} height={34} style={{ height: 34, width: "auto" }} priority />
+        {/* Two-line lockup: the wordmark, and what this is in the section-heading style below it. */}
+        <span style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <span style={{ font: `700 14px ${F.display}`, letterSpacing: ".14em", lineHeight: 1 }}>
+            TEAM <span style={{ color: "var(--green)" }}>CARGO</span>
+          </span>
+          <span style={{ font: `500 10px ${F.mono}`, letterSpacing: ".23em", lineHeight: 1, color: "var(--muted)", whiteSpace: "nowrap" }}>
+            MANAGEMENT PORTAL
+          </span>
+        </span>
+      </Link>
+
+      <nav ref={navRef} aria-label="Main" style={{ position: "relative", flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
+        <span
+          ref={barRef}
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: -2,
+            top: 0,
+            width: 4,
+            height: 18,
+            borderRadius: 4,
+            background: "var(--bar)",
+            opacity: 0,
+            transition: "transform .5s var(--ease-spring), opacity .2s",
+          }}
+        />
+        {groups.map((g) => {
+          const open = !folded.includes(g.label);
+          const id = `side-${g.label.toLowerCase()}`;
+          // While folded, the badges that ask for attention (not plain totals) show on its heading.
+          const hidden = open ? [] : g.items.filter((it) => it.badgeKey && it.badgeBg && counts[it.badgeKey]);
+          return (
+            <div key={g.label} style={{ display: "flex", flexDirection: "column" }}>
+              <button
+                type="button"
+                className="side-head"
+                onClick={() => toggle(g.label)}
+                aria-expanded={open}
+                aria-controls={id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  height: 26,
+                  margin: "0 4px 4px",
+                  padding: "0 8px",
+                  border: 0,
+                  borderRadius: 8,
+                  background: "transparent",
+                  font: `500 10px ${F.mono}`,
+                  letterSpacing: ".16em",
+                  color: "var(--muted)",
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                <span style={{ flex: 1 }}>{g.label}</span>
+                {hidden.map((it) => (
+                  <span
+                    key={it.href}
+                    title={it.label}
+                    style={{
+                      font: `600 10px ${F.body}`,
+                      letterSpacing: 0,
+                      padding: "1px 6px",
+                      borderRadius: 99,
+                      background: it.badgeBg,
+                      color: it.badgeFg,
+                    }}
+                  >
+                    {counts[it.badgeKey!]!.toLocaleString("en-US")}
+                  </span>
+                ))}
+                <Icon
+                  d={ICONS.chevronDown}
+                  size={13}
+                  strokeWidth={2.2}
+                  style={{ transition: "transform .25s", transform: open ? "none" : "rotate(-90deg)" }}
+                />
+              </button>
+              <div id={id} className="side-fold" data-open={open}>
+                <div inert={!open} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  {g.items.map((it) => {
+                    const on = isOn(it);
+                    return (
+                      <Link
+                        key={it.href}
+                        href={it.href}
+                        className="nv"
+                        aria-current={on ? "page" : undefined}
+                        style={{
+                          position: "relative",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 12,
+                          height: 40,
+                          flex: "none",
+                          padding: "0 12px",
+                          borderRadius: 13,
+                          textDecoration: "none",
+                          fontSize: 14,
+                          fontWeight: on ? 700 : 500,
+                          color: on ? "var(--green)" : "var(--text2)",
+                        }}
+                      >
+                        <Icon d={it.d} style={{ color: on ? "var(--green)" : "var(--muted)" }} />
+                        <span style={{ flex: 1 }}>{it.label}</span>
+                        {it.badgeKey && counts[it.badgeKey] ? (
+                          <span
+                            style={{
+                              font: `600 11px ${F.body}`,
+                              padding: "2px 7px",
+                              borderRadius: 99,
+                              background: it.badgeBg ?? "var(--chip)",
+                              color: it.badgeFg ?? "var(--text)",
+                            }}
+                          >
+                            {counts[it.badgeKey]!.toLocaleString("en-US")}
+                          </span>
+                        ) : null}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </nav>
+    </aside>
+  );
+}
