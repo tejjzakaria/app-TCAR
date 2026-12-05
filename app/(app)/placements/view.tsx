@@ -1,0 +1,565 @@
+"use client";
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import { useState } from "react";
+import { CountUp } from "@/components/CountUp";
+import { Topbar } from "@/components/Topbar";
+import { EmptyAction, EmptyRow } from "@/components/EmptyState";
+import { ICONS } from "@/components/Icon";
+import { Pagination, usePagination } from "@/components/Pagination";
+import { SearchBox } from "@/components/SearchBox";
+import { Select } from "@/components/Select";
+import { useRowKit } from "@/components/table/useRowKit";
+import { matches } from "@/lib/search";
+import { F } from "@/lib/fonts";
+import type { FieldValue } from "@/lib/tables/types";
+import styles from "./styles.module.css";
+
+// ── Timeline helpers (18 months, from 11 months before the current month) ─
+
+export type Ymd = [number, number, number];
+/** First month shown on the timeline. */
+type Win = { y: number; m: number };
+
+const SPAN = 18;
+const BACK = 11;
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The timeline window for a given "today" (ISO date). */
+const windowOf = (today: string): Win => {
+  const t = +today.slice(0, 4) * 12 + (+today.slice(5, 7) - 1) - BACK;
+  return { y: Math.floor(t / 12), m: (t % 12) + 1 };
+};
+/** Month offset of `[y, m, d]` from the start of the window. */
+const idx = (w: Win, [y, m, d]: Ymd) => (y - w.y) * 12 + (m - w.m) + (d - 1) / 30;
+const pct = (v: number) => ((Math.max(0, Math.min(SPAN, v)) / SPAN) * 100).toFixed(2) + "%";
+const lbl = (a: Ymd | null) => (a ? `${a[2]} ${MON[a[1] - 1]} ${a[0]}` : "Ongoing");
+/** Month `i` of the window as [year, month]. */
+const monthAt = (w: Win, i: number): [number, number] => {
+  const t = w.y * 12 + (w.m - 1) + i;
+  return [Math.floor(t / 12), (t % 12) + 1];
+};
+
+/** Month initials for the header; a January after the first column shows the year, the current month is highlighted. */
+const monthHead = (w: Win) =>
+  Array.from({ length: SPAN }, (_, i) => {
+    const [y, m] = monthAt(w, i);
+    return {
+      l: i > 0 && m === 1 ? String(y).slice(2) : MON[m - 1][0],
+      c: i === BACK ? "var(--text)" : "var(--faint)",
+    };
+  });
+
+const rangeLabel = (w: Win) => {
+  const [y1, m1] = monthAt(w, 0);
+  const [y2, m2] = monthAt(w, SPAN - 1);
+  return `${MON[m1 - 1]} ${y1} to ${MON[m2 - 1]} ${y2}`;
+};
+
+const ONGOING_FILL = "repeating-linear-gradient(135deg, var(--bar) 0 3px, #B7E2C2 3px 6px)";
+
+// ── Types (data comes from Supabase via ./data.ts) ────────────────────────
+
+export type StatusKey = "active" | "starting" | "ending" | "ended";
+const STATUS: Record<StatusKey, { status: string; icon: string; bg: string; fg: string }> = {
+  active: { status: "Active", icon: "✓", bg: "var(--ok-bg)", fg: "var(--ok)" },
+  starting: {
+    status: "Starting",
+    icon: "→",
+    bg: "var(--info-bg)",
+    fg: "var(--info)",
+  },
+  ending: {
+    status: "Ending soon",
+    icon: "◷",
+    bg: "var(--warn-bg)",
+    fg: "var(--warn)",
+  },
+  ended: { status: "Ended", icon: "×", bg: "var(--chip)", fg: "var(--text2)" },
+};
+
+export type Placement = {
+  id: string;
+  name: string;
+  partner: string;
+  type: "Agency" | "Fixed-term";
+  start: Ymd;
+  end: Ymd | null;
+  k: StatusKey;
+  /** Ended, with an end date in the current year. */
+  endedThisYear: boolean;
+  /** Stored values of the editable fields (lib/tables/registry.ts). */
+  raw: Record<string, FieldValue>;
+};
+
+export type PlacementsData = {
+  placements: Placement[];
+  /** Active includes "ending soon"; ended counts this year only. */
+  counts: Record<StatusKey, number>;
+  /** Today as "YYYY-MM-DD". */
+  today: string;
+};
+
+/** Row view-models (bar position, labels, initials) for a timeline window. */
+const toRows = (placements: Placement[], w: Win) =>
+  placements.map((p) => {
+    const a = idx(w, p.start);
+    const b = p.end ? idx(w, p.end) : SPAN;
+    const l = Math.max(0, a);
+    return {
+      ...p,
+      ...STATUS[p.k],
+      startL: lbl(p.start),
+      endL: lbl(p.end),
+      ini: p.name
+        .split(" ")
+        .map((x) => x[0])
+        .slice(0, 2)
+        .join(""),
+      left: pct(l),
+      width: pct(Math.max(0.25, b - l)),
+      fill: p.end ? "var(--bar)" : ONGOING_FILL,
+      tip: `${p.name}: ${lbl(p.start)} to ${lbl(p.end)}`,
+    };
+  });
+
+type Row = ReturnType<typeof toRows>[number];
+
+const CUBE = (
+  <svg viewBox="0 0 28 28" aria-hidden="true" style={{ width: 28, height: 28, flex: "none" }}>
+    <path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A" />
+    <path d="M2 9L14 16V27L2 20Z" fill="#006838" />
+    <path d="M26 9L14 16V27L26 20Z" fill="#009345" />
+  </svg>
+);
+
+const legendItem = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+} as const;
+
+// ── View ──────────────────────────────────────────────────────────────────
+
+export function PlacementsView({ placements, counts, today }: PlacementsData) {
+  const [tab, setTab] = useState<StatusKey>("active");
+  const [q, setQ] = useState("");
+  const [partner, setPartner] = useState("all");
+  const [kind, setKind] = useState<"all" | Placement["type"]>("all");
+
+  const win = windowOf(today);
+  const year = today.slice(0, 4);
+  const todayAt = pct(idx(win, [+today.slice(0, 4), +today.slice(5, 7), +today.slice(8, 10)]));
+  const months = monthHead(win);
+  const tabs: { id: StatusKey; label: string }[] = [
+    { id: "active", label: "Active" },
+    { id: "starting", label: "Starting soon" },
+    { id: "ending", label: "Ending soon" },
+    { id: "ended", label: `Ended in ${year}` },
+  ];
+  const tiles = [
+    { value: String(counts.active), label: "Active placements" },
+    { value: String(counts.starting), label: "Starting soon" },
+    { value: String(counts.ending), label: "Ending soon" },
+    { value: String(counts.ended), label: `Ended in ${year}` },
+  ];
+
+  const partnerNames = [...new Set(placements.map((p) => p.partner))].sort((a, b) => a.localeCompare(b));
+  const narrowed = q.trim() !== "" || partner !== "all" || kind !== "all";
+  const rows = toRows(
+    placements.filter(
+      (p) =>
+        (tab === "active" ? p.k === "active" || p.k === "ending" : tab === "ended" ? p.endedThisYear : p.k === tab) &&
+        (partner === "all" || p.partner === partner) &&
+        (kind === "all" || p.type === kind) &&
+        matches(q, p.name, p.partner, p.type, STATUS[p.k].status),
+    ),
+    win,
+  );
+  const { rows: pageRows, bar } = usePagination(rows, { storageKey: "placements", resetKey: `${tab}|${partner}|${kind}|${q}` });
+  const kit = useRowKit<Row>({
+    table: "placements",
+    id: (p) => p.id,
+    name: (p) => `${p.name} · ${p.partner}`,
+    values: (p) => p.raw,
+    dialogFields: ["contract_type", "starts_on", "ends_on", "route", "partner_ref"],
+  });
+
+  return (
+    <>
+      <Topbar eyebrow="WORK" heading="Placements" />
+
+      <div
+        className="tiles"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+          gap: 16,
+        }}
+      >
+        {tiles.map((t) => (
+          <div
+            key={t.label}
+            className="glass lift"
+            style={{
+              borderRadius: 22,
+              padding: "14px 18px",
+              display: "flex",
+              alignItems: "center",
+              gap: 14,
+            }}
+          >
+            {CUBE}
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  font: `700 24px ${F.display}`,
+                  letterSpacing: "-.03em",
+                  color: "var(--text)",
+                }}
+              >
+                <CountUp value={t.value} />
+              </div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          flexWrap: "wrap",
+        }}
+      >
+        <div
+          role="tablist"
+          aria-label="Placement status"
+          style={{
+            display: "flex",
+            gap: 4,
+            padding: 4,
+            borderRadius: 14,
+            background: "var(--chip)",
+          }}
+        >
+          {tabs.map((tb) => {
+            const sel = tab === tb.id;
+            return (
+              <button
+                key={tb.id}
+                type="button"
+                role="tab"
+                aria-selected={sel}
+                onClick={() => setTab(tb.id)}
+                style={{
+                  height: 36,
+                  padding: "0 14px",
+                  border: 0,
+                  borderRadius: 10,
+                  cursor: "pointer",
+                  font: `600 13px ${F.body}`,
+                  color: "var(--text)",
+                  background: sel ? "var(--sel)" : "transparent",
+                  boxShadow: sel ? "0 1px 3px rgba(0,0,0,.1)" : "none",
+                }}
+              >
+                {tb.label} <span style={{ color: "var(--muted)", fontWeight: 500 }}>{counts[tb.id]}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <SearchBox label="Search placements" placeholder="Driver or partner…" height={40} width={210} value={q} onChange={setQ} />
+          <Select
+            variant="pill"
+            label="Partner"
+            height={40}
+            value={partner}
+            onChange={setPartner}
+            options={[{ value: "all", label: "All partners" }, ...partnerNames.map((n) => ({ value: n, label: n }))]}
+          />
+          <Select
+            variant="pill"
+            label="Contract"
+            height={40}
+            value={kind}
+            onChange={(v) => setKind(v as typeof kind)}
+            options={[
+              { value: "all", label: "All" },
+              { value: "Agency", label: "Agency" },
+              { value: "Fixed-term", label: "Fixed-term" },
+            ]}
+          />
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 16,
+            fontSize: 13,
+            color: "var(--muted)",
+          }}
+        >
+          <span style={legendItem}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 18,
+                height: 8,
+                borderRadius: 4,
+                background: "var(--bar)",
+              }}
+            />
+            Fixed end date
+          </span>
+          <span style={legendItem}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 18,
+                height: 8,
+                borderRadius: 4,
+                background: ONGOING_FILL,
+              }}
+            />
+            Ongoing
+          </span>
+          <span style={legendItem}>
+            <span aria-hidden="true" style={{ width: 2, height: 14, background: "var(--text)" }} />
+            Today
+          </span>
+        </div>
+      </div>
+
+      <section
+        style={{
+          borderRadius: 24,
+          background: "var(--glass)",
+          border: "1px solid var(--glass-line)",
+          backdropFilter: "blur(28px) saturate(1.6)",
+          WebkitBackdropFilter: "blur(28px) saturate(1.6)",
+          boxShadow: "var(--glass-sh)",
+          overflow: "hidden",
+        }}
+      >
+        <div style={{ overflowX: "auto" }}>
+          <table
+            style={{
+              width: "100%",
+              minWidth: 980,
+              borderCollapse: "collapse",
+              fontSize: 14,
+            }}
+          >
+            <thead>
+              <tr
+                style={{
+                  textAlign: "left",
+                  fontSize: 12,
+                  color: "var(--muted)",
+                  background: "var(--head)",
+                }}
+              >
+                <th style={{ fontWeight: 500, padding: "10px 16px" }}>Driver</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Partner · depot</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Type</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Start</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>End</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px", width: 300 }}>
+                  <div
+                    style={{
+                      position: "relative",
+                      display: "flex",
+                      font: `400 10px ${F.mono}`,
+                    }}
+                  >
+                    {months.map((mh, i) => (
+                      <span key={i} style={{ flex: 1, textAlign: "center", color: mh.c }}>
+                        {mh.l}
+                      </span>
+                    ))}
+                  </div>
+                </th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Status</th>
+                <th style={{ width: 46 }}>
+                  <span className="sr-only-tc">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <EmptyRow
+                  colSpan={8}
+                  icon={ICONS.placements}
+                  title={
+                    q.trim()
+                      ? `No placements match "${q.trim()}"`
+                      : narrowed
+                        ? "No placements with these filters"
+                        : {
+                            active: "No active placements",
+                            starting: "No placements starting soon",
+                            ending: "No placements ending soon",
+                            ended: `No placements ended in ${year}`,
+                          }[tab]
+                  }
+                  action={
+                    narrowed ? (
+                      <EmptyAction
+                        onClick={() => {
+                          setQ("");
+                          setPartner("all");
+                          setKind("all");
+                        }}
+                      >
+                        Clear search and filters
+                      </EmptyAction>
+                    ) : tab !== "active" ? (
+                      <EmptyAction onClick={() => setTab("active")}>Show active placements</EmptyAction>
+                    ) : undefined
+                  }
+                >
+                  {narrowed
+                    ? "Try another name or partner, or clear the filters."
+                    : tab === "active"
+                      ? "When a driver starts at a partner depot, the placement shows up here."
+                      : tab === "ended"
+                        ? "Placements that finished this year show up here."
+                        : "Placements that start or end in the coming weeks show up here."}
+                </EmptyRow>
+              )}
+              {kit.visible(pageRows).map((r) => (
+                <tr key={r.id} className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(r)}>
+                  <td style={{ padding: "10px 16px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: "50%",
+                          flex: "none",
+                          display: "grid",
+                          placeItems: "center",
+                          background: "var(--chip)",
+                          font: `600 12px ${F.body}`,
+                        }}
+                      >
+                        {r.ini}
+                      </span>
+                      <span style={{ fontWeight: 600 }}>{r.name}</span>
+                    </div>
+                  </td>
+                  <td style={{ padding: "10px 8px", color: "var(--text2)" }}>{r.partner}</td>
+                  <td style={{ padding: "10px 8px", color: "var(--text2)" }}>{kit.cell(r, "contract_type", r.type)}</td>
+                  <td
+                    style={{
+                      padding: "10px 8px",
+                      color: "var(--text2)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {kit.cell(r, "starts_on", r.startL)}
+                  </td>
+                  <td
+                    style={{
+                      padding: "10px 8px",
+                      color: "var(--text2)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {kit.cell(r, "ends_on", r.endL)}
+                  </td>
+                  <td style={{ padding: "10px 8px" }}>
+                    <div
+                      title={r.tip}
+                      style={{
+                        position: "relative",
+                        height: 22,
+                        borderRadius: 6,
+                        background: "var(--track)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: 7,
+                          height: 8,
+                          borderRadius: 4,
+                          left: r.left,
+                          width: r.width,
+                          background: r.fill,
+                        }}
+                      />
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          position: "absolute",
+                          top: -3,
+                          bottom: -3,
+                          width: 2,
+                          background: "var(--text)",
+                          left: todayAt,
+                        }}
+                      />
+                    </div>
+                  </td>
+                  <td style={{ padding: "10px 8px" }}>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        padding: "4px 10px",
+                        borderRadius: 99,
+                        whiteSpace: "nowrap",
+                        background: r.bg,
+                        color: r.fg,
+                      }}
+                    >
+                      <span aria-hidden="true">{r.icon}</span>
+                      {r.status}
+                    </span>
+                  </td>
+                  <td style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>{kit.menu(r)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination
+          {...bar}
+          noun="placements"
+          note={<> · Timeline runs {rangeLabel(win)}</>}
+          extra={
+            <button
+              type="button"
+              className={styles.linkBtn}
+              style={{
+                padding: 0,
+                border: 0,
+                background: "transparent",
+                color: "var(--green)",
+                font: `600 13px ${F.body}`,
+                cursor: "pointer",
+              }}
+            >
+              Export list
+            </button>
+          }
+        />
+      </section>
+      {kit.dialogs}
+    </>
+  );
+}

@@ -1,0 +1,76 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import "server-only";
+import { daysBetween, todayIso } from "@/lib/dates";
+import { requireUser } from "@/lib/supabase/server";
+import { pickRaw } from "@/lib/tables/types";
+import type { Placement, PlacementsData, StatusKey, Ymd } from "./view";
+
+/** A placement ending within this many days is "ending soon". */
+const ENDING_DAYS = 60;
+
+const ymd = (iso: string): Ymd => [+iso.slice(0, 4), +iso.slice(5, 7), +iso.slice(8, 10)];
+
+/** Status of a placement on `today`. */
+export function placementStatus(startsOn: string, endsOn: string | null, today: string): StatusKey {
+  if (startsOn > today) return "starting";
+  if (endsOn && endsOn < today) return "ended";
+  if (endsOn && daysBetween(today, endsOn) <= ENDING_DAYS) return "ending";
+  return "active";
+}
+
+/** Everything the Placements page shows, read as the signed-in user. */
+export async function loadPlacements(): Promise<PlacementsData> {
+  const { supabase } = await requireUser();
+  const today = todayIso();
+  const year = today.slice(0, 4);
+
+  const { data, error } = await supabase
+    .from("placements")
+    .select(
+      "id, contract_type, starts_on, ends_on, route, partner_ref, driver:drivers(full_name), depot:depots(city, partner:partners(name))",
+    )
+    .order("starts_on");
+  if (error) throw new Error(`Could not load placements: ${error.message}`);
+
+  const placements: Placement[] = (data ?? []).map((r) => {
+    const driver = r.driver as unknown as { full_name: string } | null;
+    const depot = r.depot as unknown as {
+      city: string;
+      partner: { name: string } | null;
+    } | null;
+    const startsOn = r.starts_on as string;
+    const endsOn = r.ends_on as string | null;
+    const k = placementStatus(startsOn, endsOn, today);
+    return {
+      id: r.id as string,
+      name: driver?.full_name ?? "Unknown driver",
+      partner: depot ? (depot.partner ? `${depot.partner.name} · ${depot.city}` : depot.city) : "—",
+      type: r.contract_type === "Fixed-term" ? "Fixed-term" : "Agency",
+      start: ymd(startsOn),
+      end: endsOn ? ymd(endsOn) : null,
+      k,
+      endedThisYear: k === "ended" && endsOn !== null && endsOn.slice(0, 4) === year,
+      raw: pickRaw(r, ["contract_type", "starts_on", "ends_on", "route", "partner_ref"]),
+    };
+  });
+
+  const counts: Record<StatusKey, number> = {
+    active: 0,
+    starting: 0,
+    ending: 0,
+    ended: 0,
+  };
+  for (const p of placements) {
+    if (p.k === "active" || p.k === "ending") counts.active += 1;
+    if (p.k === "starting") counts.starting += 1;
+    if (p.k === "ending") counts.ending += 1;
+    if (p.endedThisYear) counts.ended += 1;
+  }
+
+  return { placements, counts, today };
+}
