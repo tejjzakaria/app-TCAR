@@ -1,0 +1,10 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+/* Placeholder `href="#"` links are rendered as buttons; match `.app a:hover`. */
+.linkBtn:hover {
+  text-decoration: underline;
+}
