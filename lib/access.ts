@@ -71,7 +71,6 @@ export const AREAS = [
   { key: "deductions", label: "Deductions", group: "Finance", levels: [1, 2, 3], hint: "Fines, damage and other deductions." },
   { key: "payroll", label: "Payroll", group: "Finance", levels: [1, 2, 3], hint: "Pay periods, pay lines and pay codes." },
   { key: "bank", label: "Bank", group: "Finance", levels: [1, 2, 3], hint: "Bank transactions." },
-  { key: "reports", label: "Reports", group: "Finance", levels: [1], hint: "Monthly reports and partner retention." },
   { key: "company", label: "Company details", group: "System", levels: [2], hint: "Name, KVK, address and payment term on invoices." },
   { key: "logs", label: "Activity log", group: "System", levels: [1], hint: "Who did what, and when." },
 ] as const satisfies readonly AreaDef[];
@@ -152,7 +151,7 @@ export const TEMPLATES: { name: string; text: string; access: Access }[] = [
   },
   {
     name: "Finance",
-    text: "Hours, invoicing, partner work, deductions, payroll, bank and reports.",
+    text: "Hours, invoicing, partner work, deductions, payroll and bank.",
     access: {
       drivers: 1,
       private: 1,
@@ -169,7 +168,6 @@ export const TEMPLATES: { name: string; text: string; access: Access }[] = [
       deductions: 3,
       payroll: 3,
       bank: 3,
-      reports: 1,
       company: 2,
     },
   },
