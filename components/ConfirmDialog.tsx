@@ -20,6 +20,8 @@ type Props = {
   danger?: boolean;
   /** The confirm button cannot be pressed (e.g. still loading, or blocked). */
   confirmDisabled?: boolean;
+  /** Icon path data for the badge; a trash can when left out. */
+  icon?: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -31,7 +33,18 @@ const TRASH = "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6";
  * <dialog> traps focus and closes on Escape; Cancel has focus first so a stray
  * Enter never confirms something destructive.
  */
-export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel, danger, confirmDisabled, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  cancelLabel,
+  danger,
+  confirmDisabled,
+  icon,
+  onConfirm,
+  onCancel,
+}: Props) {
   const tc = useT("common");
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -88,7 +101,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
             color: danger ? "var(--crit)" : "var(--green)",
           }}
         >
-          <Icon d={TRASH} size={20} />
+          <Icon d={icon ?? TRASH} size={20} />
         </span>
         <div style={{ minWidth: 0 }}>
           <h2 id={titleId} style={{ margin: "2px 0 6px", font: `700 18px ${F.display}`, letterSpacing: "-.015em" }}>
