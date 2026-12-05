@@ -1,0 +1,978 @@
+"use client";
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition, type CSSProperties, type ReactNode } from "react";
+import { Icon, ICONS } from "@/components/Icon";
+import { CountUp } from "@/components/CountUp";
+import { Topbar } from "@/components/Topbar";
+import { initials } from "@/lib/dates";
+import { EmptyAction, EmptyRow, EmptyState } from "@/components/EmptyState";
+import { PartnerLogo } from "@/components/PartnerLogo";
+import { Pagination, usePagination } from "@/components/Pagination";
+import { SearchBox } from "@/components/SearchBox";
+import { matches } from "@/lib/search";
+import { Select } from "@/components/Select";
+import { useRowKit } from "@/components/table/useRowKit";
+import { F } from "@/lib/fonts";
+import type { FieldValue } from "@/lib/tables/types";
+import { resolveFlag } from "./actions";
+
+// ── Types (data comes from Supabase via ./data.ts) ────────────────────────
+
+export type Status = "Working" | "Starting" | "Available" | "On leave";
+type TabId = "all" | Status;
+export type Expiry = { doc: string; left: string; level: "crit" | "warn" };
+export type DocLevel = "ok" | "crit" | "warn" | "expired" | "missing";
+export type DriverDoc = { type: string; note: string; level: DocLevel };
+/** One partner a driver works for (one open placement). */
+export type DriverPartner = {
+  partnerId: string;
+  partner: string;
+  depot: string;
+  route: string | null;
+  /** Start date, when the placement has not started yet. */
+  startsOn: string | null;
+};
+/** Something the spreadsheet import was not sure about, to be checked by HR. */
+export type FlagKind = "Guessed match" | "Worked out" | "Approximate date" | "Merged" | "Left out";
+export type DriverFlag = { id: string; kind: FlagKind; source: string; message: string };
+export type Driver = {
+  id: string;
+  name: string;
+  phone: string;
+  /** Every partner the driver works for; a driver can be placed with several. */
+  partners: DriverPartner[];
+  lic: string;
+  status: Status;
+  since: string;
+  lang: string;
+  exp: Expiry | null;
+  docs: DriverDoc[];
+  /** Open review flags from the spreadsheet import. */
+  flags: DriverFlag[];
+  /** Stored values of the editable columns, for editing. */
+  raw: Record<string, FieldValue>;
+};
+export type DriversData = {
+  drivers: Driver[];
+  counts: Record<TabId, number>;
+  startingTomorrow: number;
+  /** Partner names for the filter. */
+  partnerNames: string[];
+  /** People who can edit and delete in Drivers can mark review flags as checked. */
+  canResolveFlags: boolean;
+};
+
+const ALL_PARTNERS = "All partners";
+
+type DocFilter = "all" | "problem" | "expiring" | "complete";
+const DOC_FILTERS: { value: DocFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "problem", label: "Expired or missing" },
+  { value: "expiring", label: "Expiring within 30 days" },
+  { value: "complete", label: "Complete" },
+];
+
+/** Which documents group a driver falls in, from their most urgent document. */
+function docGroup(d: Driver): Exclude<DocFilter, "all"> {
+  if (!d.exp) return "complete";
+  return d.exp.left === "expired" || d.exp.left === "missing" ? "problem" : "expiring";
+}
+
+const ST: Record<Status, { bg: string; fg: string }> = {
+  Working: { bg: "var(--ok-bg)", fg: "var(--ok)" },
+  Starting: { bg: "var(--info-bg)", fg: "var(--info)" },
+  Available: { bg: "var(--chip)", fg: "var(--text2)" },
+  "On leave": { bg: "var(--warn-bg)", fg: "var(--warn)" },
+};
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "Working", label: "Working" },
+  { id: "Starting", label: "Starting" },
+  { id: "Available", label: "Available" },
+  { id: "On leave", label: "On leave" },
+];
+
+const CUBE = (
+  <svg viewBox="0 0 28 28" aria-hidden="true" style={{ width: 28, height: 28, flex: "none" }}>
+    <path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A" />
+    <path d="M2 9L14 16V27L2 20Z" fill="#006838" />
+    <path d="M26 9L14 16V27L26 20Z" fill="#009345" />
+  </svg>
+);
+
+const panelGlass: CSSProperties = {
+  borderRadius: 24,
+  background: "var(--glass)",
+  border: "1px solid var(--glass-line)",
+  backdropFilter: "blur(28px) saturate(1.6)",
+  WebkitBackdropFilter: "blur(28px) saturate(1.6)",
+  boxShadow: "var(--glass-sh)",
+};
+
+const btn2: CSSProperties = {
+  border: "1px solid var(--line)",
+  background: "var(--field)",
+  color: "var(--text)",
+  cursor: "pointer",
+};
+
+const FLAG_TONE: Record<FlagKind, { bg: string; fg: string }> = {
+  "Guessed match": { bg: "var(--warn-bg)", fg: "var(--warn)" },
+  "Worked out": { bg: "var(--info-bg)", fg: "var(--info)" },
+  "Approximate date": { bg: "var(--chip)", fg: "var(--text2)" },
+  Merged: { bg: "var(--info-bg)", fg: "var(--info)" },
+  "Left out": { bg: "var(--crit-bg)", fg: "var(--crit)" },
+};
+
+// ── View ──────────────────────────────────────────────────────────────────
+
+const DOC_TONE: Record<DocLevel, { icon: string; bg: string; fg: string; noteFg: string }> = {
+  ok: {
+    icon: "✓",
+    bg: "var(--ok-bg)",
+    fg: "var(--ok)",
+    noteFg: "var(--muted)",
+  },
+  warn: {
+    icon: "!",
+    bg: "var(--warn-bg)",
+    fg: "var(--warn)",
+    noteFg: "var(--warn)",
+  },
+  crit: {
+    icon: "!",
+    bg: "var(--crit-bg)",
+    fg: "var(--crit)",
+    noteFg: "var(--crit)",
+  },
+  expired: {
+    icon: "×",
+    bg: "var(--crit-bg)",
+    fg: "var(--crit)",
+    noteFg: "var(--crit)",
+  },
+  missing: {
+    icon: "?",
+    bg: "var(--chip)",
+    fg: "var(--text2)",
+    noteFg: "var(--muted)",
+  },
+};
+
+export function DriversView({ drivers, counts, startingTomorrow, partnerNames, canResolveFlags }: DriversData) {
+  const [tab, setTab] = useState<TabId>("all");
+  const [partner, setPartner] = useState(ALL_PARTNERS);
+  const [selIdx, setSelIdx] = useState(0);
+  const [review, setReview] = useState(false);
+  const [q, setQ] = useState("");
+  const [docFilter, setDocFilter] = useState<DocFilter>("all");
+  // Flags marked as checked here: hidden at once, before the page reloads its data.
+  const [checked, setChecked] = useState<Set<string>>(() => new Set());
+  const [busyFlag, setBusyFlag] = useState<string | null>(null);
+  const [flagError, setFlagError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  const router = useRouter();
+  const kit = useRowKit<Driver>({
+    table: "drivers",
+    id: (d) => d.id,
+    name: (d) => d.name,
+    values: (d) => d.raw,
+    actions: (d) => [
+      { label: "Open profile", icon: ICONS.user, onSelect: () => router.push(`/drivers/${d.id}`) },
+      {
+        label: "Call",
+        disabled: d.phone === "—",
+        onSelect: () => {
+          if (d.phone !== "—") window.location.href = `tel:${d.phone.replace(/[^\d+]/g, "")}`;
+        },
+      },
+    ],
+  });
+  const openFlags = (d: Driver) => d.flags.filter((f) => !checked.has(f.id));
+  const needsReview = drivers.filter((d) => openFlags(d).length > 0).length;
+
+  const markChecked = (id: string) => {
+    setBusyFlag(id);
+    setFlagError(null);
+    startTransition(async () => {
+      const res = await resolveFlag(id);
+      if (res.ok) setChecked((prev) => new Set(prev).add(id));
+      else setFlagError(res.error);
+      setBusyFlag(null);
+    });
+  };
+
+  const tiles: { value: string; label: ReactNode }[] = [
+    { value: String(counts.all), label: "Drivers in total" },
+    { value: String(counts.Working), label: "Working" },
+    {
+      value: String(counts.Starting),
+      label: (
+        <>
+          Starting{" "}
+          {startingTomorrow > 0 && (
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                padding: "1px 7px",
+                borderRadius: 99,
+                background: "#E6F6B0",
+                color: "#2E4304",
+              }}
+            >
+              {startingTomorrow} tomorrow
+            </span>
+          )}
+        </>
+      ),
+    },
+    { value: String(counts.Available), label: "Available" },
+    { value: String(counts["On leave"]), label: "On leave" },
+  ];
+
+  const list = kit
+    .visible(drivers)
+    .filter(
+      (d) =>
+        (tab === "all" || d.status === tab) &&
+        (partner === ALL_PARTNERS || d.partners.some((x) => x.partner === partner)) &&
+        (!review || openFlags(d).length > 0) &&
+        (docFilter === "all" || docGroup(d) === docFilter) &&
+        matches(q, d.name, d.phone, d.lic, d.status, ...d.partners.flatMap((x) => [x.partner, x.depot, x.route])),
+    );
+  const filtering = q.trim() !== "" || docFilter !== "all" || review || partner !== ALL_PARTNERS || tab !== "all";
+  const clearAll = () => {
+    setTab("all");
+    setPartner(ALL_PARTNERS);
+    setReview(false);
+    setQ("");
+    setDocFilter("all");
+    setSelIdx(0);
+  };
+  const {
+    rows: pageRows,
+    offset,
+    bar,
+  } = usePagination(list, {
+    storageKey: "drivers",
+    resetKey: `${tab}|${partner}|${review}|${docFilter}|${q}`,
+    onPageChange: (first) => setSelIdx(first),
+  });
+  const sel = Math.max(0, Math.min(selIdx, list.length - 1));
+  const p: Driver | undefined = list[sel];
+  const pSt = ST[p?.status ?? "Available"];
+  const docs = (p?.docs ?? []).map((d) => ({ ...d, ...DOC_TONE[d.level] }));
+  const pFlags = p ? openFlags(p) : [];
+
+  return (
+    <>
+      <Topbar eyebrow="PEOPLE" heading="Drivers" />
+
+      <div
+        className="tiles"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+          gap: 16,
+        }}
+      >
+        {tiles.map((t, i) => (
+          <div
+            key={i}
+            className="glass lift"
+            style={{
+              borderRadius: 22,
+              padding: "14px 18px",
+              display: "flex",
+              alignItems: "center",
+              gap: 14,
+            }}
+          >
+            {CUBE}
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  font: `700 24px ${F.display}`,
+                  letterSpacing: "-.03em",
+                  color: "var(--text)",
+                }}
+              >
+                <CountUp value={t.value} />
+              </div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          flexWrap: "wrap",
+        }}
+      >
+        <div
+          role="tablist"
+          aria-label="Driver status"
+          style={{
+            display: "flex",
+            gap: 4,
+            padding: 4,
+            borderRadius: 14,
+            background: "var(--chip)",
+          }}
+        >
+          {TABS.map((tb) => {
+            const on = tab === tb.id;
+            return (
+              <button
+                key={tb.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => {
+                  setTab(tb.id);
+                  setSelIdx(0);
+                }}
+                style={{
+                  height: 36,
+                  padding: "0 14px",
+                  border: 0,
+                  borderRadius: 10,
+                  cursor: "pointer",
+                  font: `600 13px ${F.body}`,
+                  color: "var(--text)",
+                  background: on ? "var(--sel)" : "transparent",
+                  boxShadow: on ? "0 1px 3px rgba(0,0,0,.1)" : "none",
+                }}
+              >
+                {tb.label} <span style={{ color: "var(--muted)", fontWeight: 500 }}>{counts[tb.id]}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <SearchBox
+            label="Search drivers"
+            placeholder="Name, phone, partner, route…"
+            value={q}
+            onChange={(v) => {
+              setQ(v);
+              setSelIdx(0);
+            }}
+          />
+          <Select
+            variant="pill"
+            label="Documents"
+            value={docFilter}
+            onChange={(v) => {
+              setDocFilter(v as DocFilter);
+              setSelIdx(0);
+            }}
+            options={DOC_FILTERS}
+          />
+          {(needsReview > 0 || review) && (
+            <button
+              type="button"
+              className="btn2"
+              aria-pressed={review}
+              title="Drivers with something from the spreadsheet import to check"
+              onClick={() => {
+                setReview((v) => !v);
+                setSelIdx(0);
+              }}
+              style={{
+                ...btn2,
+                height: 44,
+                padding: "0 16px",
+                borderRadius: 12,
+                font: `600 13px ${F.body}`,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                ...(review ? { background: "var(--warn-bg)", color: "var(--warn)", borderColor: "transparent" } : null),
+              }}
+            >
+              <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--warn)" }} />
+              Needs review <span style={{ fontWeight: 500, opacity: 0.8 }}>{needsReview}</span>
+            </button>
+          )}
+          <Select
+            variant="pill"
+            label="Partner"
+            value={partner}
+            onChange={(v) => {
+              setPartner(v);
+              setSelIdx(0);
+            }}
+            options={[ALL_PARTNERS, ...partnerNames].map((p) => ({ value: p, label: p }))}
+          />
+          <button
+            type="button"
+            className="btn2"
+            style={{
+              ...btn2,
+              height: 44,
+              padding: "0 16px",
+              borderRadius: 12,
+              font: `600 13px ${F.body}`,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <Icon d="M12 3v12M7 10l5 5 5-5M5 21h14" size={16} />
+            Export
+          </button>
+        </div>
+      </div>
+
+      <div className="wrap" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+        <section style={{ ...panelGlass, flex: 1, minWidth: 0, overflow: "hidden" }}>
+          <div style={{ overflowX: "auto" }}>
+            <table
+              style={{
+                width: "100%",
+                minWidth: 700,
+                borderCollapse: "collapse",
+                fontSize: 14,
+              }}
+            >
+              <thead>
+                <tr
+                  style={{
+                    textAlign: "left",
+                    fontSize: 12,
+                    color: "var(--muted)",
+                    background: "var(--head)",
+                  }}
+                >
+                  <th style={{ fontWeight: 500, padding: "12px 16px" }}>Driver</th>
+                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>Partners</th>
+                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>Licence</th>
+                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>Documents</th>
+                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>Status</th>
+                  <th style={{ width: 46 }}>
+                    <span className="sr-only-tc">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.length === 0 && (
+                  <EmptyRow
+                    colSpan={6}
+                    icon={ICONS.drivers}
+                    title={
+                      q.trim()
+                        ? `No drivers match "${q.trim()}"`
+                        : docFilter !== "all"
+                          ? "No drivers in this document group"
+                          : review
+                            ? "All checked"
+                            : partner !== ALL_PARTNERS
+                              ? `No drivers working for ${partner}`
+                              : tab === "all"
+                                ? "No drivers yet"
+                                : `No drivers ${tab === "On leave" ? "on leave" : tab.toLowerCase()}`
+                    }
+                    action={filtering ? <EmptyAction onClick={clearAll}>Clear search and filters</EmptyAction> : undefined}
+                  >
+                    {q.trim() || docFilter !== "all"
+                      ? "Try another name, phone number, partner or route, or clear the filters."
+                      : review
+                        ? "Nothing left to check for these drivers."
+                        : partner !== ALL_PARTNERS
+                          ? "No driver with this status has an open placement with this partner."
+                          : tab === "all"
+                            ? "Drivers you add or hire from applications show up here."
+                            : "No driver has this status right now."}
+                  </EmptyRow>
+                )}
+                {pageRows.map((r, n) => {
+                  const i = offset + n;
+                  const on = i === sel;
+                  const st = ST[r.status];
+                  const crit = r.exp?.level === "crit";
+                  const docFg = r.exp ? (crit ? "var(--crit)" : "var(--warn)") : "var(--ok)";
+                  return (
+                    <tr
+                      key={r.id}
+                      {...kit.rowProps(r)}
+                      style={{
+                        borderTop: "1px solid var(--row-line)",
+                        background: on ? "var(--sel-row)" : "transparent",
+                      }}
+                    >
+                      <td style={{ padding: "9px 16px" }}>
+                        <button
+                          type="button"
+                          onClick={() => setSelIdx(i)}
+                          aria-pressed={on}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 12,
+                            border: 0,
+                            background: "transparent",
+                            padding: 0,
+                            cursor: "pointer",
+                            textAlign: "left",
+                            font: "inherit",
+                            color: "inherit",
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: "50%",
+                              flex: "none",
+                              display: "grid",
+                              placeItems: "center",
+                              background: on ? "var(--btn)" : "var(--chip)",
+                              color: on ? "#FFFFFF" : "var(--text)",
+                              font: `600 12px ${F.body}`,
+                            }}
+                          >
+                            {initials(r.name)}
+                          </span>
+                          <span>
+                            <span style={{ display: "block", fontWeight: 600 }}>{r.name}</span>
+                            <span
+                              style={{
+                                display: "block",
+                                fontSize: 12,
+                                color: "var(--muted)",
+                              }}
+                            >
+                              {r.phone}
+                              {openFlags(r).length > 0 && (
+                                <span style={{ color: "var(--warn)", fontWeight: 600 }}> · {openFlags(r).length} to check</span>
+                              )}
+                            </span>
+                          </span>
+                        </button>
+                      </td>
+                      <td style={{ padding: "9px 8px", color: "var(--text2)" }}>
+                        <PartnerList partners={r.partners} />
+                      </td>
+                      <td style={{ padding: "9px 8px" }}>
+                        {kit.cell(
+                          r,
+                          "licences",
+                          <span
+                            style={{
+                              font: `500 12px ${F.mono}`,
+                              padding: "3px 8px",
+                              borderRadius: 6,
+                              background: "var(--chip)",
+                            }}
+                          >
+                            {r.lic}
+                          </span>,
+                        )}
+                      </td>
+                      <td style={{ padding: "9px 8px" }}>
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            fontSize: 13,
+                            fontWeight: 500,
+                            color: docFg,
+                          }}
+                        >
+                          <span aria-hidden="true">{r.exp ? "!" : "✓"}</span>
+                          {r.exp ? `${r.exp.doc} · ${r.exp.left}` : "Complete"}
+                        </span>
+                      </td>
+                      <td style={{ padding: "9px 8px" }}>
+                        {kit.cell(
+                          r,
+                          "status",
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
+                              fontSize: 12,
+                              fontWeight: 600,
+                              padding: "4px 10px",
+                              borderRadius: 99,
+                              background: st.bg,
+                              color: st.fg,
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: "50%",
+                                background: "currentColor",
+                              }}
+                            />
+                            {r.status}
+                          </span>,
+                        )}
+                      </td>
+                      <td style={{ textAlign: "right", padding: "9px 12px 9px 4px" }}>{kit.menu(r)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {list.length > 0 && <Pagination {...bar} noun="drivers" />}
+          {kit.dialogs}
+        </section>
+
+        <aside
+          className="panel"
+          aria-label="Driver preview"
+          style={{
+            ...panelGlass,
+            width: 330,
+            flex: "none",
+            padding: 22,
+            display: "flex",
+            flexDirection: "column",
+            gap: 18,
+          }}
+        >
+          {!p ? (
+            <div style={{ margin: "auto" }}>
+              <EmptyState compact icon={ICONS.drivers} title="No driver selected">
+                Pick a driver from the list to see their details.
+              </EmptyState>
+            </div>
+          ) : (
+            <>
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: 18,
+                    display: "grid",
+                    placeItems: "center",
+                    background: "var(--brand)",
+                    color: "#FFFFFF",
+                    font: `700 18px ${F.display}`,
+                  }}
+                >
+                  {initials(p.name)}
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      font: `700 17px ${F.display}`,
+                      letterSpacing: "-.01em",
+                    }}
+                  >
+                    {p.name}
+                  </div>
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      marginTop: 6,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      padding: "3px 9px",
+                      borderRadius: 99,
+                      background: pSt.bg,
+                      color: pSt.fg,
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: "50%",
+                        background: "currentColor",
+                      }}
+                    />
+                    {p.status}
+                  </span>
+                </div>
+              </div>
+
+              <dl
+                style={{
+                  margin: 0,
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  gap: "12px 14px",
+                  fontSize: 13,
+                }}
+              >
+                {[
+                  ["Licence", p.lic],
+                  ["With us since", p.since],
+                  ["Phone", p.phone],
+                  ["Languages", p.lang],
+                ].map(([dt, dd]) => (
+                  <div key={dt}>
+                    <dt style={{ color: "var(--muted)" }}>{dt}</dt>
+                    <dd style={{ margin: "2px 0 0", fontWeight: 600 }}>{dd}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--faint)" }}>
+                  PARTNERS{p.partners.length > 0 ? ` · ${p.partners.length}` : ""}
+                </div>
+                {p.partners.length === 0 && (
+                  <div style={{ fontSize: 13, color: "var(--muted)", padding: "8px 10px", borderRadius: 10, background: "var(--head)" }}>
+                    Not placed with a partner
+                  </div>
+                )}
+                {p.partners.map((x, i) => (
+                  <div
+                    key={`${x.partnerId}-${x.depot}-${i}`}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      fontSize: 13,
+                      padding: "6px 10px",
+                      borderRadius: 10,
+                      background: "var(--head)",
+                    }}
+                  >
+                    <PartnerLogo id={x.partnerId} name={x.partner} size={22} />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ fontWeight: 600 }}>{x.partner}</span>
+                      <span style={{ color: "var(--muted)" }}> · {x.depot}</span>
+                    </span>
+                    {x.startsOn && <span style={{ fontSize: 12, color: "var(--info)" }}>From {x.startsOn}</span>}
+                    {x.route && <RouteChip route={x.route} />}
+                  </div>
+                ))}
+              </div>
+
+              {pFlags.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--warn)" }}>TO CHECK · {pFlags.length}</div>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                    From the spreadsheet import: links and facts it was not sure about.
+                  </div>
+                  {flagError && (
+                    <div role="alert" style={{ fontSize: 12, color: "var(--crit)" }}>
+                      {flagError}
+                    </div>
+                  )}
+                  {pFlags.map((f) => {
+                    const tone = FLAG_TONE[f.kind];
+                    return (
+                      <div
+                        key={f.id}
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                          fontSize: 13,
+                          padding: "9px 10px",
+                          borderRadius: 10,
+                          background: "var(--head)",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 600,
+                              padding: "2px 8px",
+                              borderRadius: 99,
+                              background: tone.bg,
+                              color: tone.fg,
+                            }}
+                          >
+                            {f.kind}
+                          </span>
+                          <span style={{ fontSize: 12, color: "var(--muted)", flex: 1, minWidth: 0 }}>{f.source}</span>
+                        </div>
+                        <div style={{ lineHeight: 1.4, color: "var(--text2)" }}>{f.message}</div>
+                        {canResolveFlags && (
+                          <button
+                            type="button"
+                            className="btn2"
+                            disabled={busyFlag === f.id}
+                            onClick={() => markChecked(f.id)}
+                            style={{
+                              ...btn2,
+                              alignSelf: "flex-start",
+                              height: 30,
+                              padding: "0 12px",
+                              borderRadius: 8,
+                              font: `600 12px ${F.body}`,
+                              opacity: busyFlag === f.id ? 0.6 : 1,
+                            }}
+                          >
+                            {busyFlag === f.id ? "Saving…" : "Mark as checked"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div
+                  style={{
+                    font: `500 11px ${F.mono}`,
+                    letterSpacing: ".14em",
+                    color: "var(--faint)",
+                  }}
+                >
+                  DOCUMENTS
+                </div>
+                {docs.map((d) => (
+                  <div
+                    key={d.type}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      fontSize: 13,
+                      padding: "8px 10px",
+                      borderRadius: 10,
+                      background: "var(--head)",
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: "50%",
+                        flex: "none",
+                        display: "grid",
+                        placeItems: "center",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        background: d.bg,
+                        color: d.fg,
+                      }}
+                    >
+                      {d.icon}
+                    </span>
+                    <span style={{ flex: 1, fontWeight: 500 }}>{d.type}</span>
+                    <span style={{ color: d.noteFg, fontWeight: 500 }}>{d.note}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  gap: 8,
+                  marginTop: "auto",
+                }}
+              >
+                <a
+                  href={p.phone !== "—" ? `tel:${p.phone.replace(/[^\d+]/g, "")}` : undefined}
+                  aria-disabled={p.phone === "—"}
+                  className="btn2"
+                  style={{
+                    ...btn2,
+                    height: 44,
+                    borderRadius: 12,
+                    font: `600 14px ${F.body}`,
+                    display: "grid",
+                    placeItems: "center",
+                    textDecoration: "none",
+                    opacity: p.phone === "—" ? 0.5 : 1,
+                  }}
+                >
+                  Call
+                </a>
+                <Link
+                  href={`/drivers/${p.id}`}
+                  className="btn1"
+                  style={{
+                    height: 44,
+                    borderRadius: 12,
+                    border: 0,
+                    background: "var(--btn)",
+                    font: `600 14px ${F.body}`,
+                    color: "#FFFFFF",
+                    cursor: "pointer",
+                    display: "grid",
+                    placeItems: "center",
+                    textDecoration: "none",
+                  }}
+                >
+                  Open profile
+                </Link>
+              </div>
+            </>
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function RouteChip({ route }: { route: string }) {
+  return (
+    <span
+      title="Route"
+      style={{ font: `500 11px ${F.mono}`, padding: "2px 6px", borderRadius: 6, background: "var(--chip)", color: "var(--text2)" }}
+    >
+      {route}
+    </span>
+  );
+}
+
+/** A driver's partners in the table: one line each, at most two, then "+N more". */
+function PartnerList({ partners }: { partners: DriverPartner[] }) {
+  if (partners.length === 0) return <span style={{ color: "var(--muted)" }}>Not placed</span>;
+  const shown = partners.slice(0, 2);
+  const more = partners.length - shown.length;
+  return (
+    <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      {shown.map((x, i) => (
+        <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
+          <span>
+            {x.partner} <span style={{ color: "var(--muted)" }}>· {x.depot}</span>
+          </span>
+          {x.route && <RouteChip route={x.route} />}
+          {x.startsOn && <span style={{ fontSize: 12, color: "var(--info)" }}>from {x.startsOn}</span>}
+        </span>
+      ))}
+      {more > 0 && (
+        <span
+          title={partners
+            .slice(2)
+            .map((x) => `${x.partner} · ${x.depot}`)
+            .join(", ")}
+          style={{ fontSize: 12, color: "var(--muted)" }}
+        >
+          +{more} more
+        </span>
+      )}
+    </span>
+  );
+}
