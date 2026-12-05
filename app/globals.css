@@ -218,11 +218,13 @@ body {
 }
 
 /* Sidebar: scrolls without showing a scrollbar. */
-.side {
+.side,
+.side-scroll {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
-.side::-webkit-scrollbar {
+.side::-webkit-scrollbar,
+.side-scroll::-webkit-scrollbar {
   display: none;
 }
 /* A folding sidebar section: rows animate between 0 and their height. */
