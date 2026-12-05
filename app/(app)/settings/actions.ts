@@ -43,6 +43,43 @@ export async function setMemberAccess(id: string, input: { fullAccess: unknown; 
 
 const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
+/**
+ * Put someone on the team list with the access they get (full access only).
+ * They can sign in once a sign-in account with the same email exists in
+ * Supabase Auth; the app itself cannot create those accounts.
+ */
+export async function addMember(input: { name: unknown; email: unknown; fullAccess: unknown; access: unknown }): Promise<Result> {
+  const { supabase, user } = await requireUser();
+  if (!user.fullAccess) return { ok: false, error: "Only people with full access can add team members." };
+  const name = typeof input?.name === "string" ? input.name.trim().replace(/\s+/g, " ") : "";
+  const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
+  if (!name) return { ok: false, error: "Enter their full name." };
+  if (name.length > 80) return { ok: false, error: "The name can be 80 characters at most." };
+  if (!EMAIL.test(email) || email.length > 200) return { ok: false, error: "Enter a valid email address." };
+  if (typeof input?.fullAccess !== "boolean") return { ok: false, error: "Invalid value." };
+  const access = cleanAccess(input.access);
+  if (!access) return { ok: false, error: "Some of the permissions are not valid. Reload the page and try again." };
+
+  const { data: existing, error: findError } = await supabase
+    .from("team_members")
+    .select("full_name")
+    .ilike("email", email.replace(/[%_\\]/g, "\\$&"))
+    .limit(1);
+  if (findError) return { ok: false, error: `Could not check the team list: ${findError.message}` };
+  if (existing?.length) return { ok: false, error: `${email} is already on the team, as ${existing[0].full_name}.` };
+
+  const { error } = await supabase
+    .from("team_members")
+    .insert({ full_name: name, email, full_access: input.fullAccess, access, active: true });
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: `${email} is already on the team.` };
+    return { ok: false, error: error.code === "P0001" ? error.message : `Could not add the team member: ${error.message}` };
+  }
+
+  revalidatePath(PATH);
+  return { ok: true };
+}
+
 /** Save the company details shown on invoices and documents. */
 export async function saveCompany(input: Company): Promise<Result> {
   const { supabase, user } = await requireUser();
