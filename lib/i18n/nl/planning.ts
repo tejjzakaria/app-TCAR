@@ -150,6 +150,35 @@ const nl: typeof en = {
     answeredAt: (when) => `Beantwoord ${when}`,
     notAnswered: "Nog niet beantwoord",
   },
+  sms: {
+    textLinks: "Links sms'en",
+    textSchedule: "Rooster sms'en",
+    textOne: "Per sms sturen",
+    askTitle: "Chauffeurs hun link sms'en?",
+    scheduleTitle: (week) => `Chauffeurs hun rooster voor ${week} sms'en?`,
+    oneTitle: (name) => `${name} de link sms'en?`,
+    counting: "Tellen…",
+    askBody: (n) =>
+      `Stuurt een sms met de persoonlijke link naar ${count(n, "chauffeur", "chauffeurs")} met een plaatsing deze week die er nog geen hebben gehad.`,
+    scheduleBody: (n) =>
+      `Stuurt een sms naar ${count(n, "chauffeur", "chauffeurs")} die deze week zijn ingepland: hun rooster staat klaar op hun link.`,
+    oneBody: "Stuurt een sms met de persoonlijke link voor deze week.",
+    noPhone: (n) =>
+      `${count(n, "chauffeur heeft", "chauffeurs hebben")} geen telefoonnummer en ${n === 1 ? "wordt" : "worden"} overgeslagen.`,
+    nobody: "Niemand om te sms'en.",
+    cost: "Sms'jes worden verstuurd en betaald via Twilio.",
+    send: (n) => `${count(n, "sms", "sms'jes")} versturen`,
+    sent: (n, failed) =>
+      failed
+        ? `${count(n, "chauffeur", "chauffeurs")} ge-sms't. ${count(failed, "sms", "sms'jes")} mislukt.`
+        : `${count(n, "chauffeur", "chauffeurs")} ge-sms't.`,
+    sentAt: (when) => `Ge-sms't ${when}`,
+    notSetUp:
+      "Sms is nog niet ingesteld. Voeg de Twilio-gegevens en het openbare adres van het portaal toe in Supabase (Edge Functions → Secrets).",
+    notDeployed: "De sms-functie is nog niet geïnstalleerd.",
+    unpublished: "Publiceer eerst de week en sms dan het rooster.",
+    session: "Je sessie is verlopen. Log opnieuw in.",
+  },
   fillDialog: {
     title: "Vullen met vaste chauffeurs?",
     body: "Elk depot krijgt zijn eigen chauffeurs (hun plaatsing daar) op de dagen dat ze ja zeiden, met hun vaste route en bus, tot het depot genoeg heeft. Dagen vóór vandaag worden overgeslagen en niemand wordt twee keer op een dag ingepland.",

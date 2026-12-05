@@ -160,6 +160,33 @@ const en = {
     answeredAt: (when: string) => `Answered ${when}`,
     notAnswered: "Not answered yet",
   },
+  sms: {
+    textLinks: "Text links",
+    textSchedule: "Text schedule",
+    textOne: "Send by SMS",
+    askTitle: "Text drivers their link?",
+    scheduleTitle: (week: string) => `Text drivers their schedule for ${week}?`,
+    oneTitle: (name: string) => `Text ${name} their link?`,
+    counting: "Counting…",
+    askBody: (n: number) =>
+      `Sends an SMS with their personal link to ${count(n, "driver", "drivers")} placed this week who have not had one yet.`,
+    scheduleBody: (n: number) =>
+      `Sends an SMS to ${count(n, "driver", "drivers")} planned this week: their schedule is ready on their link.`,
+    oneBody: "Sends an SMS with their personal link for this week.",
+    noPhone: (n: number) => `${count(n, "driver has", "drivers have")} no phone number and will be skipped.`,
+    nobody: "Nobody to text.",
+    cost: "Texts are sent and paid through Twilio.",
+    send: (n: number) => `Send ${count(n, "text", "texts")}`,
+    sent: (n: number, failed: number) =>
+      failed
+        ? `Texted ${count(n, "driver", "drivers")}. ${count(failed, "text", "texts")} failed.`
+        : `Texted ${count(n, "driver", "drivers")}.`,
+    sentAt: (when: string) => `Texted ${when}`,
+    notSetUp: "SMS is not set up yet. Add the Twilio details and the portal's public address in Supabase (Edge Functions → Secrets).",
+    notDeployed: "The SMS function is not deployed yet.",
+    unpublished: "Publish the week first, then text the schedule.",
+    session: "Your session has ended. Sign in again.",
+  },
   fillDialog: {
     title: "Fill from usual?",
     body: "Each depot gets its own drivers (their placement there) on the days they said yes, with their usual route and van, until the depot has enough. Days before today are skipped and nobody is planned twice on a day.",
