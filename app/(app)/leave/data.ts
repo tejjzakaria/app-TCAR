@@ -7,6 +7,7 @@
 import "server-only";
 import { todayIso } from "@/lib/dates";
 import { fetchAll } from "@/lib/fetch-all";
+import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import type { Balance, LeaveData } from "./view";
@@ -45,6 +46,7 @@ export async function loadLeave(): Promise<LeaveData> {
   const { supabase, allowed } = await requireAccess("leave");
   const thisYear = +todayIso().slice(0, 4);
   if (!allowed) return { allowed: false, balances: [], thisYear };
+  const tc = await getT("common");
 
   const [summary, taken, drivers, stored] = await Promise.all([
     fetchAll<SummaryRow>(
@@ -100,7 +102,7 @@ export async function loadLeave(): Promise<LeaveData> {
       b = {
         key,
         driverId: s.driver_id,
-        driver: d?.full_name ?? "Unknown driver",
+        driver: d?.full_name ?? tc.unknownDriver,
         status: d?.status ?? "",
         year: s.year,
         holiday: null,

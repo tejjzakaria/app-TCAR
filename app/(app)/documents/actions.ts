@@ -6,6 +6,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -16,8 +17,9 @@ const MAX_IDS = 500;
 /** Asks drivers for a renewed, new or missing document: sets renewal_requested_at to now. */
 export async function requestRenewal(ids: string[]): Promise<ActionResult> {
   const { supabase } = await requireUser();
+  const t = (await getT("documents")).errors;
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_IDS || !ids.every((id) => typeof id === "string" && UUID.test(id))) {
-    return { ok: false, error: "Invalid documents." };
+    return { ok: false, error: t.invalid };
   }
 
   const { data, error } = await supabase
@@ -25,8 +27,8 @@ export async function requestRenewal(ids: string[]): Promise<ActionResult> {
     .update({ renewal_requested_at: new Date().toISOString() })
     .in("id", ids)
     .select("id");
-  if (error) return { ok: false, error: "Could not send the request. Try again." };
-  if (!data || data.length === 0) return { ok: false, error: "Document not found." };
+  if (error) return { ok: false, error: t.sendFailed };
+  if (!data || data.length === 0) return { ok: false, error: t.notFound };
 
   revalidatePath("/documents");
   revalidatePath("/dashboard");

@@ -5,12 +5,13 @@
  */
 
 import "server-only";
-import { addDays, daysBetween, mondayOf } from "@/lib/dates";
+import { addDays, capFirst, daysBetween, mondayOf } from "@/lib/dates";
+import type { Formatters } from "@/lib/i18n/format";
+import { getT } from "@/lib/i18n/server";
 import type { requireUser } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof requireUser>>["supabase"];
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** ISO week number of the week containing `iso` (weeks start on Monday). */
@@ -19,19 +20,24 @@ export function isoWeek(iso: string) {
   return Math.floor(daysBetween(`${thursday.slice(0, 4)}-01-01`, thursday) / 7) + 1;
 }
 
-/** "Mon 7 – Sun 13 December 2026" (month and year repeated only when they change). */
-export function weekRangeLabel(monday: string) {
+/**
+ * "Mon 7 – Sun 13 December 2026" / "Ma 7 – zo 13 december 2026" (month and
+ * year repeated only when they change). Both languages put the day before the month.
+ */
+export function weekRangeLabel(monday: string, f: Formatters) {
   const sunday = addDays(monday, 6);
   const part = (iso: string) => ({
     y: iso.slice(0, 4),
-    m: MONTHS[+iso.slice(5, 7) - 1],
+    m: f.monthName(+iso.slice(5, 7) - 1),
     d: +iso.slice(8, 10),
   });
   const a = part(monday);
   const b = part(sunday);
-  if (a.y !== b.y) return `Mon ${a.d} ${a.m} ${a.y} – Sun ${b.d} ${b.m} ${b.y}`;
-  if (a.m !== b.m) return `Mon ${a.d} ${a.m} – Sun ${b.d} ${b.m} ${b.y}`;
-  return `Mon ${a.d} – Sun ${b.d} ${b.m} ${b.y}`;
+  const mon = capFirst(f.dayShort(1));
+  const sun = f.dayShort(0);
+  if (a.y !== b.y) return `${mon} ${a.d} ${a.m} ${a.y} – ${sun} ${b.d} ${b.m} ${b.y}`;
+  if (a.m !== b.m) return `${mon} ${a.d} ${a.m} – ${sun} ${b.d} ${b.m} ${b.y}`;
+  return `${mon} ${a.d} – ${sun} ${b.d} ${b.m} ${b.y}`;
 }
 
 export type WeekNav = {
@@ -68,13 +74,14 @@ export async function resolveWeekFrom(
   requested: string | null,
   prefer: "upcoming" | "latest",
 ): Promise<WeekNav | null> {
+  const t = await getT("planning");
   const edgeOf = async ({ table, column }: WeekSource, opts: { gte?: string; lte?: string; lt?: string; desc?: boolean }) => {
     let q = supabase.from(table).select(column);
     if (opts.gte) q = q.gte(column, opts.gte);
     if (opts.lte) q = q.lte(column, opts.lte);
     if (opts.lt) q = q.lt(column, opts.lt);
     const { data, error } = await q.order(column, { ascending: !opts.desc }).limit(1);
-    if (error) throw new Error(`Could not load weeks: ${error.message}`);
+    if (error) throw new Error(t.errors.loadWeeks(error.message));
     const value = (data as unknown as Record<string, string>[] | null)?.[0]?.[column];
     return value ? mondayOf(value) : null;
   };

@@ -5,7 +5,10 @@
  */
 
 import "server-only";
-import { addDays, daysBetween, fmtDate, fmtDayMonth, todayIso } from "@/lib/dates";
+import { addDays, daysBetween, todayIso } from "@/lib/dates";
+import type { Formatters } from "@/lib/i18n/format";
+import type { Messages } from "@/lib/i18n/messages";
+import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import { resolveWeek } from "../planning/week";
@@ -35,18 +38,16 @@ type RequestRow = {
 };
 type RosterRow = { depot_id: string; needed: number; filled: number };
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
 /** Badge for a depot's next request that still has drivers to find. */
-function requestState(requests: RequestRow[], today: string): { req: string; st: ReqKey } {
+function requestState(requests: RequestRow[], today: string, t: Messages<"partners">, f: Formatters): { req: string; st: ReqKey } {
   const next = requests.find((r) => r.needed > r.filled);
-  if (!next) return { req: "All filled", st: "ok" };
+  if (!next) return { req: t.req.allFilled, st: "ok" };
   const open = next.needed - next.filled;
   const days = daysBetween(today, next.starts_on);
-  const when = fmtDayMonth(next.starts_on);
-  if (next.filled === 0 && days > 7) return { req: `${open} open from ${when}`, st: "open" };
+  const when = f.dayMonth(next.starts_on);
+  if (next.filled === 0 && days > 7) return { req: t.req.openFrom(open, when), st: "open" };
   return {
-    req: `${open} to fill by ${when}`,
+    req: t.req.toFillBy(open, when),
     st: days <= 2 ? "urgent" : "warn",
   };
 }
@@ -55,6 +56,7 @@ function requestState(requests: RequestRow[], today: string): { req: string; st:
 export async function loadPartners(): Promise<PartnersData> {
   const { supabase } = await requireUser();
   const today = todayIso();
+  const [t, f] = await Promise.all([getT("partners"), getFormat()]);
 
   const [partnersRes, depotsRes, placementsRes, requestsRes, nav] = await Promise.all([
     supabase.from("partners").select("id, name, mono, account_manager, contract_renews_on").order("sort"),
@@ -65,10 +67,10 @@ export async function loadPartners(): Promise<PartnersData> {
     // Fill rate uses the same roster week the Planning page opens on.
     resolveWeek(supabase, "roster_days", "day", today, null, "upcoming"),
   ]);
-  if (partnersRes.error) throw new Error(`Could not load partners: ${partnersRes.error.message}`);
-  if (depotsRes.error) throw new Error(`Could not load depots: ${depotsRes.error.message}`);
-  if (placementsRes.error) throw new Error(`Could not load placements: ${placementsRes.error.message}`);
-  if (requestsRes.error) throw new Error(`Could not load partner requests: ${requestsRes.error.message}`);
+  if (partnersRes.error) throw new Error(t.errors.loadPartners(partnersRes.error.message));
+  if (depotsRes.error) throw new Error(t.errors.loadDepots(depotsRes.error.message));
+  if (placementsRes.error) throw new Error(t.errors.loadPlacements(placementsRes.error.message));
+  if (requestsRes.error) throw new Error(t.errors.loadRequests(requestsRes.error.message));
 
   let roster: RosterRow[] = [];
   if (nav) {
@@ -77,7 +79,7 @@ export async function loadPartners(): Promise<PartnersData> {
       .select("depot_id, needed, filled")
       .gte("day", nav.week)
       .lte("day", addDays(nav.week, 6));
-    if (error) throw new Error(`Could not load the roster: ${error.message}`);
+    if (error) throw new Error(t.errors.loadRoster(error.message));
     roster = (data ?? []) as RosterRow[];
   }
 
@@ -114,13 +116,13 @@ export async function loadPartners(): Promise<PartnersData> {
       id: p.id,
       name: p.name,
       mono: p.mono,
-      depots: plural(depotIds.size, "depot"),
-      manager: `Account: ${p.account_manager ?? "Not assigned"}`,
+      depots: t.depotCount(depotIds.size),
+      manager: t.manager(p.account_manager ?? t.notAssigned),
       drivers,
       open,
       fill: fillPct === null ? "—" : `${fillPct}%`,
       fillPct: fillPct ?? 0,
-      contract: p.contract_renews_on ? `Contract renews ${fmtDate(p.contract_renews_on)}` : "No renewal date",
+      contract: p.contract_renews_on ? t.contractRenews(f.date(p.contract_renews_on)) : t.noRenewal,
       raw: pickRaw(p, ["name", "mono", "account_manager", "contract_renews_on"]),
     };
   });
@@ -136,6 +138,8 @@ export async function loadPartners(): Promise<PartnersData> {
     ...requestState(
       requests.filter((r) => r.depot_id === d.id),
       today,
+      t,
+      f,
     ),
   }));
 
@@ -146,10 +150,10 @@ export async function loadPartners(): Promise<PartnersData> {
 
   return {
     tiles: [
-      { value: String(partners.length), label: "Partner companies" },
-      { value: String(depots.length), label: "Depots" },
-      { value: String(placed), label: "Drivers placed" },
-      { value: avgFill, label: "Average fill rate" },
+      { value: String(partners.length), label: t.tiles.partners },
+      { value: String(depots.length), label: t.tiles.depots },
+      { value: String(placed), label: t.tiles.placed },
+      { value: avgFill, label: t.tiles.avgFill },
     ],
     partners,
     depots,

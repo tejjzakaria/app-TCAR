@@ -9,6 +9,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DateField } from "@/components/DateField";
 import { Select } from "@/components/Select";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
+import { lowerLabel } from "@/lib/tables/registry";
 import type { FieldDef, FieldValue } from "@/lib/tables/types";
 import { editText } from "@/lib/tables/validate";
 
@@ -42,13 +44,14 @@ export function EditableCell({
   onSave: (raw: FieldValue | string) => Promise<string | null>;
   align?: "left" | "right" | "center";
 }) {
+  const t = useT("table");
   if (!canEdit) return <>{display}</>;
   if (!editing) {
     return (
       <div
         className="ec"
         data-kind={def.kind}
-        title={`Double-click to edit ${def.label.toLowerCase()}`}
+        title={t.doubleClickToEdit(lowerLabel(def.label))}
         onDoubleClick={(e) => {
           e.preventDefault();
           window.getSelection()?.removeAllRanges();

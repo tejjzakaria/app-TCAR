@@ -6,6 +6,7 @@
 
 import "server-only";
 import { daysBetween, todayIso } from "@/lib/dates";
+import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import type { Placement, PlacementsData, StatusKey, Ymd } from "./view";
@@ -28,6 +29,7 @@ export async function loadPlacements(): Promise<PlacementsData> {
   const { supabase } = await requireUser();
   const today = todayIso();
   const year = today.slice(0, 4);
+  const [t, tc] = await Promise.all([getT("placements"), getT("common")]);
 
   const { data, error } = await supabase
     .from("placements")
@@ -35,7 +37,7 @@ export async function loadPlacements(): Promise<PlacementsData> {
       "id, contract_type, starts_on, ends_on, route, partner_ref, driver:drivers(full_name), depot:depots(city, partner:partners(name))",
     )
     .order("starts_on");
-  if (error) throw new Error(`Could not load placements: ${error.message}`);
+  if (error) throw new Error(t.errors.load(error.message));
 
   const placements: Placement[] = (data ?? []).map((r) => {
     const driver = r.driver as unknown as { full_name: string } | null;
@@ -48,7 +50,7 @@ export async function loadPlacements(): Promise<PlacementsData> {
     const k = placementStatus(startsOn, endsOn, today);
     return {
       id: r.id as string,
-      name: driver?.full_name ?? "Unknown driver",
+      name: driver?.full_name ?? tc.unknownDriver,
       partner: depot ? (depot.partner ? `${depot.partner.name} · ${depot.city}` : depot.city) : "—",
       type: r.contract_type === "Fixed-term" ? "Fixed-term" : "Agency",
       start: ymd(startsOn),

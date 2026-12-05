@@ -14,8 +14,11 @@ import { PartnerLogo } from "@/components/PartnerLogo";
 import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
-import { eur, fmtDate, initials } from "@/lib/dates";
+import { eur, initials, num } from "@/lib/dates";
 import { F } from "@/lib/fonts";
+import { useFormat, useT } from "@/lib/i18n/client";
+import type { Formatters } from "@/lib/i18n/format";
+import type { Messages } from "@/lib/i18n/messages";
 import type { FieldValue } from "@/lib/tables/types";
 import { resolveFlag, revealPrivateField, type PrivateField } from "../actions";
 import type { DocLevel, DriverFlag, FlagKind, Status } from "../view";
@@ -191,11 +194,12 @@ const FLAG_TONE: Record<FlagKind, Tone> = {
   "Left out": "crit",
 };
 const CHARGE_TONE: Record<string, Tone> = { Open: "warn", Deducting: "info", Settled: "ok", Waived: "neutral", Disputed: "crit" };
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-const hrs = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })} h`;
-const range = (from: string | null, to: string | null) =>
-  from ? `${fmtDate(from)} – ${to ? fmtDate(to) : "now"}` : to ? `until ${fmtDate(to)}` : "Dates not on file";
+type T = Messages<"driver">;
+
+/** "3 Mar 2024 – 1 Jan 2025", "3 Mar 2024 – now", "until 1 Jan 2025". */
+const makeRange = (t: T, f: Formatters) => (from: string | null, to: string | null) =>
+  from ? (to ? `${f.date(from)} – ${f.date(to)}` : t.range.open(f.date(from))) : to ? t.range.until(f.date(to)) : t.range.none;
 
 /** A card on the profile with a small monospace heading. */
 function Card({
@@ -331,11 +335,14 @@ type Item = Profile["items"][number];
 type ExternalId = Profile["externalIds"][number];
 type Money = NonNullable<Profile["money"]>;
 
-const cardName = (c: FuelCardRow) => `${c.provider ?? "Fuel card"}${c.last4 ? ` ···· ${c.last4}` : ""}`;
+const cardName = (c: FuelCardRow, t: T) => `${c.provider ?? t.vehicles.fuelCard}${c.last4 ? ` ···· ${c.last4}` : ""}`;
 const itemName = (i: Item) => `${i.quantity > 1 ? `${i.quantity} × ` : ""}${i.item}${i.size ? ` · ${i.size}` : ""}`;
 const dash = <span style={{ color: "var(--muted)", fontWeight: 400 }}>—</span>;
 
 export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today }: ProfileData) {
+  const t = useT("driver");
+  const f = useFormat();
+  const range = makeRange(t, f);
   const placementKit = useRowKit<Placement>({
     table: "placements",
     id: (x) => x.id,
@@ -349,7 +356,7 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
     name: (v) => v.plate,
     values: (v) => v.raw,
   });
-  const cardKit = useRowKit<FuelCardRow>({ table: "fuel_cards", id: (c) => c.id, name: cardName, values: (c) => c.raw });
+  const cardKit = useRowKit<FuelCardRow>({ table: "fuel_cards", id: (c) => c.id, name: (c) => cardName(c, t), values: (c) => c.raw });
   const itemKit = useRowKit<Item>({ table: "driver_items", id: (i) => i.id, name: itemName, values: (i) => i.raw });
   const placements = placementKit.visible(p.placements);
   const docs = docKit.visible(p.docs);
@@ -364,19 +371,19 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
   const holiday = p.money?.leave.find((l) => l.kind === "Holiday" && l.year === year) ?? p.money?.leave.find((l) => l.kind === "Holiday");
 
   const tiles = [
-    { label: "Hours, last 4 weeks", value: hrs(p.recentHours) },
-    { label: "Shifts on file", value: p.shiftTotal },
+    { label: t.tiles.hours, value: t.hours(p.recentHours) },
+    { label: t.tiles.shifts, value: p.shiftTotal },
     p.money?.see.charges
-      ? { label: "Fines and damage open", value: eur(openCharges), tone: openCharges > 0 ? ("warn" as Tone) : undefined }
-      : { label: "Partners now", value: currentPartners.length },
+      ? { label: t.tiles.finesOpen, value: eur(openCharges), tone: openCharges > 0 ? ("warn" as Tone) : undefined }
+      : { label: t.tiles.partnersNow, value: currentPartners.length },
     p.money?.see.leave
-      ? { label: holiday ? `Holiday left, ${holiday.year}` : "Holiday left", value: holiday ? hrs(holiday.balance) : "—" }
-      : { label: "Documents to fix", value: docProblems, tone: docProblems > 0 ? ("crit" as Tone) : undefined },
+      ? { label: holiday ? t.tiles.holidayLeftYear(holiday.year) : t.tiles.holidayLeft, value: holiday ? t.hours(holiday.balance) : "—" }
+      : { label: t.tiles.docsToFix, value: docProblems, tone: docProblems > 0 ? ("crit" as Tone) : undefined },
   ];
 
   return (
     <>
-      <Topbar eyebrow="PEOPLE · DRIVERS" heading={p.name} />
+      <Topbar eyebrow={t.eyebrow} heading={p.name} />
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: -8 }}>
         <Link
@@ -392,7 +399,7 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
           }}
         >
           <Icon d={ICONS.arrowRight} size={14} style={{ transform: "rotate(180deg)" }} />
-          All drivers
+          {t.allDrivers}
         </Link>
       </div>
 
@@ -403,9 +410,9 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
       <div className="wrap" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
         {p.flags.length > 0 && <FlagsCard driverFlags={p.flags} checked={p.checkedFlags} canResolve={canResolveFlags} />}
 
-        <Card title="Partners and placements" count={placements.length}>
+        <Card title={t.placements.title} count={placements.length}>
           {placementKit.dialogs}
-          {placements.length === 0 && <Nothing>Not placed with a partner yet.</Nothing>}
+          {placements.length === 0 && <Nothing>{t.placements.none}</Nothing>}
           {placements.map((x) => (
             <Line
               key={x.id}
@@ -421,14 +428,14 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
               sub={
                 <>
                   {x.contract} · {range(x.startsOn, x.endsOn)}
-                  {x.partnerRef ? ` · Partner ID ${x.partnerRef}` : ""}
+                  {x.partnerRef ? ` · ${t.placements.partnerId(x.partnerRef)}` : ""}
                 </>
               }
               side={
                 <>
                   {x.route && placementKit.cell(x, "route", <Mono>{x.route}</Mono>)}
                   <Chip tone={x.state === "current" ? "ok" : x.state === "starting" ? "info" : "neutral"}>
-                    {x.state === "current" ? "Now" : x.state === "starting" ? "Starting" : "Ended"}
+                    {x.state === "current" ? t.placements.now : x.state === "starting" ? t.placements.starting : t.placements.ended}
                   </Chip>
                 </>
               }
@@ -436,25 +443,25 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
           ))}
         </Card>
 
-        <Card title="Documents" count={docs.length}>
+        <Card title={t.docs.title} count={docs.length}>
           {docKit.dialogs}
-          {docs.length === 0 && <Nothing>No documents on file.</Nothing>}
+          {docs.length === 0 && <Nothing>{t.docs.none}</Nothing>}
           {docs.map((d) => (
             <Line
               key={d.id}
               menu={docKit.menu(d)}
               rowProps={docKit.rowProps(d)}
               main={d.type}
-              sub={d.last4 ? `Number ends in ${d.last4}` : undefined}
+              sub={d.last4 ? t.docs.numberEndsIn(d.last4) : undefined}
               side={docKit.cell(d, "expires_on", <Chip tone={DOC_TONE[d.level]}>{d.note}</Chip>)}
             />
           ))}
         </Card>
 
-        <Card title="Vehicle and fuel cards" count={vehicles.length + fuelCards.length}>
+        <Card title={t.vehicles.title} count={vehicles.length + fuelCards.length}>
           {vehicleKit.dialogs}
           {cardKit.dialogs}
-          {vehicles.length === 0 && fuelCards.length === 0 && <Nothing>No vehicle or fuel card on file.</Nothing>}
+          {vehicles.length === 0 && fuelCards.length === 0 && <Nothing>{t.vehicles.none}</Nothing>}
           {vehicles.map((v) => (
             <Line
               key={v.id}
@@ -466,8 +473,8 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
                   <Mono>{v.plate}</Mono> {v.model ?? v.vehicleClass ?? ""}
                 </>
               }
-              sub={[range(v.startsOn, v.endsOn), v.depot, v.route && `route ${v.route}`].filter(Boolean).join(" · ")}
-              side={<Chip tone={v.current ? "ok" : "neutral"}>{v.current ? "Driving now" : "Before"}</Chip>}
+              sub={[range(v.startsOn, v.endsOn), v.depot, v.route && t.vehicles.route(v.route)].filter(Boolean).join(" · ")}
+              side={<Chip tone={v.current ? "ok" : "neutral"}>{v.current ? t.vehicles.drivingNow : t.vehicles.before}</Chip>}
             />
           ))}
           {fuelCards.map((c) => (
@@ -476,11 +483,11 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
               menu={cardKit.menu(c)}
               rowProps={cardKit.rowProps(c)}
               faded={c.status === "Returned"}
-              main={cardName(c)}
+              main={cardName(c, t)}
               sub={[
-                c.plate && `For ${c.plate}`,
-                c.issuedOn && `Issued ${fmtDate(c.issuedOn)}`,
-                c.returnedOn && `returned ${fmtDate(c.returnedOn)}`,
+                c.plate && t.vehicles.forPlate(c.plate),
+                c.issuedOn && t.vehicles.issued(f.date(c.issuedOn)),
+                c.returnedOn && t.vehicles.returnedLower(f.date(c.returnedOn)),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -493,9 +500,9 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
           ))}
         </Card>
 
-        <Card title="Uniform and equipment" count={items.length}>
+        <Card title={t.items.title} count={items.length}>
           {itemKit.dialogs}
-          {items.length === 0 && <Nothing>Nothing handed out on file.</Nothing>}
+          {items.length === 0 && <Nothing>{t.items.none}</Nothing>}
           {items.map((i) => (
             <Line
               key={i.id}
@@ -505,9 +512,9 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
               main={itemName(i)}
               sub={
                 [
-                  i.issuedOn && `Issued ${fmtDate(i.issuedOn)}`,
-                  i.deposit ? `deposit ${eur(i.deposit, 2)}` : null,
-                  i.charged ? `charged ${eur(i.charged, 2)}` : null,
+                  i.issuedOn && t.items.issued(f.date(i.issuedOn)),
+                  i.deposit ? t.items.deposit(eur(i.deposit, 2)) : null,
+                  i.charged ? t.items.charged(eur(i.charged, 2)) : null,
                 ]
                   .filter(Boolean)
                   .join(" · ") || undefined
@@ -515,7 +522,7 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
               side={itemKit.cell(
                 i,
                 "returned_on",
-                <Chip tone={i.returnedOn ? "neutral" : "info"}>{i.returnedOn ? `Returned ${fmtDate(i.returnedOn)}` : "With driver"}</Chip>,
+                <Chip tone={i.returnedOn ? "neutral" : "info"}>{i.returnedOn ? t.items.returned(f.date(i.returnedOn)) : t.items.withDriver}</Chip>,
               )}
             />
           ))}
@@ -524,8 +531,8 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
         {p.money ? (
           <MoneyCards money={p.money} year={year} />
         ) : (
-          <Card title="Contracts, pay and private details" wide>
-            <Nothing>You are not allowed to see contracts, housing, fines and damage or leave.</Nothing>
+          <Card title={t.noMoney.title} wide>
+            <Nothing>{t.noMoney.body}</Nothing>
           </Card>
         )}
 
@@ -538,12 +545,15 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
 }
 
 function Header({ p }: { p: Profile }) {
+  const t = useT("driver");
+  const td = useT("drivers");
+  const f = useFormat();
   // Deleting a driver is done from the Drivers list; this page would keep showing them.
   const kit = useRowKit<Profile>({ table: "drivers", id: (d) => d.id, name: (d) => d.name, values: (d) => d.raw, noDelete: true });
   const idKit = useRowKit<ExternalId>({
     table: "driver_external_ids",
     id: (x) => x.rowId,
-    name: (x) => `${x.system} ID`,
+    name: (x) => t.header.externalId(x.system),
     values: (x) => x.raw,
   });
   return (
@@ -578,18 +588,18 @@ function Header({ p }: { p: Profile }) {
               </Chip>,
             )}
             {p.employment !== "Active" && <Chip tone={p.employment === "Onboarding" ? "info" : "neutral"}>{p.employment}</Chip>}
-            {p.flags.length > 0 && <Chip tone="warn">{p.flags.length} to check</Chip>}
+            {p.flags.length > 0 && <Chip tone="warn">{td.toCheck(p.flags.length)}</Chip>}
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {p.phone && (
             <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className="btn2" style={actionBtn}>
-              Call
+              {t.header.call}
             </a>
           )}
           {p.email && (
             <a href={`mailto:${p.email}`} className="btn2" style={actionBtn}>
-              Email
+              {t.header.email}
             </a>
           )}
           {kit.menu(p)}
@@ -597,17 +607,20 @@ function Header({ p }: { p: Profile }) {
       </div>
       <Facts
         rows={[
-          ["Phone", kit.cell(p, "phone", p.phone ?? dash)],
-          ["Work email", kit.cell(p, "email", p.email ?? dash)],
-          ["Licence", kit.cell(p, "licences", p.licences + (p.automaticOnly ? " (automatic only)" : ""))],
-          ["With us since", kit.cell(p, "started_on", p.startedOn ? fmtDate(p.startedOn) : dash)],
-          ...(p.leftOn ? ([["Left", `${fmtDate(p.leftOn)}${p.leaveReason ? ` · ${p.leaveReason}` : ""}`]] as [string, ReactNode][]) : []),
-          ["Languages", kit.cell(p, "languages", p.languages ?? dash)],
-          ["Available", p.availableDays.length ? p.availableDays.map((d) => DAYS[d - 1]).join(" ") : null],
+          [t.header.phone, kit.cell(p, "phone", p.phone ?? dash)],
+          [t.header.workEmail, kit.cell(p, "email", p.email ?? dash)],
+          [t.header.licence, kit.cell(p, "licences", p.automaticOnly ? t.header.automaticOnly(p.licences) : p.licences)],
+          [t.header.since, kit.cell(p, "started_on", p.startedOn ? f.date(p.startedOn) : dash)],
+          ...(p.leftOn
+            ? ([[t.header.left, `${f.date(p.leftOn)}${p.leaveReason ? ` · ${p.leaveReason}` : ""}`]] as [string, ReactNode][])
+            : []),
+          [t.header.languages, kit.cell(p, "languages", p.languages ?? dash)],
+          // ISO weekdays (1 = Monday … 7 = Sunday); f.dayShort counts from 0 = Sunday.
+          [t.header.available, p.availableDays.length ? p.availableDays.map((d) => f.dayShort(d % 7)).join(" ") : null],
           ...idKit.visible(p.externalIds).map(
             (x) =>
               [
-                `${x.system} ID`,
+                t.header.externalId(x.system),
                 <div key={x.rowId} {...idKit.rowProps(x)}>
                   {idKit.cell(x, "external_id", x.id)}
                 </div>,
@@ -633,6 +646,9 @@ const actionBtn = {
 } as const;
 
 function FlagsCard({ driverFlags, checked, canResolve }: { driverFlags: DriverFlag[]; checked: number; canResolve: boolean }) {
+  const t = useT("driver");
+  const td = useT("drivers");
+  const tc = useT("common");
   const [done, setDone] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -652,9 +668,10 @@ function FlagsCard({ driverFlags, checked, canResolve }: { driverFlags: DriverFl
   };
 
   return (
-    <Card title="To check" count={shown.length} tone="warn" wide>
+    <Card title={t.flagsTitle} count={shown.length} tone="warn" wide>
       <div style={{ fontSize: 12, color: "var(--muted)", marginTop: -4 }}>
-        From the spreadsheet import: links and facts it was not sure about.{checked > 0 ? ` ${checked} already checked.` : ""}
+        {td.flagsIntro}
+        {checked > 0 ? ` ${t.alreadyChecked(checked)}` : ""}
       </div>
       {error && (
         <div role="alert" style={{ fontSize: 12, color: "var(--crit)" }}>
@@ -666,7 +683,7 @@ function FlagsCard({ driverFlags, checked, canResolve }: { driverFlags: DriverFl
           key={f.id}
           main={<span style={{ fontWeight: 400, color: "var(--text2)", lineHeight: 1.4 }}>{f.message}</span>}
           sub={f.source}
-          lead={<Chip tone={FLAG_TONE[f.kind]}>{f.kind}</Chip>}
+          lead={<Chip tone={FLAG_TONE[f.kind]}>{td.flagKinds[f.kind] ?? f.kind}</Chip>}
           side={
             canResolve && (
               <button
@@ -676,7 +693,7 @@ function FlagsCard({ driverFlags, checked, canResolve }: { driverFlags: DriverFl
                 onClick={() => resolve(f.id)}
                 style={{ ...actionBtn, height: 32, fontSize: 13, padding: "0 12px", cursor: "pointer" }}
               >
-                {busy === f.id ? "Saving…" : "Mark as checked"}
+                {busy === f.id ? tc.saving : td.markChecked}
               </button>
             )
           }
@@ -687,6 +704,9 @@ function FlagsCard({ driverFlags, checked, canResolve }: { driverFlags: DriverFl
 }
 
 function MoneyCards({ money, year }: { money: Money; year: number }) {
+  const t = useT("driver");
+  const f = useFormat();
+  const range = makeRange(t, f);
   const contractKit = useRowKit<Money["contracts"][number]>({
     table: "driver_contracts",
     id: (c) => c.id,
@@ -715,27 +735,27 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
     <>
       {money.see.contracts && (
         <>
-          <Card title="Contracts" count={contracts.length}>
+          <Card title={t.contracts.title} count={contracts.length}>
             {contractKit.dialogs}
-            {contracts.length === 0 && <Nothing>No contracts on file.</Nothing>}
+            {contracts.length === 0 && <Nothing>{t.contracts.none}</Nothing>}
             {contracts.map((c) => (
               <Line
                 key={c.id}
                 menu={contractKit.menu(c)}
                 rowProps={contractKit.rowProps(c)}
                 faded={!c.current}
-                main={`Contract ${c.number} · ${c.type}`}
-                sub={[c.employer, range(c.startsOn, c.endsOn), c.hoursPerWeek !== null && `${c.hoursPerWeek} h a week`]
+                main={t.contracts.contract(c.number, c.type)}
+                sub={[c.employer, range(c.startsOn, c.endsOn), c.hoursPerWeek !== null && t.contracts.hoursPerWeek(c.hoursPerWeek)]
                   .filter(Boolean)
                   .join(" · ")}
-                side={c.current ? <Chip tone="ok">Current</Chip> : undefined}
+                side={c.current ? <Chip tone="ok">{t.contracts.current}</Chip> : undefined}
               />
             ))}
           </Card>
 
-          <Card title="Housing" count={housing.length}>
+          <Card title={t.housing.title} count={housing.length}>
             {housingKit.dialogs}
-            {housing.length === 0 && <Nothing>No housing through Team Cargo.</Nothing>}
+            {housing.length === 0 && <Nothing>{t.housing.none}</Nothing>}
             {housing.map((h) => (
               <Line
                 key={h.id}
@@ -745,7 +765,7 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
                 sub={range(h.startsOn, h.endsOn)}
                 side={
                   h.weeklyCost !== null
-                    ? housingKit.cell(h, "weekly_cost", <span style={{ fontWeight: 600 }}>{eur(h.weeklyCost, 2)} / week</span>, "right")
+                    ? housingKit.cell(h, "weekly_cost", <span style={{ fontWeight: 600 }}>{t.housing.perWeek(eur(h.weeklyCost, 2))}</span>, "right")
                     : undefined
                 }
               />
@@ -755,22 +775,22 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
       )}
 
       {money.see.charges && (
-        <Card title="Fines and damage" count={charges.length}>
+        <Card title={t.charges.title} count={charges.length}>
           {chargeKit.dialogs}
           {charges.length === 0 ? (
-            <Nothing>No fines or damage on file.</Nothing>
+            <Nothing>{t.charges.none}</Nothing>
           ) : (
             <div style={{ fontSize: 13, color: "var(--muted)" }}>
               {openTotal > 0 ? (
                 <>
-                  <b style={{ color: "var(--warn)" }}>{eur(openTotal, 2)}</b> still to deduct
+                  <b style={{ color: "var(--warn)" }}>{eur(openTotal, 2)}</b> {t.charges.stillToDeduct}
                 </>
               ) : (
-                "Nothing left to deduct"
+                t.charges.nothingToDeduct
               )}{" "}
               ·{" "}
               <Link href="/deductions" style={{ color: "var(--green)", fontWeight: 600, textDecoration: "none" }}>
-                All deductions
+                {t.charges.allDeductions}
               </Link>
             </div>
           )}
@@ -781,37 +801,42 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
               rowProps={chargeKit.rowProps(c)}
               faded={c.open === 0}
               main={`${c.kind} · ${eur(c.amount, 2)}`}
-              sub={[c.occurredOn && fmtDate(c.occurredOn), c.description, c.location, c.plate].filter(Boolean).join(" · ") || undefined}
+              sub={[c.occurredOn && f.date(c.occurredOn), c.description, c.location, c.plate].filter(Boolean).join(" · ") || undefined}
               side={
                 <>
-                  {c.open > 0 && c.paid > 0 && <span style={{ fontSize: 12, color: "var(--muted)" }}>{eur(c.open, 2)} open</span>}
+                  {c.open > 0 && c.paid > 0 && <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.charges.open(eur(c.open, 2))}</span>}
                   {chargeKit.cell(c, "status", <Chip tone={CHARGE_TONE[c.status] ?? "neutral"}>{c.status}</Chip>)}
                 </>
               }
             />
           ))}
-          {charges.length > 8 && <div style={{ fontSize: 12, color: "var(--muted)" }}>+{charges.length - 8} older</div>}
+          {charges.length > 8 && <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.charges.older(charges.length - 8)}</div>}
         </Card>
       )}
 
       {money.see.leave && (
-        <Card title={leaveYear ? `Leave ${leaveYear}` : "Leave"}>
-          {money.leave.length === 0 && <Nothing>No leave balance on file.</Nothing>}
+        <Card title={leaveYear ? t.leave.titleYear(leaveYear) : t.leave.title}>
+          {money.leave.length === 0 && <Nothing>{t.leave.none}</Nothing>}
           {money.leave
             .filter((l) => l.year === leaveYear)
             .map((l) => (
               <Line
                 key={`${l.year}-${l.kind}`}
-                main={l.kind === "ATV" ? "ATV (shorter working week)" : "Holiday"}
-                sub={`${hrs(l.entitled)} entitled${l.carried ? ` + ${hrs(l.carried)} carried over` : ""}${l.adjustment ? ` ${l.adjustment > 0 ? "+" : "−"} ${hrs(Math.abs(l.adjustment))} adjusted` : ""} · ${hrs(l.taken)} taken`}
+                main={l.kind === "ATV" ? t.leave.atv : l.kind}
+                sub={t.leave.detail({
+                  entitled: t.hours(l.entitled),
+                  carried: l.carried ? t.hours(l.carried) : null,
+                  adjusted: l.adjustment ? { sign: l.adjustment > 0 ? "+" : "−", hours: t.hours(Math.abs(l.adjustment)) } : null,
+                  taken: t.hours(l.taken),
+                })}
                 side={
                   <span style={{ font: `700 15px ${F.display}`, color: l.balance < 0 ? "var(--crit)" : "var(--text)" }}>
-                    {hrs(l.balance)} left
+                    {t.leave.left(t.hours(l.balance))}
                   </span>
                 }
               />
             ))}
-          {years.length > 1 && <div style={{ fontSize: 12, color: "var(--muted)" }}>Other years on the Leave page.</div>}
+          {years.length > 1 && <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.leave.otherYears}</div>}
         </Card>
       )}
     </>
@@ -819,30 +844,36 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
 }
 
 function PrivateCard({ driverId, priv }: { driverId: string; priv: Profile["private"] }) {
+  const td = useT("driver");
+  const t = td.private;
+  const f = useFormat();
+  const range = makeRange(td, f);
   return (
-    <Card title="Private details" wide>
-      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: -4 }}>
-        Only people allowed to see private details see this. Showing a full number is written to the activity log.
-      </div>
+    <Card title={t.title} wide>
+      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: -4 }}>{t.intro}</div>
       {!priv ? (
-        <Nothing>No private details on file.</Nothing>
+        <Nothing>{t.none}</Nothing>
       ) : (
         <Facts
           rows={[
-            ["Date of birth", priv.dateOfBirth ? fmtDate(priv.dateOfBirth) : null],
-            ["Nationality", priv.nationality ? `${priv.nationality}${priv.euCitizen === false ? " (outside the EU)" : ""}` : null],
-            ["Address", priv.address],
-            ["Private email", priv.privateEmail],
+            [t.dateOfBirth, priv.dateOfBirth ? f.date(priv.dateOfBirth) : null],
+            [t.nationality, priv.nationality ? (priv.euCitizen === false ? t.outsideEu(priv.nationality) : priv.nationality) : null],
+            [t.address, priv.address],
+            [t.privateEmail, priv.privateEmail],
             ["BSN", priv.bsnLast4 ? <Reveal key="bsn" driverId={driverId} field="bsn" last4={priv.bsnLast4} /> : null],
             ["IBAN", priv.ibanLast4 ? <Reveal key="iban" driverId={driverId} field="iban" last4={priv.ibanLast4} /> : null],
-            [priv.idType ?? "ID", priv.idLast4 ? <Reveal key="id" driverId={driverId} field="id_number" last4={priv.idLast4} /> : null],
-            ["ID valid until", priv.idExpiresOn ? fmtDate(priv.idExpiresOn) : null],
+            [priv.idType ?? t.id, priv.idLast4 ? <Reveal key="id" driverId={driverId} field="id_number" last4={priv.idLast4} /> : null],
+            [t.idValidUntil, priv.idExpiresOn ? f.date(priv.idExpiresOn) : null],
             [
-              "Work permit",
-              priv.workPermit ? `${priv.workPermit}${priv.workPermitUntil ? ` until ${fmtDate(priv.workPermitUntil)}` : ""}` : null,
+              t.workPermit,
+              priv.workPermit
+                ? priv.workPermitUntil
+                  ? t.workPermitUntil(priv.workPermit, f.date(priv.workPermitUntil))
+                  : priv.workPermit
+                : null,
             ],
-            ["RNI registration", priv.rni ? range(priv.rni.from, priv.rni.until) : null],
-            ["Emergency contact", priv.emergency],
+            [t.rni, priv.rni ? range(priv.rni.from, priv.rni.until) : null],
+            [t.emergency, priv.emergency],
           ]}
         />
       )}
@@ -852,6 +883,8 @@ function PrivateCard({ driverId, priv }: { driverId: string; priv: Profile["priv
 
 /** "•••• 1234" with a Show button that fetches the full value (and logs the view). Hides again after a minute. */
 function Reveal({ driverId, field, last4 }: { driverId: string; field: PrivateField; last4: string | null }) {
+  const t = useT("driver").private;
+  const tc = useT("common");
   const [value, setValue] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -882,7 +915,7 @@ function Reveal({ driverId, field, last4 }: { driverId: string; field: PrivateFi
         disabled={pending}
         style={{ border: 0, padding: 0, background: "transparent", color: "var(--green)", font: `600 12px ${F.body}`, cursor: "pointer" }}
       >
-        {pending ? "Loading…" : value ? "Hide" : "Show"}
+        {pending ? tc.loadingDots : value ? t.hide : t.show}
       </button>
       {error && <span style={{ fontSize: 12, fontWeight: 400, color: "var(--crit)" }}>{error}</span>}
     </span>
@@ -890,6 +923,9 @@ function Reveal({ driverId, field, last4 }: { driverId: string; field: PrivateFi
 }
 
 function ShiftsTable({ shifts, total }: { shifts: Shift[]; total: number }) {
+  const t = useT("driver");
+  const ts = t.shifts;
+  const f = useFormat();
   const [source, setSource] = useState("all");
   const sources = [...new Set(shifts.map((s) => s.source))].sort();
   const rows = source === "all" ? shifts : shifts.filter((s) => s.source === source);
@@ -898,7 +934,7 @@ function ShiftsTable({ shifts, total }: { shifts: Shift[]; total: number }) {
   const kit = useRowKit<Shift>({
     table: "shifts",
     id: (s) => s.id,
-    name: (s) => `${fmtDate(s.date)}${s.route ? ` · ${s.route}` : ""}`,
+    name: (s) => `${f.date(s.date)}${s.route ? ` · ${s.route}` : ""}`,
     values: (s) => s.raw,
   });
 
@@ -906,20 +942,20 @@ function ShiftsTable({ shifts, total }: { shifts: Shift[]; total: number }) {
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <h2 style={{ margin: 0, font: `600 17px ${F.display}` }}>
-          Recent shifts{" "}
+          {ts.title}{" "}
           <span style={{ fontSize: 13, fontWeight: 500, color: "var(--muted)" }}>
-            {total > shifts.length ? `latest ${shifts.length} of ${total.toLocaleString("en-US")}` : ""}
-            {rows.length > 0 ? `${total > shifts.length ? " · " : ""}${hrs(shownHours)}` : ""}
+            {total > shifts.length ? ts.latest(shifts.length, total) : ""}
+            {rows.length > 0 ? `${total > shifts.length ? " · " : ""}${t.hours(shownHours)}` : ""}
           </span>
         </h2>
         {sources.length > 1 && (
           <Select
             variant="pill"
-            label="Source"
+            label={ts.source}
             height={40}
             value={source}
             onChange={setSource}
-            options={[{ value: "all", label: "All sources" }, ...sources.map((s) => ({ value: s, label: s }))]}
+            options={[{ value: "all", label: ts.allSources }, ...sources.map((s) => ({ value: s, label: s }))]}
           />
         )}
       </div>
@@ -928,29 +964,29 @@ function ShiftsTable({ shifts, total }: { shifts: Shift[]; total: number }) {
         kit={kit}
         rows={pageRows}
         rowKey={(s) => s.id}
-        empty={{ icon: ICONS.hours, title: "No shifts on file", text: "Shifts from Shiftbase, Kenjo and partners show up here." }}
+        empty={{ icon: ICONS.hours, title: ts.emptyTitle, text: ts.emptyText }}
         columns={[
-          { label: "Date", field: "work_date", render: (s) => fmtDate(s.date), nowrap: true },
+          { label: ts.cols.date, field: "work_date", render: (s) => f.date(s.date), nowrap: true },
           {
-            label: "Partner · depot",
+            label: ts.cols.partnerDepot,
             muted: true,
             render: (s) =>
               s.partner || s.depot ? [s.partner, s.depot].filter(Boolean).join(" · ") : <span style={{ color: "var(--muted)" }}>—</span>,
           },
-          { label: "Route", field: "route", render: (s) => (s.route ? <Mono>{s.route}</Mono> : "—") },
-          { label: "Time", muted: true, nowrap: true, render: (s) => (s.start && s.end ? `${s.start}–${s.end}` : "—") },
+          { label: ts.cols.route, field: "route", render: (s) => (s.route ? <Mono>{s.route}</Mono> : "—") },
+          { label: ts.cols.time, muted: true, nowrap: true, render: (s) => (s.start && s.end ? `${s.start}–${s.end}` : "—") },
           {
-            label: "Break",
+            label: ts.cols.break,
             field: "break_minutes",
             align: "right",
             muted: true,
-            render: (s) => (s.breakMinutes ? `${s.breakMinutes} min` : "—"),
+            render: (s) => (s.breakMinutes ? ts.breakMinutes(s.breakMinutes) : "—"),
           },
-          { label: "Hours", field: "hours", align: "right", render: (s) => (s.hours === null ? "—" : s.hours.toFixed(2)) },
-          { label: "Source", muted: true, render: (s) => s.source },
-          { label: "Approved", render: (s) => (s.approved ? <Chip tone="ok">Approved</Chip> : <Chip>Not yet</Chip>) },
+          { label: ts.cols.hours, field: "hours", align: "right", render: (s) => (s.hours === null ? "—" : num(s.hours, 2, 2)) },
+          { label: ts.cols.source, muted: true, render: (s) => s.source },
+          { label: ts.cols.approved, render: (s) => (s.approved ? <Chip tone="ok">{ts.approved}</Chip> : <Chip>{ts.notYet}</Chip>) },
         ]}
-        footer={<Pagination {...bar} noun="shifts" />}
+        footer={<Pagination {...bar} noun={ts.noun} />}
       />
     </>
   );

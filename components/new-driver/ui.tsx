@@ -7,6 +7,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 
 /** Shared pieces of the New driver dialog's steps. */
 
@@ -69,12 +70,13 @@ export function Field({
 }
 
 export function DocBadge({ short }: { short?: boolean }) {
+  const t = useT("newDriver");
   return (
     <span
-      title="Read from the uploaded document. Check it."
+      title={t.fromDocTitle}
       style={{ fontSize: 10, fontWeight: 600, padding: "1px 7px", borderRadius: 99, background: "var(--tint)", color: "var(--green)" }}
     >
-      {short ? "doc" : "from document"}
+      {short ? t.fromDocShort : t.fromDoc}
     </span>
   );
 }

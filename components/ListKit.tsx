@@ -13,9 +13,9 @@ import { EmptyRow, EmptyState } from "@/components/EmptyState";
 import { Select } from "@/components/Select";
 import type { RowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
-import { fmtDate } from "@/lib/dates";
 import { F } from "@/lib/fonts";
-import { monthLabel } from "@/lib/months";
+import { num } from "@/lib/dates";
+import { useFormat, useT } from "@/lib/i18n/client";
 
 // Building blocks shared by the back-office list pages (Fleet, Partner work,
 // Deductions, Leave, Bank) and the driver profile, so they look like the rest.
@@ -180,9 +180,10 @@ type TableProps<T> = {
 
 /** A table in a glass panel, with the same header, rows and empty state as the other pages. */
 export function DataTable<T>({ columns: cols, rows: all, rowKey, minWidth = 900, empty, footer, foot, title, kit }: TableProps<T>) {
+  const tc = useT("common");
   const rows = kit ? kit.visible(all) : all;
   const columns: Column<T>[] = kit
-    ? [...cols, { label: <span className="sr-only-tc">Actions</span>, render: (r) => kit.menu(r), align: "right", width: 46 }]
+    ? [...cols, { label: <span className="sr-only-tc">{tc.actions}</span>, render: (r) => kit.menu(r), align: "right", width: 46 }]
     : cols;
   const pad = (i: number) => (i === 0 ? "10px 8px 10px 16px" : i === columns.length - 1 ? "10px 16px 10px 8px" : "10px 8px");
   return (
@@ -264,7 +265,8 @@ export function NoAccess({
 }
 
 /** "Clear search and filters" style secondary text button for toolbars. */
-export function ClearButton({ onClick, children = "Clear filters" }: { onClick: () => void; children?: ReactNode }) {
+export function ClearButton({ onClick, children }: { onClick: () => void; children?: ReactNode }) {
+  const tc = useT("common");
   return (
     <button
       type="button"
@@ -279,7 +281,7 @@ export function ClearButton({ onClick, children = "Clear filters" }: { onClick: 
         cursor: "pointer",
       }}
     >
-      {children}
+      {children ?? tc.clearFilters}
     </button>
   );
 }
@@ -287,7 +289,12 @@ export function ClearButton({ onClick, children = "Clear filters" }: { onClick: 
 /** "12 Mar 2026" from an ISO date, or a dash. */
 export function dateCell(iso: string | null | undefined): ReactNode {
   if (!iso) return <span style={{ color: "var(--muted)" }}>—</span>;
-  return fmtDate(iso);
+  return <DateText iso={iso} />;
+}
+
+/** "10 Dec 2026" in the current language. */
+function DateText({ iso }: { iso: string }) {
+  return useFormat().date(iso);
 }
 
 /** The pill tab bar used above tables, e.g. Vehicles · Assignments · Fuel cards. */
@@ -330,7 +337,7 @@ export function Tabs<T extends string>({
             }}
           >
             {tb.label}
-            {tb.count !== undefined && <span style={{ color: "var(--muted)", fontWeight: 500 }}> {tb.count.toLocaleString("en-US")}</span>}
+            {tb.count !== undefined && <span style={{ color: "var(--muted)", fontWeight: 500 }}> {num(tb.count)}</span>}
           </button>
         );
       })}
@@ -351,17 +358,19 @@ export function DriverLink({ id, name }: { id: string | null; name: string | nul
 
 /** Picks the month a server-paged page shows, e.g. /bank?month=2026-11. */
 export function MonthPicker({ month, months, path }: { month: string; months: string[]; path: string }) {
+  const f = useFormat();
+  const t = useT("ui");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8, opacity: pending ? 0.6 : 1 }}>
       <Select
         variant="pill"
-        label="Month"
+        label={t.month}
         height={40}
         value={month}
         onChange={(m) => startTransition(() => router.push(`${path}?month=${m}`, { scroll: false }))}
-        options={months.map((m) => ({ value: m, label: monthLabel(m) }))}
+        options={months.map((m) => ({ value: m, label: f.month(m) }))}
       />
     </span>
   );

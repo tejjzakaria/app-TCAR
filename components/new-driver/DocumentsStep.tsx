@@ -10,6 +10,7 @@ import { DateField } from "@/components/DateField";
 import { Icon, ICONS } from "@/components/Icon";
 import { Select } from "@/components/Select";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import { MAX_FILES, SAVED_DOC_KINDS, type SavedDocKind } from "@/lib/new-driver";
 import type { StepApi } from "./state";
 import { card, Field, ghostBtn, Grid, Notice, secondaryBtn, spinner, TextInput } from "./ui";
@@ -17,15 +18,6 @@ import { card, Field, ghostBtn, Grid, Notice, secondaryBtn, spinner, TextInput }
 export type ScanFile = { name: string; preview: string | null; pdf: boolean };
 export type UploadPhase =
   { kind: "idle" } | { kind: "busy"; msg: string } | { kind: "read"; docs: number; fields: number } | { kind: "error"; msg: string };
-
-const NUMBER_HINT: Partial<Record<SavedDocKind, string>> = {
-  "Driving licence": "Only the last 4 characters are kept.",
-  "BSN letter": "The BSN itself goes under Private.",
-  "VOG certificate": "Certificate number, if any.",
-  "KIWA statement": "Statement number.",
-  "NIWO certificate": "Certificate number.",
-  "Dangerous goods training": "ADR certificate number.",
-};
 
 export function DocumentsStep({
   api,
@@ -51,6 +43,9 @@ export function DocumentsStep({
   removeDoc: (key: string) => void;
 }) {
   const { form, marks, errors, disabled, ctx, setDoc } = api;
+  const t = useT("newDriver").docs;
+  const tc = useT("common");
+  const numberHint: Partial<Record<SavedDocKind, string>> = t.numberHint;
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const busy = phase.kind === "busy";
@@ -64,7 +59,7 @@ export function DocumentsStep({
     if (canUpload) onFiles([...e.dataTransfer.files]);
   };
 
-  const idHint = ctx.canSavePrivate ? "Kept encrypted; screens show the last 4 characters." : "Only the last 4 characters are kept.";
+  const idHint = ctx.canSavePrivate ? t.idHintPrivate : t.idHint;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -113,13 +108,9 @@ export function DocumentsStep({
             </div>
           ) : (
             <>
-              <div style={{ fontWeight: 700, font: `700 ${compact ? 14 : 16}px ${F.display}` }}>
-                {compact ? "Add more documents" : "Drop the driver's documents here"}
-              </div>
+              <div style={{ fontWeight: 700, font: `700 ${compact ? 14 : 16}px ${F.display}` }}>{compact ? t.addMore : t.drop}</div>
               <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>
-                Driving licence, ID card or passport, residence permit, BSN letter, VOG, KIWA, NIWO or ADR certificate, bank card. Photos or
-                PDFs; front and back as separate photos is fine.{" "}
-                {left > 0 ? `Up to ${left} more file${left === 1 ? "" : "s"}, 10 MB each.` : "No more files can be added."}
+                {t.accepted} {left > 0 ? t.upTo(left) : t.noMore}
               </div>
             </>
           )}
@@ -142,30 +133,15 @@ export function DocumentsStep({
           style={{ ...secondaryBtn, flex: "none", opacity: canUpload ? 1 : 0.55, cursor: canUpload ? "pointer" : "default" }}
         >
           <Icon d={ICONS.plus} size={15} strokeWidth={2.4} />
-          Choose files
+          {t.chooseFiles}
         </button>
       </div>
 
       {phase.kind === "error" && <Notice tone="crit">{phase.msg}</Notice>}
-      {phase.kind === "read" && (
-        <Notice tone="ok">
-          Found {phase.docs} document{phase.docs === 1 ? "" : "s"} and filled in {phase.fields} field{phase.fields === 1 ? "" : "s"}. Fields
-          read from a document are marked; check them in each step.
-        </Notice>
-      )}
+      {phase.kind === "read" && <Notice tone="ok">{t.found(phase.docs, phase.fields)}</Notice>}
       {notes && <Notice tone="info">{notes}</Notice>}
-      {privateWithheld && (
-        <Notice tone="info">
-          The documents also show private details (such as date of birth or BSN). Only people allowed to edit private details can add those.
-        </Notice>
-      )}
-      {unused.length > 0 && (
-        <Notice tone="info">
-          {unused.length === 1 ? "1 file is" : `${unused.length} files are`} not kept as a document (
-          {unused.map((p) => scans[p]?.name ?? p).join(", ")}
-          ). It is removed when the driver is saved.
-        </Notice>
-      )}
+      {privateWithheld && <Notice tone="info">{t.privateWithheld}</Notice>}
+      {unused.length > 0 && <Notice tone="info">{t.unused(unused.length, unused.map((p) => scans[p]?.name ?? p).join(", "))}</Notice>}
 
       {form.docs.map((d) => {
         const m = (k: string) => marks.has(`docs.${d.key}.${k}`);
@@ -175,7 +151,7 @@ export function DocumentsStep({
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ display: "flex", gap: 6 }}>
                 {d.scans.length === 0 ? (
-                  <span style={{ ...thumb, font: `500 10px ${F.mono}`, color: "var(--muted)" }}>NO SCAN</span>
+                  <span style={{ ...thumb, font: `500 10px ${F.mono}`, color: "var(--muted)" }}>{t.noScan}</span>
                 ) : (
                   d.scans.map((p) => {
                     const s = scans[p];
@@ -193,19 +169,19 @@ export function DocumentsStep({
               <span style={{ flex: 1, fontWeight: 600 }}>{d.kind}</span>
               <button
                 type="button"
-                aria-label={`Remove ${d.kind}`}
+                aria-label={t.removeDoc(d.kind)}
                 onClick={() => removeDoc(d.key)}
                 disabled={disabled}
                 style={{ ...ghostBtn, color: "var(--muted)", height: 30 }}
               >
                 <Icon d={ICONS.trash} size={15} />
-                Remove
+                {tc.remove}
               </button>
             </div>
             <Grid>
-              <Field label="Type" span={3} as="div" fromDoc={m("kind")} error={errors[`docs.${d.key}.kind`]}>
+              <Field label={t.type} span={3} as="div" fromDoc={m("kind")} error={errors[`docs.${d.key}.kind`]}>
                 <Select
-                  ariaLabel="Document type"
+                  ariaLabel={t.docType}
                   options={SAVED_DOC_KINDS.map((k) => ({ value: k, label: k }))}
                   value={d.kind}
                   onChange={(v) => setDoc(d.key, { kind: v as SavedDocKind })}
@@ -213,23 +189,23 @@ export function DocumentsStep({
                   height={42}
                 />
               </Field>
-              <Field label="Number" span={3} fromDoc={m("number")} hint={identity ? idHint : NUMBER_HINT[d.kind]}>
+              <Field label={t.number} span={3} fromDoc={m("number")} hint={identity ? idHint : numberHint[d.kind]}>
                 <TextInput value={d.number} onChange={(v) => setDoc(d.key, { number: v })} disabled={disabled} mono />
               </Field>
-              <Field label="Issued on" span={3} fromDoc={m("issuedOn")}>
+              <Field label={t.issuedOn} span={3} fromDoc={m("issuedOn")}>
                 <DateField
                   value={d.issuedOn}
                   onChange={(v) => setDoc(d.key, { issuedOn: v })}
                   disabled={disabled}
-                  ariaLabel={`${d.kind} issued on`}
+                  ariaLabel={t.issuedOnAria(d.kind)}
                 />
               </Field>
-              <Field label="Valid until" span={3} fromDoc={m("expiresOn")} error={errors[`docs.${d.key}.expiresOn`]}>
+              <Field label={t.validUntil} span={3} fromDoc={m("expiresOn")} error={errors[`docs.${d.key}.expiresOn`]}>
                 <DateField
                   value={d.expiresOn}
                   onChange={(v) => setDoc(d.key, { expiresOn: v })}
                   disabled={disabled}
-                  ariaLabel={`${d.kind} valid until`}
+                  ariaLabel={t.validUntilAria(d.kind)}
                 />
               </Field>
             </Grid>
@@ -240,7 +216,7 @@ export function DocumentsStep({
       <div>
         <button type="button" onClick={addDoc} disabled={disabled || form.docs.length >= SAVED_DOC_KINDS.length} style={ghostBtn}>
           <Icon d={ICONS.plus} size={15} strokeWidth={2.4} />
-          Add a document without a scan
+          {t.addWithoutScan}
         </button>
       </div>
     </div>

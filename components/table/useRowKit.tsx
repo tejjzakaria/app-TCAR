@@ -9,9 +9,10 @@ import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 import { rowDeleteImpact, saveRow } from "@/app/(app)/rows";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ICONS } from "@/components/Icon";
+import { useT } from "@/lib/i18n/client";
 import { scheduleDelete, useHiddenRows } from "@/lib/pending-deletes";
 import { useShell } from "@/lib/shell-store";
-import { TABLES, type TableKey } from "@/lib/tables/registry";
+import { fieldDef, nounOf, TABLES, type TableKey } from "@/lib/tables/registry";
 import { canEdit, canRemove, type FieldValue, type TableDef } from "@/lib/tables/types";
 import type { Impact } from "@/lib/tables/server";
 import { parseField } from "@/lib/tables/validate";
@@ -64,7 +65,6 @@ export type RowKit<T> = {
   editable: (row: T) => boolean;
 };
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const same = (a: FieldValue | undefined, b: FieldValue | undefined) =>
   (a ?? null) === (b ?? null) || (typeof a === "number" && Number(b) === a);
 
@@ -75,6 +75,9 @@ const same = (a: FieldValue | undefined, b: FieldValue | undefined) =>
  */
 export function useRowKit<T>(cfg: RowKitConfig<T>): RowKit<T> {
   const def: TableDef = TABLES[cfg.table];
+  const t = useT("table");
+  const tc = useT("common");
+  const noun = nounOf(t, def);
   const me = useShell()?.user;
   const hidden = useHiddenRows(cfg.table);
   const mayEdit = canEdit(me, def) && Object.keys(def.fields).length > 0;
@@ -93,7 +96,7 @@ export function useRowKit<T>(cfg: RowKitConfig<T>): RowKit<T> {
     const before = cfg.values(row);
     const res = await saveRow(cfg.table, id, patch).catch(() => ({
       ok: false as const,
-      error: "Could not reach the server. Try again.",
+      error: t.couldNotReach,
       field: undefined,
     }));
     if (!res.ok) return { error: res.error, field: res.field };
@@ -101,10 +104,10 @@ export function useRowKit<T>(cfg: RowKitConfig<T>): RowKit<T> {
     toast({
       text: label,
       action: {
-        label: "Undo",
+        label: tc.undo,
         run: () =>
           void saveRow(cfg.table, id, old).then((r) => {
-            if (!r.ok) toast({ tone: "crit", text: `Could not undo: ${r.error}` });
+            if (!r.ok) toast({ tone: "crit", text: t.couldNotUndo(r.error) });
           }),
       },
     });
@@ -115,19 +118,19 @@ export function useRowKit<T>(cfg: RowKitConfig<T>): RowKit<T> {
     setDel({ row, impact: null, error: null });
     void rowDeleteImpact(cfg.table, [cfg.id(row)])
       .then((r) => setDel((d) => (d && d.row === row ? (r.ok ? { ...d, impact: r.impact } : { ...d, error: r.error }) : d)))
-      .catch(() => setDel((d) => (d ? { ...d, error: "Could not reach the server." } : d)));
+      .catch(() => setDel((d) => (d ? { ...d, error: tc.couldNotReach } : d)));
   };
 
   const items = (row: T): RowAction[] => [
-    ...(editable(row) ? [{ label: cfg.editLabel ?? "Edit", icon: PENCIL, onSelect: () => setEditRow(row) }] : []),
+    ...(editable(row) ? [{ label: cfg.editLabel ?? tc.edit, icon: PENCIL, onSelect: () => setEditRow(row) }] : []),
     ...(cfg.actions?.(row) ?? []),
-    ...(deletable(row) ? [{ label: "Delete", icon: ICONS.trash, danger: true, separated: true, onSelect: () => startDelete(row) }] : []),
+    ...(deletable(row) ? [{ label: tc.delete, icon: ICONS.trash, danger: true, separated: true, onSelect: () => startDelete(row) }] : []),
   ];
 
   const closeMenu = useCallback(() => setMenu(null), []);
 
   const cell: RowKit<T>["cell"] = (row, field, display, align) => {
-    const fd = def.fields[field];
+    const fd = fieldDef(t, cfg.table, field);
     if (!fd) return display;
     const key = `${cfg.id(row)}:${field}`;
     const value = cfg.values(row)[field] ?? null;
@@ -143,13 +146,13 @@ export function useRowKit<T>(cfg: RowKitConfig<T>): RowKit<T> {
         onStart={() => setEditing(key)}
         onCancel={() => setEditing((k) => (k === key ? null : k))}
         onSave={async (raw) => {
-          const parsed = parseField(fd, raw);
+          const parsed = parseField(fd, raw, t);
           if (!parsed.ok) return parsed.error;
           if (same(value, parsed.value)) {
             setEditing((k) => (k === key ? null : k));
             return null;
           }
-          const err = await save(row, { [field]: parsed.value }, `${fd.label} saved`);
+          const err = await save(row, { [field]: parsed.value }, t.fieldSaved(fd.label));
           if (err) return err.error;
           setEditing((k) => (k === key ? null : k));
           return null;
@@ -163,7 +166,7 @@ export function useRowKit<T>(cfg: RowKitConfig<T>): RowKit<T> {
     const open = !!menu && cfg.id(menu.row) === cfg.id(row) && !menu.at;
     return (
       <RowMenuButton
-        label={`Actions for ${cfg.name(row)}`}
+        label={t.actionsFor(cfg.name(row))}
         open={open}
         onOpen={(el) => setMenu(open ? null : { row, at: null, anchor: el })}
       />
@@ -182,8 +185,10 @@ export function useRowKit<T>(cfg: RowKitConfig<T>): RowKit<T> {
 
   const editFields = editRow
     ? (cfg.dialogFields ?? Object.keys(cfg.values(editRow)))
-        .filter((k) => def.fields[k])
-        .map((k) => ({ key: k, def: def.fields[k], value: cfg.values(editRow)[k] ?? null }))
+        .flatMap((k) => {
+          const fd = fieldDef(t, cfg.table, k);
+          return fd ? [{ key: k, def: fd, value: cfg.values(editRow)[k] ?? null }] : [];
+        })
     : [];
 
   const impact = del?.impact;
@@ -194,45 +199,49 @@ export function useRowKit<T>(cfg: RowKitConfig<T>): RowKit<T> {
           items={items(menu.row)}
           at={menu.at}
           anchor={menu.anchor}
-          label={`Actions for ${cfg.name(menu.row)}`}
+          label={t.actionsFor(cfg.name(menu.row))}
           onClose={closeMenu}
         />
       )}
       {editRow && (
         <EditRowDialog
-          title={`Edit ${def.one} · ${cfg.name(editRow)}`}
+          title={t.editTitle(noun, cfg.name(editRow))}
           fields={editFields}
           onClose={() => setEditRow(null)}
-          onSave={(patch) => save(editRow, patch, `${cap(def.one)} saved`)}
+          onSave={(patch) => save(editRow, patch, t.rowSaved(noun))}
         />
       )}
       <ConfirmDialog
         open={!!del}
         danger
-        title={del ? `Delete ${def.one} ${cfg.name(del.row)}?` : ""}
-        confirmLabel="Delete"
+        title={del ? t.deleteTitle(noun, cfg.name(del.row)) : ""}
+        confirmLabel={tc.delete}
         confirmDisabled={!impact || impact.blockers.length > 0}
         onCancel={() => setDel(null)}
         onConfirm={() => {
           if (!del || !impact || impact.blockers.length) return;
-          scheduleDelete(cfg.table, [cfg.id(del.row)], `${cap(def.one)} ${cfg.name(del.row)}`);
+          const name = cfg.name(del.row);
+          scheduleDelete(cfg.table, [cfg.id(del.row)], {
+            deleted: t.deleted(noun, name),
+            notDeleted: (error) => t.notDeleted(noun, name, error),
+            undo: tc.undo,
+            couldNotReach: tc.couldNotReach,
+          });
           setDel(null);
         }}
       >
         {del?.error ? (
           <span style={{ color: "var(--crit)" }}>{del.error}</span>
         ) : !impact ? (
-          "Checking what goes with it…"
+          t.checking
         ) : impact.blockers.length ? (
-          <span style={{ color: "var(--crit)" }}>
-            It cannot be deleted while it has {impact.blockers.map((b) => b.label).join(" and ")}. Delete or move those first.
-          </span>
+          <span style={{ color: "var(--crit)" }}>{t.blocked(impact.blockers.map((b) => b.label))}</span>
         ) : (
           <>
-            {impact.cascades.length ? <>Also deleted: {impact.cascades.map((c) => c.label).join(", ")}. </> : null}
-            {impact.unlinks.length ? <>Kept but unlinked: {impact.unlinks.map((c) => c.label).join(", ")}. </> : null}
-            {impact.note && (impact.cascades.length || def.note) ? <>{impact.note} </> : null}
-            You can undo this for 10 seconds.
+            {impact.cascades.length ? <>{t.alsoDeleted(impact.cascades.map((c) => c.label))} </> : null}
+            {impact.unlinks.length ? <>{t.keptUnlinked(impact.unlinks.map((c) => c.label))} </> : null}
+            {impact.note ? <>{impact.note} </> : null}
+            {t.canUndo}
           </>
         )}
       </ConfirmDialog>

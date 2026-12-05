@@ -12,6 +12,9 @@ import { CountUp } from "@/components/CountUp";
 import { Topbar } from "@/components/Topbar";
 import { EmptyState } from "@/components/EmptyState";
 import { F } from "@/lib/fonts";
+import { useFormat, useT } from "@/lib/i18n/client";
+import type { Formatters } from "@/lib/i18n/format";
+import type { Messages } from "@/lib/i18n/messages";
 import { markShiftFilled, restoreShiftFilled } from "./actions";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -45,8 +48,6 @@ export type PlanningData = {
   depots: Depot[];
   openShifts: OpenShift[];
 };
-
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const CUBE = (
   <svg viewBox="0 0 28 28" aria-hidden="true" style={{ width: 28, height: 28, flex: "none" }}>
@@ -95,7 +96,9 @@ type Cell = {
  * page opened) show their local state: fully filled when marked done, else the
  * filled count they started with.
  */
-function buildRoster(depots: Depot[], shifts: OpenShift[], done: Record<string, boolean>) {
+function buildRoster(depots: Depot[], shifts: OpenShift[], done: Record<string, boolean>, t: Messages<"planning">, fmt: Formatters) {
+  // Day i of the week (0 = Monday) as "Mon" / "ma".
+  const dayName = (i: number) => fmt.dayShort((i + 1) % 7);
   const local = new Map(shifts.map((o) => [o.key, o]));
   let totalNeeded = 0;
   let openTotal = 0;
@@ -116,34 +119,34 @@ function buildRoster(depots: Depot[], shifts: OpenShift[], done: Record<string, 
       if (need === 0)
         return {
           num: "—",
-          label: "No shifts",
+          label: t.cell.noShifts,
           icon: "",
           bg: "var(--head)",
           line: "var(--row-line)",
           fg: "var(--faint)",
           numFg: "var(--faint)",
-          tip: `${dp.name}, ${DAY_NAMES[i]}: no shifts`,
+          tip: t.cell.tipNone(dp.name, dayName(i)),
         };
       if (gap > 0)
         return {
           num: `${f}/${need}`,
-          label: `${gap} open`,
+          label: t.cell.open(gap),
           icon: "!",
           bg: "var(--warn-bg)",
           line: "var(--warn-line)",
           fg: "var(--warn)",
           numFg: "var(--text)",
-          tip: `${dp.name}, ${DAY_NAMES[i]}: ${f} of ${need} shifts filled`,
+          tip: t.cell.tipOpen(dp.name, dayName(i), f, need),
         };
       return {
         num: `${f}/${need}`,
-        label: "Covered",
+        label: t.cell.covered,
         icon: "✓",
         bg: "var(--ok-bg)",
         line: "var(--ok-line)",
         fg: "var(--ok)",
         numFg: "var(--text)",
-        tip: `${dp.name}, ${DAY_NAMES[i]}: all ${need} shifts filled`,
+        tip: t.cell.tipFull(dp.name, dayName(i), need),
       };
     }),
   }));
@@ -154,6 +157,10 @@ function buildRoster(depots: Depot[], shifts: OpenShift[], done: Record<string, 
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShifts }: PlanningData) {
+  const t = useT("planning");
+  const tc = useT("common");
+  const page = useT("pages").app.planning;
+  const fmt = useFormat();
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [done, setDone] = useState<Record<string, boolean>>({});
@@ -161,7 +168,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
   // The open shifts as the page opened, so marked ones stay listed (with Undo)
   // after the server data refreshes. The view is keyed by week, so this resets.
   const [shifts] = useState(openShifts);
-  const { grid, gapOf, totalNeeded, openTotal, coverPct } = buildRoster(depots, shifts, done);
+  const { grid, gapOf, totalNeeded, openTotal, coverPct } = buildRoster(depots, shifts, done, t, fmt);
 
   const setShift = (o: OpenShift, filled: boolean) => {
     setDone((s) => ({ ...s, [o.key]: filled }));
@@ -169,7 +176,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
     startTransition(async () => {
       const res = await (filled ? markShiftFilled(o.depotId, o.day) : restoreShiftFilled(o.depotId, o.day, o.fill)).catch(() => ({
         ok: false as const,
-        error: "Could not reach the server. Try again.",
+        error: t.unreachable,
       }));
       if (!res.ok) {
         setDone((s) => ({ ...s, [o.key]: !filled }));
@@ -182,14 +189,14 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
   };
 
   const tiles = [
-    { value: totalNeeded, label: "Shifts this week" },
-    { value: openTotal, label: "Shifts still open" },
-    { value: coverPct, label: "Covered" },
+    { value: totalNeeded, label: t.tiles.needed },
+    { value: openTotal, label: t.tiles.open },
+    { value: coverPct, label: t.tiles.covered },
   ];
 
   return (
     <>
-      <Topbar eyebrow="WORK" heading="Planning" />
+      <Topbar eyebrow={page.eyebrow} heading={page.heading} />
 
       <div
         className="tiles"
@@ -199,9 +206,9 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
           gap: 16,
         }}
       >
-        {tiles.map((t) => (
+        {tiles.map((tile) => (
           <div
-            key={t.label}
+            key={tile.label}
             className="glass lift"
             style={{
               borderRadius: 22,
@@ -220,9 +227,9 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
                   color: "var(--text)",
                 }}
               >
-                <CountUp value={t.value} />
+                <CountUp value={tile.value} />
               </div>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.label}</div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{tile.label}</div>
             </div>
           </div>
         ))}
@@ -241,7 +248,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
           <button
             type="button"
             className="btn2"
-            aria-label="Previous week"
+            aria-label={t.prevWeek}
             disabled={!prevWeek}
             onClick={() => goTo(prevWeek)}
             style={{ ...weekBtn, ...(prevWeek ? null : weekBtnOff) }}
@@ -249,13 +256,13 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
             <Icon d="M15 18l-6-6 6-6" />
           </button>
           <div style={{ padding: "0 10px", color: "var(--text)" }}>
-            <div style={{ font: `700 17px ${F.display}` }}>{week ? week.label : "No roster"}</div>
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>{week ? week.range : "No weeks planned yet"}</div>
+            <div style={{ font: `700 17px ${F.display}` }}>{week ? week.label : t.noRoster}</div>
+            <div style={{ fontSize: 13, color: "var(--muted)" }}>{week ? week.range : t.noWeeks}</div>
           </div>
           <button
             type="button"
             className="btn2"
-            aria-label="Next week"
+            aria-label={t.nextWeek}
             disabled={!nextWeek}
             onClick={() => goTo(nextWeek)}
             style={{ ...weekBtn, ...(nextWeek ? null : weekBtnOff) }}
@@ -291,7 +298,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
                 padding: "6px 4px",
               }}
             >
-              Depot
+              {t.depot}
             </div>
             {days.map((dy) => (
               <div key={dy.iso} style={{ textAlign: "center", padding: "6px 0" }}>
@@ -344,8 +351,8 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
             ])}
           </div>
           {(!week || grid.length === 0) && (
-            <EmptyState icon={ICONS.planning} title={week ? "No depots yet" : "No roster planned yet"}>
-              {week ? "Add depots to a partner to plan shifts for them here." : "Once a week is planned, each depot's shifts show up here."}
+            <EmptyState icon={ICONS.planning} title={week ? t.empty.noDepotsTitle : t.empty.noRosterTitle}>
+              {week ? t.empty.noDepotsBody : t.empty.noRosterBody}
             </EmptyState>
           )}
           <div
@@ -368,7 +375,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
                   border: "1px solid var(--ok-line)",
                 }}
               />
-              ✓ Fully covered
+              ✓ {t.legend.full}
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <span
@@ -381,7 +388,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
                   border: "1px solid var(--warn-line)",
                 }}
               />
-              ! Shifts open
+              ! {t.legend.open}
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <span
@@ -394,7 +401,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
                   border: "1px solid var(--row-line)",
                 }}
               />
-              No shifts
+              {t.legend.none}
             </span>
           </div>
         </section>
@@ -412,7 +419,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
             gap: 12,
           }}
         >
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Open shifts</h2>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.openShifts}</h2>
           <p
             style={{
               margin: "0 0 4px",
@@ -421,7 +428,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
               color: "var(--muted)",
             }}
           >
-            Assign drivers from the available pool. The roster updates straight away.
+            {t.openIntro}
           </p>
           {error && (
             <p
@@ -437,14 +444,14 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
             </p>
           )}
           {shifts.length === 0 && (
-            <EmptyState compact icon={ICONS.check} title="No open shifts">
-              Every shift this week has a driver.
+            <EmptyState compact icon={ICONS.check} title={t.noOpenTitle}>
+              {t.noOpenBody}
             </EmptyState>
           )}
           {shifts.map((o) => {
             const isDone = !!done[o.key];
             const n = gapOf[o.key];
-            const count = isDone ? `${n} filled` : `${n}${n === 1 ? " shift" : " shifts"} open`;
+            const count = isDone ? t.filledCount(n) : t.openCount(n);
             return (
               <div
                 key={o.key}
@@ -492,7 +499,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
                       color: "var(--ok)",
                     }}
                   >
-                    ✓ Assigned
+                    ✓ {t.assigned}
                     <button
                       type="button"
                       onClick={() => setShift(o, false)}
@@ -506,7 +513,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
                         minHeight: 32,
                       }}
                     >
-                      Undo
+                      {tc.undo}
                     </button>
                   </div>
                 ) : (
@@ -524,7 +531,7 @@ export function PlanningView({ week, prevWeek, nextWeek, days, depots, openShift
                       cursor: "pointer",
                     }}
                   >
-                    Assign from pool
+                    {t.assign}
                   </button>
                 )}
               </div>

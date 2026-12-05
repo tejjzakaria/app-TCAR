@@ -13,6 +13,7 @@ import { ICONS } from "@/components/Icon";
 import { Select } from "@/components/Select";
 import { useRowKit, type RowAction } from "@/components/table/useRowKit";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import type { FieldValue } from "@/lib/tables/types";
 import { setApplicationState } from "./actions";
 
@@ -55,6 +56,7 @@ function years(exp: string | null) {
   return /under/i.test(exp) ? parseFloat(n[0]) - 0.5 : parseFloat(n[0]);
 }
 
+// Tab labels are the stored states, capitalised (stored values stay English).
 const TABS: { id: AppState; label: string }[] = [
   { id: "new", label: "New" },
   { id: "invited", label: "Invited" },
@@ -82,6 +84,9 @@ const chip: CSSProperties = {
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function ApplicationsView({ apps, state }: ApplicationsData) {
+  const t = useT("applications");
+  const tc = useT("common");
+  const tp = useT("pages").app.applications;
   const [tab, setTab] = useState<AppState>("new");
   const [sort, setSort] = useState<SortKey>("Newest first");
   const [st, setSt] = useState<Record<string, AppState>>(state);
@@ -113,13 +118,13 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
   const tiles = [
     {
       value: String(apps.filter((a) => a.recent && stateOf(a.id) === "new").length),
-      label: "New this week",
+      label: t.tiles.newThisWeek,
     },
-    { value: String(counts.invited), label: "Invited to intake" },
-    { value: String(counts.declined), label: "Declined" },
+    { value: String(counts.invited), label: t.tiles.invited },
+    { value: String(counts.declined), label: t.tiles.declined },
     {
       value: String(apps.filter((a) => a.thisMonth).length),
-      label: "This month",
+      label: t.tiles.thisMonth,
     },
   ];
 
@@ -133,9 +138,9 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
     actions: (a): RowAction[] => {
       const v = stateOf(a.id);
       return [
-        { label: "Invite to intake", icon: ICONS.check, disabled: v === "invited", onSelect: () => set(a.id, "invited") },
-        { label: "Decline", icon: ICONS.close, disabled: v === "declined", onSelect: () => set(a.id, "declined") },
-        { label: "Move back to New", disabled: v === "new", onSelect: () => set(a.id, "new") },
+        { label: t.invite, icon: ICONS.check, disabled: v === "invited", onSelect: () => set(a.id, "invited") },
+        { label: t.decline, icon: ICONS.close, disabled: v === "declined", onSelect: () => set(a.id, "declined") },
+        { label: t.moveBack, disabled: v === "new", onSelect: () => set(a.id, "new") },
       ];
     },
   });
@@ -147,7 +152,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
 
   return (
     <>
-      <Topbar eyebrow="PEOPLE" heading="Applications" />
+      <Topbar eyebrow={tp.eyebrow} heading={tp.heading} />
 
       <div
         className="tiles"
@@ -197,7 +202,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
       >
         <div
           role="tablist"
-          aria-label="Application status"
+          aria-label={t.statusTabs}
           style={{
             display: "flex",
             gap: 4,
@@ -243,10 +248,13 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
         >
           <Select
             variant="pill"
-            label="Sort"
+            label={t.sort}
             value={sort}
             onChange={(v) => setSort(v as SortKey)}
-            options={["Newest first", "Most experience"].map((o) => ({ value: o, label: o }))}
+            options={[
+              { value: "Newest first", label: t.sortNewest },
+              { value: "Most experience", label: t.sortExperience },
+            ]}
           />
         </div>
       </div>
@@ -269,17 +277,8 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
 
       {visible.length === 0 && (
         <div className="glass" style={{ borderRadius: 22 }}>
-          <EmptyState
-            icon={ICONS.applications}
-            title={{ new: "No new applications", invited: "No one invited yet", declined: "No declined applications" }[tab]}
-          >
-            {
-              {
-                new: "New applications from the website show up here.",
-                invited: "Applicants you invite to an intake show up here.",
-                declined: "Applications you decline show up here.",
-              }[tab]
-            }
+          <EmptyState icon={ICONS.applications} title={t.empty[tab].title}>
+            {t.empty[tab].text}
           </EmptyState>
         </div>
       )}
@@ -379,7 +378,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
                         background: "var(--chip)",
                       }}
                     >
-                      Licence {a.lic}
+                      {t.licence(a.lic)}
                     </span>,
                   )}
                 {a.exp && kit.cell(a, "experience", <span style={chip}>{a.exp}</span>)}
@@ -421,7 +420,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
                       cursor: "pointer",
                     }}
                   >
-                    Decline
+                    {t.decline}
                   </button>
                   <button
                     type="button"
@@ -437,7 +436,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
                       cursor: "pointer",
                     }}
                   >
-                    Invite to intake
+                    {t.invite}
                   </button>
                 </div>
               ) : (
@@ -457,7 +456,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
                   }}
                 >
                   <span>
-                    <span aria-hidden="true">{inv ? "✓" : "×"}</span> {inv ? "Invited to intake" : "Declined"}
+                    <span aria-hidden="true">{inv ? "✓" : "×"}</span> {inv ? t.invitedToIntake : t.tiles.declined}
                   </span>
                   <button
                     type="button"
@@ -472,7 +471,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
                       minHeight: 32,
                     }}
                   >
-                    Undo
+                    {tc.undo}
                   </button>
                 </div>
               )}

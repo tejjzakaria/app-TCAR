@@ -12,6 +12,8 @@ import { IDENTITY_TYPES, storedDocType } from "@/lib/documents";
 import { fetchAll } from "@/lib/fetch-all";
 import { extractUploadedDocuments, IdExtractionError, type IdFile } from "@/lib/id-documents/extract";
 import { LICENCE_CATEGORIES } from "@/lib/new-driver";
+import { getT } from "@/lib/i18n/server";
+import type { Messages } from "@/lib/i18n/messages";
 import { fold } from "@/lib/search";
 import { may } from "@/lib/access";
 import { requireUser } from "@/lib/supabase/server";
@@ -87,14 +89,15 @@ const words = (s: string | null | undefined) =>
  */
 export async function readUploads(paths: string[]): Promise<ReadUploadsResult> {
   const { supabase, user } = await requireUser();
-  if (!may(user, "documents", 2)) return { ok: false, error: "You are not allowed to upload documents." };
-  if (!validPaths(paths)) return { ok: false, error: "Invalid upload." };
+  const t = await getT("upload");
+  if (!may(user, "documents", 2)) return { ok: false, error: t.server.notAllowed };
+  if (!validPaths(paths)) return { ok: false, error: t.files.invalid };
   const isHr = may(user, "private", 2);
 
   const files: IdFile[] = [];
   for (const path of paths) {
     const { data, error } = await supabase.storage.from(BUCKET).download(path);
-    if (error || !data) return { ok: false, error: "An uploaded file could not be found. Upload it again." };
+    if (error || !data) return { ok: false, error: t.files.notFound };
     const ext = path.slice(path.lastIndexOf(".") + 1) as keyof typeof MIME;
     files.push({ mime: MIME[ext], data: Buffer.from(await data.arrayBuffer()), name: path.slice(path.lastIndexOf("/") + 1) });
   }
@@ -107,7 +110,7 @@ export async function readUploads(paths: string[]): Promise<ReadUploadsResult> {
   } catch (error) {
     if (error instanceof IdExtractionError) return { ok: false, error: error.message };
     console.error("Upload extraction failed", error);
-    return { ok: false, error: "The documents could not be read. Try again." };
+    return { ok: false, error: t.files.unreadable };
   }
 
   const claimed = new Set<number>();
@@ -124,7 +127,7 @@ export async function readUploads(paths: string[]): Promise<ReadUploadsResult> {
       .filter(Boolean)
       .join(" ");
     const dob = iso(holder.date_of_birth);
-    const candidates = rank(match, { first: holder.first_names, last: holder.last_name, dob, kind, number });
+    const candidates = rank(match, { first: holder.first_names, last: holder.last_name, dob, kind, number }, t.server.reasons);
     const [best, second] = candidates;
     const confidence: FoundDocument["confidence"] =
       best && best.score >= 75 && (!second || best.score - second.score >= 25) ? "high" : best && best.score >= 50 ? "medium" : "none";
@@ -214,6 +217,7 @@ async function loadMatchData(supabase: Supabase, isHr: boolean): Promise<MatchDa
 function rank(
   m: MatchData,
   doc: { first: string | null; last: string | null; dob: string | null; kind: UploadDocKind | null; number: string },
+  why: Messages<"upload">["server"]["reasons"],
 ): Candidate[] {
   const last = words(doc.last);
   const first = words(doc.first);
@@ -228,28 +232,28 @@ function rank(
       score += 45;
       if (first[0] && names.has(first[0])) {
         score += 35;
-        reasons.push("same name");
+        reasons.push(why.sameName);
       } else if (first.slice(1).some((w) => names.has(w))) {
         score += 20;
-        reasons.push("same last name, one first name");
-      } else reasons.push("same last name");
+        reasons.push(why.sameLastOneFirst);
+      } else reasons.push(why.sameLast);
     } else if (last.some((w) => names.has(w)) && first.some((w) => names.has(w))) {
       score += 35;
-      reasons.push("name partly the same");
+      reasons.push(why.namePartly);
     }
     const dob = m.dobs.get(d.id);
     if (dob && doc.dob) {
       if (dob === doc.dob) {
         score += 40;
-        reasons.push("same date of birth");
+        reasons.push(why.sameDob);
       } else if (score > 0) {
         score -= 50;
-        reasons.push("different date of birth");
+        reasons.push(why.differentDob);
       }
     }
     if (type && numberEnd && m.docs.get(d.id)?.some((x) => x.type === type && x.last4 === numberEnd)) {
       score += 35;
-      reasons.push(`same ${type.toLowerCase()} number (ends in ${numberEnd})`);
+      reasons.push(why.sameNumber(type, numberEnd));
     }
     if (score >= 30) out.push({ id: d.id, name: d.full_name, score, reasons });
   }
@@ -332,32 +336,33 @@ const day = z
   .or(z.literal(""))
   .transform((v) => v || null);
 
-const Schema = z.object({
-  driverId: z.string().regex(UUID, "Choose the driver."),
-  kind: z.enum(UPLOAD_DOC_KINDS, "Choose the document type."),
-  partnerId: z.string().max(60),
-  number: z
-    .string()
-    .trim()
-    .max(40)
-    .transform((v) => v || null),
-  issuedOn: day,
-  expiresOn: day,
-  scans: z.array(z.string().regex(UPLOAD_PATH)).max(MAX_UPLOAD_FILES),
-  replace: z.boolean(),
-  changes: z.object({
-    licences: z.array(z.enum(LICENCE_CATEGORIES)).min(1).optional(),
-    automaticOnly: z.boolean().optional(),
-    idDocument: z.boolean().optional(),
-    workPermit: z.object({ text: z.string().trim().max(120), until: day }).optional(),
-    nationality: z.string().trim().min(1).max(60).optional(),
-    dateOfBirth: z.string().regex(ISO).optional(),
-    bsn: z
+const schema = (t: Messages<"upload">["server"]) =>
+  z.object({
+    driverId: z.string().regex(UUID, t.chooseDriver),
+    kind: z.enum(UPLOAD_DOC_KINDS, t.chooseType),
+    partnerId: z.string().max(60),
+    number: z
       .string()
-      .refine((v) => isBsn(v), "The BSN does not pass the check.")
-      .optional(),
-  }),
-});
+      .trim()
+      .max(40)
+      .transform((v) => v || null),
+    issuedOn: day,
+    expiresOn: day,
+    scans: z.array(z.string().regex(UPLOAD_PATH)).max(MAX_UPLOAD_FILES),
+    replace: z.boolean(),
+    changes: z.object({
+      licences: z.array(z.enum(LICENCE_CATEGORIES)).min(1).optional(),
+      automaticOnly: z.boolean().optional(),
+      idDocument: z.boolean().optional(),
+      workPermit: z.object({ text: z.string().trim().max(120), until: day }).optional(),
+      nationality: z.string().trim().min(1).max(60).optional(),
+      dateOfBirth: z.string().regex(ISO).optional(),
+      bsn: z
+        .string()
+        .refine((v) => isBsn(v), t.bsn)
+        .optional(),
+    }),
+  });
 
 export type SaveDocumentResult = { ok: true; warnings: string[] } | { ok: false; error: string; exists?: boolean };
 
@@ -369,26 +374,28 @@ export type SaveDocumentResult = { ok: true; warnings: string[] } | { ok: false;
  */
 export async function saveUploadedDocument(input: SaveDocumentInput): Promise<SaveDocumentResult> {
   const { supabase, user } = await requireUser();
-  if (!may(user, "documents", 2)) return { ok: false, error: "You are not allowed to upload documents." };
-  const parsed = Schema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the document." };
+  const tu = await getT("upload");
+  const t = tu.server;
+  if (!may(user, "documents", 2)) return { ok: false, error: t.notAllowed };
+  const parsed = schema(t).safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? t.checkDocument };
   const v = parsed.data;
-  if (v.scans.length && new Set(v.scans.map((p) => p.split("/")[1])).size !== 1) return { ok: false, error: "Invalid upload." };
-  if (v.issuedOn && v.expiresOn && v.expiresOn < v.issuedOn) return { ok: false, error: "The document expires before it was issued." };
+  if (v.scans.length && new Set(v.scans.map((p) => p.split("/")[1])).size !== 1) return { ok: false, error: tu.files.invalid };
+  if (v.issuedOn && v.expiresOn && v.expiresOn < v.issuedOn) return { ok: false, error: t.expiresBeforeIssued };
   const partnerId = v.kind === "Partner badge" ? v.partnerId : "";
-  if (v.kind === "Partner badge" && !partnerId) return { ok: false, error: "Choose the partner of the badge." };
+  if (v.kind === "Partner badge" && !partnerId) return { ok: false, error: t.choosePartner };
 
   const type = storedDocType(v.kind);
   const identity = IDENTITY_TYPES.includes(type);
   let existing = supabase.from("driver_documents").select("id").eq("driver_id", v.driverId).eq("doc_type", type);
   existing = partnerId ? existing.eq("partner_id", partnerId) : existing.is("partner_id", null);
   const { data: found, error: findError } = await existing.maybeSingle();
-  if (findError) return { ok: false, error: `Could not check the driver's documents: ${findError.message}` };
+  if (findError) return { ok: false, error: t.couldNotCheck(findError.message) };
   if (found && !v.replace) {
     return {
       ok: false,
       exists: true,
-      error: `This driver already has a ${type.toLowerCase()}. Choose to replace it or skip this document.`,
+      error: t.alreadyHasReplace(type),
     };
   }
 
@@ -408,9 +415,9 @@ export async function saveUploadedDocument(input: SaveDocumentInput): Promise<Sa
         .eq("id", (found as { id: string }).id)
     : await supabase.from("driver_documents").insert({ driver_id: v.driverId, doc_type: type, partner_id: partnerId || null, ...row });
   if (error) {
-    if (error.code === "23505") return { ok: false, exists: true, error: `This driver already has a ${type.toLowerCase()}.` };
-    if (error.code === "42501") return { ok: false, error: "You are not allowed to upload documents." };
-    return { ok: false, error: `Could not save the document: ${error.message}` };
+    if (error.code === "23505") return { ok: false, exists: true, error: t.alreadyHas(type) };
+    if (error.code === "42501") return { ok: false, error: t.notAllowed };
+    return { ok: false, error: t.couldNotSave(error.message) };
   }
 
   const warnings: string[] = [];
@@ -423,7 +430,7 @@ export async function saveUploadedDocument(input: SaveDocumentInput): Promise<Sa
         ...(c.automaticOnly !== undefined ? { licence_automatic_only: c.automaticOnly } : {}),
       })
       .eq("id", v.driverId);
-    if (e) warnings.push(`The licence categories were not updated: ${e.message}`);
+    if (e) warnings.push(t.licenceNotUpdated(e.message));
   }
 
   const patch: Record<string, unknown> = {};
@@ -440,7 +447,7 @@ export async function saveUploadedDocument(input: SaveDocumentInput): Promise<Sa
   if (c.dateOfBirth) patch.date_of_birth = c.dateOfBirth;
   if (Object.keys(patch).length || c.bsn) {
     if (!may(user, "private", 2)) {
-      warnings.push("Private details were not updated: you are not allowed to edit them.");
+      warnings.push(t.privateNotAllowed);
     } else {
       try {
         if (patch.id_type) patch.id_number_enc = encryptPii(normalizePii(v.number!));
@@ -453,9 +460,9 @@ export async function saveUploadedDocument(input: SaveDocumentInput): Promise<Sa
         const { error: e } = await supabase
           .from("driver_private")
           .upsert({ driver_id: v.driverId, ...patch, updated_at: new Date().toISOString() });
-        if (e) warnings.push(`The private details were not updated: ${e.message}`);
+        if (e) warnings.push(t.privateNotUpdated(e.message));
       } catch {
-        warnings.push("The ID number or BSN could not be encrypted, so the private details were not updated. Check PII_ENCRYPTION_KEY.");
+        warnings.push(t.encryptFailed);
       }
     }
   }

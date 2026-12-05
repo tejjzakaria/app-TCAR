@@ -26,8 +26,8 @@ import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
-import { eur, fmtDate } from "@/lib/dates";
-import { monthLabel } from "@/lib/months";
+import { eur, num } from "@/lib/dates";
+import { useFormat, useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import type { FieldValue } from "@/lib/tables/types";
 
@@ -87,7 +87,7 @@ type RouteDay = {
 
 const ALL = "all";
 const sum = (xs: (number | null)[]) => xs.reduce<number>((t, x) => t + (x ?? 0), 0);
-const num = (v: number | null, digits = 2) => (v === null ? "—" : v.toLocaleString("en-US", { maximumFractionDigits: digits }));
+const fmt = (v: number | null, digits = 2) => (v === null ? "—" : num(v, digits));
 const money = (v: number | null) => (v === null ? "—" : eur(v, 2));
 
 function groupByRouteDay(lines: WorkLine[]): RouteDay[] {
@@ -127,21 +127,22 @@ function groupByRouteDay(lines: WorkLine[]): RouteDay[] {
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function PartnerWorkView({ allowed, month, months, lines }: PartnerWorkData) {
+  const t = useT("partnerWork");
+  const page = useT("pages").app.partnerWork;
   if (!allowed) {
     return (
-      <NoAccess eyebrow="ADMIN" heading="Partner work" icon={ICONS.route} title="You have no access to partner work">
-        What FedEx and Transmission paid per route and day is financial data. Someone with full access can give you access in Settings →
-        Team.
+      <NoAccess eyebrow={page.eyebrow} heading={page.heading} icon={ICONS.route} title={t.noAccess}>
+        {t.noAccessBody}
       </NoAccess>
     );
   }
   if (!month) {
     return (
       <>
-        <Topbar eyebrow="ADMIN" heading="Partner work" />
+        <Topbar eyebrow={page.eyebrow} heading={page.heading} />
         <section style={panelGlass}>
-          <EmptyState icon={ICONS.route} title="No partner work yet">
-            FedEx settlements and Transmission rides show up here after the spreadsheet import.
+          <EmptyState icon={ICONS.route} title={t.emptyTitle}>
+            {t.emptyText}
           </EmptyState>
         </section>
       </>
@@ -152,6 +153,12 @@ export function PartnerWorkView({ allowed, month, months, lines }: PartnerWorkDa
 }
 
 function PartnerWorkBody({ month, months, lines }: { month: string; months: string[]; lines: WorkLine[] }) {
+  const t = useT("partnerWork");
+  const tc = useT("common");
+  const page = useT("pages").app.partnerWork;
+  const f = useFormat();
+  // "November 2026" / "november 2026", for use inside a sentence.
+  const monthText = `${f.monthName(+month.slice(5, 7) - 1)} ${month.slice(0, 4)}`;
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState(ALL);
   const [source, setSource] = useState(ALL);
@@ -186,14 +193,14 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
 
   const empty = {
     icon: ICONS.route,
-    title: lines.length === 0 ? `No partner work in ${monthLabel(month)}` : "Nothing matches",
-    text: lines.length === 0 ? "Pick another month." : "Try another route or name, or clear the filters.",
-    action: narrowed ? <EmptyAction onClick={clear}>Clear search and filters</EmptyAction> : undefined,
+    title: lines.length === 0 ? t.noneInMonth(monthText) : t.nothingMatches,
+    text: lines.length === 0 ? t.pickAnother : t.tryAnother,
+    action: narrowed ? <EmptyAction onClick={clear}>{t.clearSearchFilters}</EmptyAction> : undefined,
   };
   const foot = (cols: number, amountCol: number) => (
     <tr style={{ borderTop: "1px solid var(--row-line)", background: "var(--head)", fontWeight: 600 }}>
       <td colSpan={amountCol} style={{ padding: "10px 16px" }}>
-        Total{narrowed ? " for these filters" : ""}
+        {t.total(narrowed)}
       </td>
       <td style={{ padding: "10px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{eur(total, 2)}</td>
       {cols - amountCol - 1 > 0 && <td colSpan={cols - amountCol - 1} />}
@@ -203,51 +210,51 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
   const kit = useRowKit<WorkLine>({
     table: "partner_work",
     id: (l) => l.id,
-    name: (l) => `${l.route ?? l.partner} · ${fmtDate(l.date)}`,
+    name: (l) => `${l.route ?? l.partner} · ${f.date(l.date)}`,
     values: (l) => l.raw,
   });
 
   const lineColumns: Column<WorkLine>[] = [
-    { label: "Date", field: "work_date", nowrap: true, render: (l) => dateCell(l.date) },
-    { label: "Partner · depot", muted: true, render: (l) => [l.partner, l.depot].filter(Boolean).join(" · ") },
-    { label: "Route", field: "route", render: (l) => (l.route ? <Mono>{l.route}</Mono> : "—") },
-    { label: "Driver", render: (l) => <Driver id={l.driverId} name={l.driver} written={l.driverAsWritten} /> },
-    { label: "What", field: "activity", muted: true, render: (l) => [l.activity, l.vehicleClass].filter(Boolean).join(" · ") || "—" },
-    { label: "Hours", field: "hours", align: "right", render: (l) => num(l.hours) },
+    { label: t.colDate, field: "work_date", nowrap: true, render: (l) => dateCell(l.date) },
+    { label: t.colPartnerDepot, muted: true, render: (l) => [l.partner, l.depot].filter(Boolean).join(" · ") },
+    { label: t.colRoute, field: "route", render: (l) => (l.route ? <Mono>{l.route}</Mono> : "—") },
+    { label: t.colDriver, render: (l) => <Driver id={l.driverId} name={l.driver} written={l.driverAsWritten} /> },
+    { label: t.colWhat, field: "activity", muted: true, render: (l) => [l.activity, l.vehicleClass].filter(Boolean).join(" · ") || "—" },
+    { label: t.colHours, field: "hours", align: "right", render: (l) => fmt(l.hours) },
     {
-      label: "Stops",
+      label: t.colStops,
       field: "stops",
       align: "right",
       render: (l) =>
         l.stops === null ? (
           "—"
         ) : (
-          <span title={l.delivered !== null ? `${l.delivered} delivered, ${l.billable ?? "?"} billable` : undefined}>{l.stops}</span>
+          <span title={l.delivered !== null ? t.stopsTip(l.delivered, l.billable) : undefined}>{l.stops}</span>
         ),
     },
     {
-      label: "Qty × rate",
+      label: t.colQtyRate,
       align: "right",
       muted: true,
-      render: (l) => (l.quantity !== null && l.rate !== null ? `${num(l.quantity, 3)} × ${money(l.rate)}` : "—"),
+      render: (l) => (l.quantity !== null && l.rate !== null ? `${fmt(l.quantity, 3)} × ${money(l.rate)}` : "—"),
     },
     {
-      label: "Amount",
+      label: t.colAmount,
       field: "amount",
       align: "right",
       render: (l) => <b style={{ color: (l.amount ?? 0) < 0 ? "var(--crit)" : undefined }}>{money(l.amount)}</b>,
     },
-    { label: "Source", muted: true, render: (l) => l.source },
+    { label: t.colSource, muted: true, render: (l) => l.source },
   ];
   const groupColumns: Column<RouteDay>[] = [
-    { label: "Date", nowrap: true, render: (g) => dateCell(g.date) },
-    { label: "Partner · depot", muted: true, render: (g) => [g.partner, g.depot].filter(Boolean).join(" · ") },
-    { label: "Route", render: (g) => (g.route ? <Mono>{g.route}</Mono> : "—") },
+    { label: t.colDate, nowrap: true, render: (g) => dateCell(g.date) },
+    { label: t.colPartnerDepot, muted: true, render: (g) => [g.partner, g.depot].filter(Boolean).join(" · ") },
+    { label: t.colRoute, render: (g) => (g.route ? <Mono>{g.route}</Mono> : "—") },
     {
-      label: "Driver",
+      label: t.colDriver,
       render: (g) =>
         g.drivers.length === 0 ? (
-          <span style={{ color: "var(--muted)" }}>Not given</span>
+          <span style={{ color: "var(--muted)" }}>{t.notGiven}</span>
         ) : (
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {g.drivers.map((d) => (
@@ -256,11 +263,11 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
           </span>
         ),
     },
-    { label: "Lines", align: "right", muted: true, render: (g) => g.lines },
-    { label: "Hours", align: "right", render: (g) => (g.hours ? num(g.hours) : "—") },
-    { label: "Stops", align: "right", render: (g) => (g.stops ? g.stops.toLocaleString("en-US") : "—") },
+    { label: t.colLines, align: "right", muted: true, render: (g) => g.lines },
+    { label: t.colHours, align: "right", render: (g) => (g.hours ? fmt(g.hours) : "—") },
+    { label: t.colStops, align: "right", render: (g) => (g.stops ? num(g.stops) : "—") },
     {
-      label: "Amount",
+      label: t.colAmount,
       align: "right",
       render: (g) => (g.paid ? <b>{eur(g.amount, 2)}</b> : <span style={{ color: "var(--muted)" }}>—</span>),
     },
@@ -268,14 +275,14 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
 
   return (
     <>
-      <Topbar eyebrow="ADMIN" heading="Partner work" />
+      <Topbar eyebrow={page.eyebrow} heading={page.heading} />
       <StatTiles
         tiles={[
-          { label: `Paid by partners in ${monthLabel(month)}`, value: eur(sum(lines.map((l) => l.amount))) },
-          { label: "Routes driven (route × day)", value: routeDays },
-          { label: "Drivers", value: new Set(lines.filter((l) => l.driverId).map((l) => l.driverId)).size },
+          { label: t.paidIn(monthText), value: eur(sum(lines.map((l) => l.amount))) },
+          { label: t.routesDriven, value: routeDays },
+          { label: t.drivers, value: new Set(lines.filter((l) => l.driverId).map((l) => l.driverId)).size },
           {
-            label: "Lines without a linked driver",
+            label: t.unlinkedLines,
             value: unlinked,
             tone: unlinked ? "warn" : undefined,
             onClick: () => setLinked((v) => (v === "unlinked" ? "all" : "unlinked")),
@@ -287,45 +294,45 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
         <MonthPicker month={month} months={months} path="/partner-work" />
         <Select
           variant="pill"
-          label="Show"
+          label={t.show}
           height={40}
           value={view}
           onChange={(v) => setView(v as typeof view)}
           options={[
-            { value: "routes", label: "Per route and day" },
-            { value: "lines", label: "Every line" },
+            { value: "routes", label: t.perRoute },
+            { value: "lines", label: t.everyLine },
           ]}
         />
-        <SearchBox label="Search partner work" placeholder="Route, driver, activity…" height={40} width={220} value={q} onChange={setQ} />
+        <SearchBox label={t.search} placeholder={t.searchPlaceholder} height={40} width={220} value={q} onChange={setQ} />
         <Select
           variant="pill"
-          label="Partner"
+          label={t.partner}
           height={40}
           value={partner}
           onChange={setPartner}
-          options={[{ value: ALL, label: "All partners" }, ...partners.map((p) => ({ value: p, label: p }))]}
+          options={[{ value: ALL, label: t.allPartners }, ...partners.map((p) => ({ value: p, label: p }))]}
         />
         <Select
           variant="pill"
-          label="Source"
+          label={t.source}
           height={40}
           value={source}
           onChange={setSource}
-          options={[{ value: ALL, label: "All" }, ...sources.map((s) => ({ value: s, label: s }))]}
+          options={[{ value: ALL, label: tc.all }, ...sources.map((s) => ({ value: s, label: s }))]}
         />
         <Select
           variant="pill"
-          label="Driver"
+          label={t.driver}
           height={40}
           value={linked}
           onChange={(v) => setLinked(v as typeof linked)}
           options={[
-            { value: "all", label: "All" },
-            { value: "linked", label: "Linked" },
-            { value: "unlinked", label: "Not linked" },
+            { value: "all", label: tc.all },
+            { value: "linked", label: t.linked },
+            { value: "unlinked", label: t.notLinked },
           ]}
         />
-        {narrowed && <ClearButton onClick={clear} />}
+        {narrowed && <ClearButton onClick={clear}>{tc.clearFilters}</ClearButton>}
       </Toolbar>
       {view === "routes" ? (
         <DataTable
@@ -335,7 +342,7 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
           rowKey={(g) => g.key}
           empty={empty}
           foot={foot(groupColumns.length, 7)}
-          footer={<Pagination {...groupPage.bar} noun="routes" />}
+          footer={<Pagination {...groupPage.bar} noun={t.routesNoun} />}
         />
       ) : (
         <DataTable
@@ -346,7 +353,7 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
           rowKey={(l) => l.id}
           empty={empty}
           foot={foot(lineColumns.length + 1, 8)}
-          footer={<Pagination {...linePage.bar} noun="lines" />}
+          footer={<Pagination {...linePage.bar} noun={t.linesNoun} />}
         />
       )}
     </>
@@ -355,11 +362,12 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
 
 /** The linked driver, or the name the partner wrote with a "not linked" note. */
 function Driver({ id, name, written }: { id: string | null; name: string | null; written: string | null }) {
+  const t = useT("partnerWork");
   if (id && name) return <DriverLink id={id} name={name} />;
   if (!written) return <span style={{ color: "var(--muted)" }}>—</span>;
   return (
-    <span title="Not linked to a driver in the portal">
-      {written} <span style={{ fontSize: 12, color: "var(--warn)" }}>not linked</span>
+    <span title={t.notLinkedTitle}>
+      {written} <span style={{ fontSize: 12, color: "var(--warn)" }}>{t.notLinkedNote}</span>
     </span>
   );
 }

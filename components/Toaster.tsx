@@ -7,10 +7,13 @@
 
 import { Icon, ICONS } from "@/components/Icon";
 import { F } from "@/lib/fonts";
+import { useShellT } from "@/lib/i18n/client";
 import { dismissToast, useToasts } from "@/lib/toast";
 
 /** Shows the toasts from lib/toast. Rendered once, in the app layout. */
 export function Toaster() {
+  // In the app layout's prerendered shell: shell-safe texts (toasts only show after hydration anyway).
+  const { t: tn } = useShellT("nav");
   const toasts = useToasts();
   return (
     <div
@@ -82,7 +85,7 @@ export function Toaster() {
           )}
           <button
             type="button"
-            aria-label="Dismiss"
+            aria-label={tn.dismiss}
             onClick={() => dismissToast(t.id)}
             style={{
               width: 30,

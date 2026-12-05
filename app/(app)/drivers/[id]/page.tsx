@@ -9,15 +9,18 @@ import { Suspense } from "react";
 import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadDriverProfile } from "./data";
 import { ProfileView } from "./view";
 
-export const metadata: Metadata = { title: "Driver profile" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.driver.heading };
+}
 
 export default function DriverProfilePage({ params }: PageProps<"/drivers/[id]">) {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="PEOPLE" heading="Driver profile" tiles={4} />}>
-      <AreaGate area="drivers" eyebrow="PEOPLE" heading="Driver profile" icon={ICONS.drivers}>
+    <Suspense fallback={<PageSkeleton page="driver" tiles={4} />}>
+      <AreaGate area="drivers" page="driver" icon={ICONS.drivers}>
         <ProfileLoader params={params} />
       </AreaGate>
     </Suspense>

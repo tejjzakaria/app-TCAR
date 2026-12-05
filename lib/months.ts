@@ -4,11 +4,13 @@
  * Phone: +31682057991
  */
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+import { capFirst, monthName } from "@/lib/dates";
+import type { Locale } from "@/lib/i18n/locale";
+
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** "2026-11" → "November 2026". */
-export const monthLabel = (ym: string) => `${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
+/** "2026-11" → "November 2026" (also in Dutch: it stands on its own, as a label). */
+export const monthLabel = (ym: string, locale: Locale) => `${capFirst(monthName(+ym.slice(5, 7) - 1, locale))} ${ym.slice(0, 4)}`;
 
 /** A valid "YYYY-MM" from a URL value, or null. */
 export function parseMonth(v: string | string[] | undefined): string | null {

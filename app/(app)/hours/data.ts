@@ -5,12 +5,12 @@
  */
 
 import "server-only";
-import { addDays, todayIso, weekday } from "@/lib/dates";
+import { addDays, todayIso } from "@/lib/dates";
+import type { Messages } from "@/lib/i18n/messages";
+import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { isoWeek, resolveWeekFrom, weekRangeLabel } from "../planning/week";
 import type { HoursData, Timesheet } from "./view";
-
-const WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
 type DepotRow = { id: string; city: string; partner: { name: string } | null } | null;
 type TimesheetRow = {
@@ -40,6 +40,7 @@ const PAGE = 1000;
 export async function loadHours(requestedWeek: string | null): Promise<HoursData> {
   const { supabase } = await requireUser();
   const today = todayIso();
+  const [t, tc, f] = await Promise.all([getT("hours"), getT("common"), getFormat()]);
 
   const [nav, partnersRes] = await Promise.all([
     resolveWeekFrom(
@@ -54,7 +55,7 @@ export async function loadHours(requestedWeek: string | null): Promise<HoursData
     ),
     supabase.from("partners").select("name").order("sort"),
   ]);
-  if (partnersRes.error) throw new Error(`Could not load partners: ${partnersRes.error.message}`);
+  if (partnersRes.error) throw new Error(t.errors.loadPartners(partnersRes.error.message));
   const partners = ((partnersRes.data ?? []) as { name: string }[]).map((p) => p.name);
 
   if (!nav) {
@@ -62,7 +63,8 @@ export async function loadHours(requestedWeek: string | null): Promise<HoursData
       week: null,
       prevWeek: null,
       nextWeek: null,
-      dayHead: WEEKDAYS,
+      // "MON" … "SUN" / "MA" … "ZO"
+      dayHead: Array.from({ length: 7 }, (_, i) => f.dayShort((i + 1) % 7).toUpperCase()),
       partners,
       timesheets: [],
     };
@@ -74,23 +76,23 @@ export async function loadHours(requestedWeek: string | null): Promise<HoursData
       .from("timesheets")
       .select("id, driver_id, hours, approved, driver:drivers(full_name), depot:depots(id, city, partner:partners(name))")
       .eq("week_start", nav.week),
-    loadShifts(supabase, nav.week, sunday),
+    loadShifts(supabase, nav.week, sunday, t),
   ]);
-  if (sheetsRes.error) throw new Error(`Could not load timesheets: ${sheetsRes.error.message}`);
+  if (sheetsRes.error) throw new Error(t.errors.loadTimesheets(sheetsRes.error.message));
 
   const sheets = (sheetsRes.data ?? []) as unknown as TimesheetRow[];
   const timesheets: Timesheet[] = sheets.map((r) => ({
     id: r.id,
     driverId: r.driver_id,
-    name: r.driver?.full_name ?? "Unknown driver",
+    name: r.driver?.full_name ?? tc.unknownDriver,
     partner: r.depot?.partner?.name ?? "—",
     days: Array.from({ length: 7 }, (_, i) => Number(r.hours?.[i] ?? 0) || 0),
     approved: r.approved,
-    source: "Timesheet",
+    source: t.timesheet,
     shiftIds: null,
   }));
 
-  await fillMissingDepots(supabase, shiftRows);
+  await fillMissingDepots(supabase, shiftRows, t);
 
   // Imported shifts, added up per driver, partner depot and day. A driver and
   // depot that already has a timesheet this week keeps the timesheet only.
@@ -104,7 +106,7 @@ export async function loadHours(requestedWeek: string | null): Promise<HoursData
       row = {
         id: `shifts:${key}`,
         driverId: sh.driver_id,
-        name: sh.driver?.full_name ?? "Unknown driver",
+        name: sh.driver?.full_name ?? tc.unknownDriver,
         partner: sh.depot?.partner?.name ?? "—",
         days: [0, 0, 0, 0, 0, 0, 0],
         approved: false,
@@ -128,14 +130,14 @@ export async function loadHours(requestedWeek: string | null): Promise<HoursData
 
   const dayHead = Array.from({ length: 7 }, (_, i) => {
     const iso = addDays(nav.week, i);
-    return `${weekday(iso).toUpperCase()} ${+iso.slice(8, 10)}`;
+    return `${f.weekday(iso).toUpperCase()} ${+iso.slice(8, 10)}`;
   });
 
   return {
     week: {
       monday: nav.week,
-      label: `Week ${isoWeek(nav.week)}`,
-      range: weekRangeLabel(nav.week),
+      label: t.weekLabel(isoWeek(nav.week)),
+      range: weekRangeLabel(nav.week, f),
     },
     prevWeek: nav.prev,
     nextWeek: nav.next,
@@ -146,7 +148,12 @@ export async function loadHours(requestedWeek: string | null): Promise<HoursData
 }
 
 /** Every shift between two dates (inclusive), a page at a time. */
-async function loadShifts(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], from: string, to: string): Promise<ShiftRow[]> {
+async function loadShifts(
+  supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
+  from: string,
+  to: string,
+  t: Messages<"hours">,
+): Promise<ShiftRow[]> {
   const out: ShiftRow[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await supabase
@@ -158,7 +165,7 @@ async function loadShifts(supabase: Awaited<ReturnType<typeof requireUser>>["sup
       .lte("work_date", to)
       .order("id")
       .range(offset, offset + PAGE - 1);
-    if (error) throw new Error(`Could not load shifts: ${error.message}`);
+    if (error) throw new Error(t.errors.loadShifts(error.message));
     out.push(...((data ?? []) as unknown as ShiftRow[]));
     if (!data || data.length < PAGE) return out;
   }
@@ -168,7 +175,11 @@ async function loadShifts(supabase: Awaited<ReturnType<typeof requireUser>>["sup
  * Shiftbase does not always say where a shift was worked. For those, use the
  * driver's placement on that day, when there is exactly one.
  */
-async function fillMissingDepots(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], shifts: ShiftRow[]): Promise<void> {
+async function fillMissingDepots(
+  supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
+  shifts: ShiftRow[],
+  t: Messages<"hours">,
+): Promise<void> {
   const open = shifts.filter((s) => !s.depot);
   if (open.length === 0) return;
   const drivers = [...new Set(open.map((s) => s.driver_id))];
@@ -179,7 +190,7 @@ async function fillMissingDepots(supabase: Awaited<ReturnType<typeof requireUser
       .from("placements")
       .select("driver_id, starts_on, ends_on, depot:depots(id, city, partner:partners(name))")
       .in("driver_id", drivers.slice(i, i + 200));
-    if (error) throw new Error(`Could not load placements: ${error.message}`);
+    if (error) throw new Error(t.errors.loadPlacements(error.message));
     placements.push(...((data ?? []) as unknown as PlacementRow[]));
   }
   for (const s of open) {

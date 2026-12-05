@@ -6,6 +6,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -22,8 +23,9 @@ const validDay = (day: unknown): day is string =>
  */
 async function setFilled(depotId: unknown, day: unknown, filled?: unknown): Promise<ActionResult> {
   const { supabase } = await requireUser();
-  if (typeof depotId !== "string" || !DEPOT_ID.test(depotId)) return { ok: false, error: "Unknown depot." };
-  if (!validDay(day)) return { ok: false, error: "Invalid day." };
+  const t = await getT("planning");
+  if (typeof depotId !== "string" || !DEPOT_ID.test(depotId)) return { ok: false, error: t.errors.unknownDepot };
+  if (!validDay(day)) return { ok: false, error: t.errors.invalidDay };
 
   const { data: row, error: readError } = await supabase
     .from("roster_days")
@@ -34,15 +36,15 @@ async function setFilled(depotId: unknown, day: unknown, filled?: unknown): Prom
   if (readError)
     return {
       ok: false,
-      error: `Could not read the roster: ${readError.message}`,
+      error: t.errors.readRoster(readError.message),
     };
-  if (!row) return { ok: false, error: "That shift is no longer on the roster." };
+  if (!row) return { ok: false, error: t.errors.gone };
   const needed = (row as { needed: number }).needed;
 
   let value = needed;
   if (filled !== undefined) {
     if (typeof filled !== "number" || !Number.isInteger(filled) || filled < 0 || filled > needed) {
-      return { ok: false, error: "Invalid number of filled shifts." };
+      return { ok: false, error: t.errors.invalidFilled };
     }
     value = filled;
   }
@@ -53,8 +55,8 @@ async function setFilled(depotId: unknown, day: unknown, filled?: unknown): Prom
     .eq("depot_id", depotId)
     .eq("day", day)
     .select("depot_id");
-  if (error) return { ok: false, error: `Could not save the roster: ${error.message}` };
-  if (!data?.length) return { ok: false, error: "That shift is no longer on the roster." };
+  if (error) return { ok: false, error: t.errors.saveRoster(error.message) };
+  if (!data?.length) return { ok: false, error: t.errors.gone };
 
   revalidatePath("/planning");
   revalidatePath("/partners");

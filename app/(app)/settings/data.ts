@@ -6,7 +6,8 @@
 
 import "server-only";
 import { may, readAccess } from "@/lib/access";
-import { initials, timeAgo } from "@/lib/dates";
+import { initials } from "@/lib/dates";
+import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
@@ -37,6 +38,7 @@ type CompanyRow = {
 export async function loadSettings(): Promise<SettingsData> {
   const { supabase, user } = await requireUser();
   const now = new Date();
+  const [t, tc, f] = await Promise.all([getT("settings"), getT("common"), getFormat()]);
 
   const [membersRes, companyRes, prefsRes, mfaRes] = await Promise.all([
     supabase
@@ -49,10 +51,10 @@ export async function loadSettings(): Promise<SettingsData> {
     // Live from Supabase Auth: who has an authenticator app set up.
     supabase.rpc("team_mfa_status"),
   ]);
-  if (membersRes.error) throw new Error(`Could not load team members: ${membersRes.error.message}`);
-  if (companyRes.error) throw new Error(`Could not load company details: ${companyRes.error.message}`);
-  if (prefsRes.error) throw new Error(`Could not load notification settings: ${prefsRes.error.message}`);
-  if (mfaRes.error) throw new Error(`Could not load two-step sign-in status: ${mfaRes.error.message}`);
+  if (membersRes.error) throw new Error(t.errors.loadMembers(membersRes.error.message));
+  if (companyRes.error) throw new Error(t.errors.loadCompany(companyRes.error.message));
+  if (prefsRes.error) throw new Error(t.errors.loadNotifs(prefsRes.error.message));
+  if (mfaRes.error) throw new Error(t.errors.loadMfa(mfaRes.error.message));
   const enrolled = new Set(((mfaRes.data ?? []) as { email: string; enrolled: boolean }[]).filter((r) => r.enrolled).map((r) => r.email));
 
   const members: Member[] = ((membersRes.data ?? []) as MemberRow[]).map((m) => ({
@@ -63,7 +65,7 @@ export async function loadSettings(): Promise<SettingsData> {
     fullAccess: m.full_access,
     access: readAccess(m.access),
     me: m.email.toLowerCase() === user.email.toLowerCase(),
-    last: m.last_active_at ? timeAgo(m.last_active_at, now) : "Never",
+    last: m.last_active_at ? f.ago(m.last_active_at, now) : tc.never,
     mfa: enrolled.has(m.email.toLowerCase()),
     active: m.active,
     raw: pickRaw(m, ["full_name", "active"]),

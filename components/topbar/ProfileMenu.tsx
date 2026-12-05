@@ -11,20 +11,27 @@ import { Icon, ICONS } from "@/components/Icon";
 import { useSignOut } from "@/components/SignOutButton";
 import { AREAS, may, type Permissions } from "@/lib/access";
 import { F } from "@/lib/fonts";
-import { useShell } from "@/lib/shell-store";
+import { useSetLocale, useShellT } from "@/lib/i18n/client";
+import type { Locale } from "@/lib/i18n/locale";
+import type { Messages } from "@/lib/i18n/messages";
+import { reloadShell, useShell } from "@/lib/shell-store";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { panel, useMenu } from "./menu";
 
 /** "Drivers, Documents, Fleet +4": the areas this person can open. */
-function areaLine(p: Permissions): string {
-  if (p.fullAccess) return "Everything, including the team";
-  const names = AREAS.filter((a) => may(p, a.key)).map((a) => a.label);
-  if (!names.length) return "No areas yet";
+function areaLine(p: Permissions, t: Messages<"access">): string {
+  if (p.fullAccess) return t.everything;
+  const names = AREAS.filter((a) => may(p, a.key)).map((a) => t.areas[a.key].label);
+  if (!names.length) return t.noAreas;
   return names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
 }
 
-/** The avatar in the top bar: who is signed in, settings, theme and sign out. */
+/** The avatar in the top bar: who is signed in, settings, theme, language and sign out. */
 export function ProfileMenu() {
+  // In the top bar, so in every page's prerendered loading state: shell-safe texts.
+  const { t, locale } = useShellT("nav");
+  const { t: ta } = useShellT("access");
+  const setLocale = useSetLocale();
   const shell = useShell();
   const user = shell?.user;
   const { open, setOpen, wrapRef, buttonRef } = useMenu();
@@ -32,9 +39,9 @@ export function ProfileMenu() {
   const { signOut, busy } = useSignOut();
 
   const links: { href: string; label: string; d: string; logs?: boolean }[] = [
-    { href: "/settings", label: "Settings", d: ICONS.settings },
-    { href: "/settings?tab=notifications", label: "Notification settings", d: ICONS.bell },
-    { href: "/logs", label: "Activity log", d: ICONS.logs, logs: true },
+    { href: "/settings", label: t.settings, d: ICONS.settings },
+    { href: "/settings?tab=notifications", label: t.notificationSettings, d: ICONS.bell },
+    { href: "/logs", label: t.activityLog, d: ICONS.logs, logs: true },
   ];
 
   return (
@@ -45,7 +52,7 @@ export function ProfileMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={user ? `Account: ${user.name}` : "Account"}
+        aria-label={user ? t.accountOf(user.name) : t.account}
         className="pf-btn"
         style={{
           height: 44,
@@ -70,7 +77,7 @@ export function ProfileMenu() {
       </button>
 
       {open && (
-        <div className="menu" role="menu" aria-label="Account" style={{ ...panel, width: 300, padding: 8 }}>
+        <div className="menu" role="menu" aria-label={t.account} style={{ ...panel, width: 300, padding: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 10px 14px" }}>
             <Avatar initials={user?.initials} size={44} />
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -106,10 +113,10 @@ export function ProfileMenu() {
               }}
             >
               <span style={{ font: `700 11px ${F.body}`, padding: "2px 8px", borderRadius: 99, background: "#063A1F", color: "#D4F25A" }}>
-                {user.fullAccess ? "Full access" : "Custom access"}
+                {user.fullAccess ? ta.fullAccess : ta.customAccess}
               </span>
               <span style={{ fontSize: 12, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {areaLine(user)}
+                {areaLine(user, ta)}
               </span>
             </div>
           )}
@@ -143,16 +150,36 @@ export function ProfileMenu() {
           </div>
 
           <div style={{ borderTop: "1px solid var(--row-line)", padding: "10px 10px 12px" }}>
-            <div style={{ font: `500 10px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)", marginBottom: 8 }}>THEME</div>
+            <div style={{ font: `500 10px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)", marginBottom: 8 }}>{t.themeCaps}</div>
             <Segmented
-              label="Theme"
+              label={t.theme}
               height={34}
               value={pref}
               onChange={(v) => setTheme(v as ThemePref)}
               options={[
-                { value: "light", label: "Light" },
-                { value: "dark", label: "Dark" },
-                { value: "system", label: "System" },
+                { value: "light", label: t.light },
+                { value: "dark", label: t.dark },
+                { value: "system", label: t.system },
+              ]}
+            />
+          </div>
+
+          <div style={{ borderTop: "1px solid var(--row-line)", padding: "10px 10px 12px" }}>
+            <div style={{ font: `500 10px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)", marginBottom: 8 }}>
+              {t.languageCaps}
+            </div>
+            <Segmented
+              label={t.language}
+              height={34}
+              value={locale ?? "en"}
+              onChange={(v) => {
+                setLocale(v as Locale);
+                // Notifications are written on the server, in the language of the request.
+                void reloadShell();
+              }}
+              options={[
+                { value: "en", label: "English" },
+                { value: "nl", label: "Nederlands" },
               ]}
             />
           </div>
@@ -181,7 +208,7 @@ export function ProfileMenu() {
               }}
             >
               <Icon d={ICONS.signOut} size={16} />
-              {busy ? "Signing out…" : "Sign out"}
+              {busy ? t.signingOut : t.signOut}
             </button>
           </div>
         </div>

@@ -9,9 +9,10 @@ import { notFound } from "next/navigation";
 import { addDays, todayIso } from "@/lib/dates";
 import { docLabel, docOrder } from "@/lib/documents";
 import { may } from "@/lib/access";
+import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
-import { docState } from "../data";
+import { docNote, docState } from "../data";
 import type { DriverFlag } from "../view";
 import type { Charge, LeaveRow, Profile, ProfileData, Shift } from "./view";
 
@@ -35,6 +36,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
   if (!UUID.test(id)) notFound();
   const { supabase, user } = await requireUser();
   const today = todayIso();
+  const [t, td, f, tn] = await Promise.all([getT("driver"), getT("drivers"), getFormat(), getT("notify")]);
   const canSeePrivate = may(user, "private", 1);
   const see = { contracts: may(user, "contracts"), charges: may(user, "deductions"), leave: may(user, "leave") };
 
@@ -126,11 +128,11 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     leaveQ,
     privateQ,
   ]);
-  if (driverRes.error) throw new Error(`Could not load the driver: ${driverRes.error.message}`);
+  if (driverRes.error) throw new Error(t.loadFailed(driverRes.error.message));
   const r = driverRes.data as unknown as Record<string, unknown> | null;
   if (!r) notFound();
   for (const res of [vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes]) {
-    if (res?.error) throw new Error(`Could not load the driver profile: ${res.error.message}`);
+    if (res?.error) throw new Error(t.loadProfileFailed(res.error.message));
   }
 
   type PlacementRow = {
@@ -177,8 +179,8 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
       const s = docState(d, today);
       return {
         id: d.id,
-        type: docLabel(d.doc_type, d.partner),
-        note: s.note,
+        type: docLabel(d.doc_type, d.partner, tn.badge),
+        note: docNote(d, s, td, f),
         level: s.level,
         last4: d.number_last4,
         raw: pickRaw(d, ["number_last4", "reference", "issued_on", "expires_on", "uploaded"]),

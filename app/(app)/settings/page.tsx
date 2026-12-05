@@ -7,17 +7,20 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadSettings } from "./data";
 import { SettingsView, type SectionId } from "./view";
 
-export const metadata: Metadata = { title: "Settings" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.settings.heading };
+}
 
 /** ?tab=notifications or ?tab=company opens that section (the profile and bell menus link here). */
 const TABS: Record<string, SectionId> = { team: "team", company: "company", notifications: "notif" };
 
 export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="ACCOUNT" heading="Settings" tiles={3} />}>
+    <Suspense fallback={<PageSkeleton page="settings" tiles={3} />}>
       <SettingsLoader searchParams={searchParams} />
     </Suspense>
   );

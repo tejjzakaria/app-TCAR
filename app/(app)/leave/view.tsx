@@ -14,6 +14,8 @@ import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
 import { Topbar } from "@/components/Topbar";
 import { useRowKit } from "@/components/table/useRowKit";
+import { num } from "@/lib/dates";
+import { useFormat, useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import type { FieldValue } from "@/lib/tables/types";
 
@@ -44,23 +46,20 @@ export type Balance = {
 };
 export type LeaveData = { allowed: boolean; balances: Balance[]; thisYear: number };
 
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** Rounded to a tenth of an hour, without "-0" from rounding noise. */
 const r1 = (v: number) => Math.round(v * 10) / 10 || 0;
-const h = (v: number) => {
-  const x = r1(v);
-  return (x < 0 ? "−" : "") + Math.abs(x).toLocaleString("en-US", { maximumFractionDigits: 1 });
-};
+const h = (v: number) => num(r1(v), 1);
 /** Over the balance by at least a tenth of an hour. */
 const isOver = (p: LeavePart | null) => !!p && r1(p.balance) < 0;
 const dash = <span style={{ color: "var(--muted)" }}>—</span>;
 
 /** "160 + 12" (entitled plus carried over, with adjustments in the tooltip). */
 function Entitled({ p }: { p: LeavePart | null }) {
+  const t = useT("leave");
   if (!p) return dash;
   const extra = p.carried + p.adjustment;
   return (
-    <span title={`${h(p.entitled)} h entitled, ${h(p.carried)} h carried over, ${h(p.adjustment)} h adjusted`}>
+    <span title={t.entitledTitle(h(p.entitled), h(p.carried), h(p.adjustment))}>
       {h(p.entitled)}
       {extra ? (
         <span style={{ color: "var(--muted)" }}>
@@ -73,9 +72,11 @@ function Entitled({ p }: { p: LeavePart | null }) {
 }
 
 function Taken({ p }: { p: LeavePart | null }) {
+  const t = useT("leave");
+  const f = useFormat();
   if (!p) return dash;
   const title = p.months
-    ?.map((v, i) => (v ? `${MON[i]}: ${h(v)} h` : null))
+    ?.map((v, i) => (v ? t.monthHours(f.monthShort(i), h(v)) : null))
     .filter(Boolean)
     .join("\n");
   return <span title={title || undefined}>{h(p.taken)}</span>;
@@ -89,10 +90,12 @@ function Left({ p }: { p: LeavePart | null }) {
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function LeaveView({ allowed, balances, thisYear }: LeaveData) {
+  const t = useT("leave");
+  const tp = useT("pages").app.leave;
   if (!allowed) {
     return (
-      <NoAccess eyebrow="PEOPLE" heading="Leave" icon={ICONS.leave} title="You have no access to leave balances">
-        Holiday and ATV hours are pay data. Someone with full access can give you access in Settings → Team.
+      <NoAccess eyebrow={tp.eyebrow} heading={tp.heading} icon={ICONS.leave} title={t.noAccessTitle}>
+        {t.noAccessBody}
       </NoAccess>
     );
   }
@@ -100,6 +103,8 @@ export function LeaveView({ allowed, balances, thisYear }: LeaveData) {
 }
 
 function LeaveBody({ balances, thisYear }: { balances: Balance[]; thisYear: number }) {
+  const t = useT("leave");
+  const tp = useT("pages").app.leave;
   const years = [...new Set(balances.map((b) => b.year))].sort((a, b) => b - a);
   const [year, setYear] = useState(String(years.includes(thisYear) ? thisYear : (years[0] ?? thisYear)));
   const [q, setQ] = useState("");
@@ -125,7 +130,7 @@ function LeaveBody({ balances, thisYear }: { balances: Balance[]; thisYear: numb
   const atvLeft = inYear.reduce((t, b) => t + Math.max(0, b.atv?.balance ?? 0), 0);
   const over = inYear.filter((b) => isOver(b.holiday) || isOver(b.atv)).length;
 
-  // A row shows two stored balances (Holiday and ATV); each has its own editor.
+  // A row shows two stored balances (Holiday and ATV, stored kind names); each has its own editor.
   const part = (kind: "holiday" | "atv") => ({
     table: "leave_balances" as const,
     id: (b: Balance) => b[kind]?.id ?? `none:${b.key}`,
@@ -134,38 +139,38 @@ function LeaveBody({ balances, thisYear }: { balances: Balance[]; thisYear: numb
     canEdit: (b: Balance) => !!b[kind]?.id,
     noDelete: true,
   });
-  const atvKit = useRowKit<Balance>({ ...part("atv"), editLabel: "Edit ATV balance" });
+  const atvKit = useRowKit<Balance>({ ...part("atv"), editLabel: t.editAtv });
   const kit = useRowKit<Balance>({
     ...part("holiday"),
-    editLabel: "Edit holiday balance",
-    actions: (b) => (atvKit.editable(b) ? [{ label: "Edit ATV balance", icon: ICONS.leave, onSelect: () => atvKit.openEdit(b) }] : []),
+    editLabel: t.editHoliday,
+    actions: (b) => (atvKit.editable(b) ? [{ label: t.editAtv, icon: ICONS.leave, onSelect: () => atvKit.openEdit(b) }] : []),
   });
 
   const columns: Column<Balance>[] = [
-    { label: "Driver", render: (b) => <DriverLink id={b.driverId} name={b.driver} /> },
-    { label: "Status", muted: true, render: (b) => b.status || "—" },
-    { label: "Holiday entitled", field: "entitled_hours", align: "right", render: (b) => <Entitled p={b.holiday} /> },
-    { label: "Taken", align: "right", muted: true, render: (b) => <Taken p={b.holiday} /> },
-    { label: "Holiday left", align: "right", render: (b) => <Left p={b.holiday} /> },
+    { label: t.columns.driver, render: (b) => <DriverLink id={b.driverId} name={b.driver} /> },
+    { label: t.columns.status, muted: true, render: (b) => b.status || "—" },
+    { label: t.columns.holidayEntitled, field: "entitled_hours", align: "right", render: (b) => <Entitled p={b.holiday} /> },
+    { label: t.columns.taken, align: "right", muted: true, render: (b) => <Taken p={b.holiday} /> },
+    { label: t.columns.holidayLeft, align: "right", render: (b) => <Left p={b.holiday} /> },
     {
-      label: "ATV entitled",
+      label: t.columns.atvEntitled,
       align: "right",
       render: (b) => atvKit.cell(b, "entitled_hours", <Entitled p={b.atv} />, "right"),
     },
-    { label: "Taken", align: "right", muted: true, render: (b) => <Taken p={b.atv} /> },
-    { label: "ATV left", align: "right", render: (b) => <Left p={b.atv} /> },
+    { label: t.columns.taken, align: "right", muted: true, render: (b) => <Taken p={b.atv} /> },
+    { label: t.columns.atvLeft, align: "right", render: (b) => <Left p={b.atv} /> },
   ];
 
   return (
     <>
-      <Topbar eyebrow="PEOPLE" heading="Leave" />
+      <Topbar eyebrow={tp.eyebrow} heading={tp.heading} />
       <StatTiles
         tiles={[
-          { label: `Drivers with a balance in ${year}`, value: inYear.length },
-          { label: "Holiday hours left", value: h(holidayLeft) },
-          { label: "ATV hours left", value: h(atvLeft) },
+          { label: t.tiles.withBalance(year), value: inYear.length },
+          { label: t.tiles.holidayLeft, value: h(holidayLeft) },
+          { label: t.tiles.atvLeft, value: h(atvLeft) },
           {
-            label: "Drivers over their balance",
+            label: t.tiles.over,
             value: over,
             tone: over ? "crit" : undefined,
             onClick: () => setShow((s) => (s === "over" ? "all" : "over")),
@@ -176,24 +181,24 @@ function LeaveBody({ balances, thisYear }: { balances: Balance[]; thisYear: numb
       <Toolbar>
         <Select
           variant="pill"
-          label="Year"
+          label={t.year}
           height={40}
           value={year}
           onChange={setYear}
           options={years.map((y) => ({ value: String(y), label: String(y) }))}
         />
-        <SearchBox label="Search leave" placeholder="Driver…" height={40} width={220} value={q} onChange={setQ} />
+        <SearchBox label={t.search} placeholder={t.searchPlaceholder} height={40} width={220} value={q} onChange={setQ} />
         <Select
           variant="pill"
-          label="Show"
+          label={t.show}
           height={40}
           value={show}
           onChange={(v) => setShow(v as typeof show)}
           options={[
-            { value: "all", label: "Everyone" },
-            { value: "working", label: "Working now" },
-            { value: "over", label: "Over their balance" },
-            { value: "unused", label: "No holiday taken yet" },
+            { value: "all", label: t.filter.all },
+            { value: "working", label: t.filter.working },
+            { value: "over", label: t.filter.over },
+            { value: "unused", label: t.filter.unused },
           ]}
         />
         {narrowed && <ClearButton onClick={clear} />}
@@ -207,11 +212,11 @@ function LeaveBody({ balances, thisYear }: { balances: Balance[]; thisYear: numb
         rowKey={(b) => b.key}
         empty={{
           icon: ICONS.leave,
-          title: balances.length === 0 ? "No leave balances yet" : "Nothing matches",
-          text: balances.length === 0 ? "Holiday and ATV balances from payroll show up here." : "Try another name, or clear the filters.",
-          action: narrowed ? <EmptyAction onClick={clear}>Clear search and filters</EmptyAction> : undefined,
+          title: balances.length === 0 ? t.emptyTitle : t.noMatchTitle,
+          text: balances.length === 0 ? t.emptyText : t.noMatchText,
+          action: narrowed ? <EmptyAction onClick={clear}>{t.clearAll}</EmptyAction> : undefined,
         }}
-        footer={<Pagination {...bar} noun="drivers" note={<> · Hours. Hover a number for the details.</>} />}
+        footer={<Pagination {...bar} noun={t.pager} note={t.footerNote} />}
       />
     </>
   );

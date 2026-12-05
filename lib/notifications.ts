@@ -31,11 +31,3 @@ export type ShellData = {
   /** False until the notification_reads table exists: read state cannot be saved yet. */
   canMarkRead: boolean;
 };
-
-export const KIND_LABEL: Record<NotificationKind, string> = {
-  doc: "Documents",
-  application: "Applications",
-  shift: "Shifts",
-  invoice: "Invoices",
-  flags: "Review flags",
-};

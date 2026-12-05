@@ -5,6 +5,7 @@
  */
 
 import "server-only";
+import { getT } from "@/lib/i18n/server";
 import { monthsBetween } from "@/lib/months";
 import type { requireUser } from "@/lib/supabase/server";
 
@@ -27,7 +28,7 @@ export async function resolveMonth(
     let q = supabase.from(table).select(column);
     if (notNull) q = q.not(notNull, "is", null);
     const { data, error } = await q.order(column, { ascending }).limit(1);
-    if (error) throw new Error(`Could not load months: ${error.message}`);
+    if (error) throw new Error((await getT(table === "partner_work" ? "partnerWork" : "bank")).couldNotLoadMonths(error.message));
     return ((data as unknown as Record<string, string>[] | null)?.[0]?.[column] ?? null) as string | null;
   };
   const [first, last, lastSet] = await Promise.all([edge(true), edge(false), defaultWhereSet ? edge(false, defaultWhereSet) : null]);

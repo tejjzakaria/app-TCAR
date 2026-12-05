@@ -25,6 +25,7 @@ import { EMPTY_FORM, STEPS, stepOf, toInput, validate, type FormState, type Step
 import { Notice, primaryBtn, secondaryBtn, spinner } from "@/components/new-driver/ui";
 import { WorkStep } from "@/components/new-driver/WorkStep";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import { MAX_FILES, SAVED_DOC_KINDS, type DocInput, type PrivateInput } from "@/lib/new-driver";
 import { createClient } from "@/lib/supabase/client";
 
@@ -114,6 +115,9 @@ export function NewDriverDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const t = useT("newDriver");
+  const tf = useT("upload").files;
+  const tc = useT("common");
 
   const [ctx, setCtx] = useState<QuickAddContext | null>(null);
   const [data, setData] = useState<Data>(EMPTY_DATA);
@@ -167,7 +171,7 @@ export function NewDriverDialog({
   const { form, marks } = data;
   const steps = STEPS.filter((s) => !s.hrOnly || ctx?.canSavePrivate);
   const at = steps.findIndex((s) => s.key === step);
-  const allErrors = validate(form, ctx);
+  const allErrors = validate(form, ctx, t.invalid);
   const errorsIn = (s: StepKey) => Object.keys(allErrors).some((k) => stepOf(k) === s);
   const shownErrors = Object.fromEntries(Object.entries(allErrors).filter(([k]) => checked.has(stepOf(k))));
   const busy = phase.kind === "busy";
@@ -262,13 +266,13 @@ export function NewDriverDialog({
     const bad = picked.find(
       (f) => !/^(image\/(jpeg|png|heic|heif|webp)|application\/pdf)$/.test(f.type) && !/\.(heic|heif)$/i.test(f.name),
     );
-    if (bad) return setPhase({ kind: "error", msg: `${bad.name} is not a photo or PDF. Use JPG, PNG or PDF.` });
+    if (bad) return setPhase({ kind: "error", msg: tf.notPhotoOrPdf(bad.name) });
     const big = picked.find((f) => f.size > MAX_BYTES);
-    if (big) return setPhase({ kind: "error", msg: `${big.name} is larger than 10 MB.` });
+    if (big) return setPhase({ kind: "error", msg: tf.tooBig(big.name) });
 
     const id = draftId ?? crypto.randomUUID();
     setDraftId(id);
-    setPhase({ kind: "busy", msg: `Uploading ${picked.length} file${picked.length === 1 ? "" : "s"}…` });
+    setPhase({ kind: "busy", msg: t.uploading(picked.length) });
 
     const paths: string[] = [];
     const added: Record<string, ScanFile> = {};
@@ -280,7 +284,7 @@ export function NewDriverDialog({
         try {
           body = await toJpeg(f);
         } catch {
-          setPhase({ kind: "error", msg: `${f.name} could not be opened in this browser. Save it as JPG or PDF and try again.` });
+          setPhase({ kind: "error", msg: tf.cannotOpen(f.name) });
           break;
         }
       }
@@ -290,7 +294,7 @@ export function NewDriverDialog({
         const denied = /row-level security|unauthori[sz]ed|403/i.test(error.message);
         setPhase({
           kind: "error",
-          msg: denied ? "You are not allowed to upload driver documents." : "The upload failed. Try again.",
+          msg: denied ? tf.notAllowed : tf.failed,
         });
         break;
       }
@@ -302,8 +306,8 @@ export function NewDriverDialog({
     setScans((s) => ({ ...s, ...added }));
     if (paths.length < picked.length) return; // the error is shown
 
-    setPhase({ kind: "busy", msg: "Reading the documents…" });
-    const res = await readDriverDocuments(paths).catch((): ReadResult => ({ ok: false, error: "Could not reach the server. Try again." }));
+    setPhase({ kind: "busy", msg: t.reading });
+    const res = await readDriverDocuments(paths).catch((): ReadResult => ({ ok: false, error: tf.offline }));
     if (!res.ok) {
       setUnused((u) => [...u, ...paths]);
       return setPhase({ kind: "error", msg: res.error });
@@ -347,7 +351,7 @@ export function NewDriverDialog({
     setSaveError(null);
     const res = await createDriver(toInput(form, draftId ?? crypto.randomUUID(), uploaded, ctx)).catch(() => ({
       ok: false as const,
-      error: "Could not reach the server. Try again.",
+      error: tf.offline,
       field: undefined,
     }));
     setSaving(false);
@@ -406,7 +410,7 @@ export function NewDriverDialog({
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <h2 id={titleId} style={{ margin: 0, font: `700 19px ${F.display}`, letterSpacing: "-.015em" }}>
-                New driver
+                {t.title}
               </h2>
               <div
                 style={{
@@ -418,12 +422,12 @@ export function NewDriverDialog({
                   whiteSpace: "nowrap",
                 }}
               >
-                {saved ? "Saved" : name || "Start with the documents, or fill in by hand"}
+                {saved ? tc.saved : name || t.subtitle}
               </div>
             </div>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={tc.close}
               onClick={() => close()}
               disabled={busy || saving}
               style={{
@@ -486,7 +490,7 @@ export function NewDriverDialog({
                       >
                         {bad ? "!" : done ? <Icon d={ICONS.check} size={12} strokeWidth={3} /> : i + 1}
                       </span>
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.label}</span>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.steps[s.key]}</span>
                     </button>
                   </li>
                 );
@@ -519,8 +523,8 @@ export function NewDriverDialog({
             >
               <Icon d={ICONS.check} size={24} strokeWidth={2.4} />
             </span>
-            <div style={{ font: `700 18px ${F.display}` }}>{saved.name} is added</div>
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>They are on the Drivers page as Onboarding.</div>
+            <div style={{ font: `700 18px ${F.display}` }}>{t.added(saved.name)}</div>
+            <div style={{ fontSize: 13, color: "var(--muted)" }}>{t.addedNote}</div>
             {saved.warnings.map((w) => (
               <div key={w} role="alert" style={{ fontSize: 13, color: "var(--warn)", maxWidth: 560 }}>
                 {w}
@@ -528,10 +532,10 @@ export function NewDriverDialog({
             ))}
             <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
               <button type="button" onClick={reset} style={secondaryBtn}>
-                Add another
+                {t.addAnother}
               </button>
               <Link href={`/drivers/${saved.id}`} onClick={() => close(true)} style={{ ...primaryBtn, textDecoration: "none" }}>
-                Open profile
+                {t.openProfile}
               </Link>
             </div>
           </div>
@@ -550,13 +554,13 @@ export function NewDriverDialog({
                   }}
                 >
                   <span className="spin" aria-hidden="true" style={spinner} />
-                  Loading…
+                  {tc.loadingDots}
                 </div>
               ) : (
                 <>
                   {!ctx.canAdd && (
                     <div style={{ marginBottom: 14 }}>
-                      <Notice tone="warn">You are not allowed to add drivers.</Notice>
+                      <Notice tone="warn">{t.notAllowed}</Notice>
                     </div>
                   )}
                   {step === "docs" && (
@@ -587,27 +591,27 @@ export function NewDriverDialog({
               {confirmClose ? (
                 <>
                   <div role="alert" style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>
-                    Close without saving? What you filled in and the uploaded files are thrown away.
+                    {t.confirmClose}
                   </div>
                   <button type="button" onClick={() => setConfirmClose(false)} style={secondaryBtn}>
-                    Keep editing
+                    {t.keepEditing}
                   </button>
                   <button type="button" onClick={() => close(true)} style={{ ...primaryBtn, background: "var(--crit)" }}>
-                    Discard
+                    {t.discard}
                   </button>
                 </>
               ) : (
                 <>
                   <div role="alert" style={{ flex: 1, fontSize: 13, color: "var(--crit)" }}>
-                    {saveError ?? (checked.has(step) && errorsIn(step) ? "Fix the marked fields to go on." : null)}
+                    {saveError ?? (checked.has(step) && errorsIn(step) ? t.fixMarked : null)}
                   </div>
                   {at > 0 ? (
                     <button type="button" onClick={() => goTo(steps[at - 1].key)} disabled={busy || saving} style={secondaryBtn}>
-                      Back
+                      {tc.back}
                     </button>
                   ) : (
                     <button type="button" onClick={() => close()} disabled={busy || saving} style={secondaryBtn}>
-                      Cancel
+                      {tc.cancel}
                     </button>
                   )}
                   {step === "review" ? (
@@ -621,7 +625,7 @@ export function NewDriverDialog({
                       style={{ ...primaryBtn, opacity: ctx?.canAdd && !saving ? 1 : 0.5 }}
                     >
                       {saving && <span className="spin" aria-hidden="true" style={{ ...spinner, borderTopColor: "#fff" }} />}
-                      {saving ? "Saving…" : "Save driver"}
+                      {saving ? tc.saving : t.saveDriver}
                     </button>
                   ) : (
                     <button
@@ -631,7 +635,7 @@ export function NewDriverDialog({
                       disabled={!ctx || busy || saving}
                       style={{ ...primaryBtn, opacity: ctx && !busy ? 1 : 0.5 }}
                     >
-                      {step === "docs" && form.docs.length === 0 && uploaded.length === 0 ? "Fill in by hand" : "Next"}
+                      {step === "docs" && form.docs.length === 0 && uploaded.length === 0 ? t.fillByHand : tc.next}
                       <Icon d={ICONS.arrowRight} size={15} strokeWidth={2.4} />
                     </button>
                   )}

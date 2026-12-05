@@ -14,65 +14,41 @@
  * Full access passes every check and also manages the team.
  */
 
-export type Level = 0 | 1 | 2 | 3;
+import type { Messages } from "@/lib/i18n/messages";
 
-export const LEVEL_LABEL: Record<Level, string> = { 0: "No access", 1: "View", 2: "Edit", 3: "Edit + delete" };
+type AccessTexts = Messages<"access">;
+
+export type Level = 0 | 1 | 2 | 3;
 
 export type AreaGroup = "People" | "Operations" | "Finance" | "System";
 
+/** Names, hints and level labels are texts: lib/i18n/{en,nl}/access.ts. */
 export type AreaDef = {
   key: string;
-  label: string;
   group: AreaGroup;
   /** The levels that mean something here (No access is always possible). */
   levels: readonly Level[];
-  /** One line under the area name in the permissions editor. */
-  hint: string;
 };
 
 export const AREAS = [
-  {
-    key: "drivers",
-    label: "Drivers",
-    group: "People",
-    levels: [1, 2, 3],
-    hint: "Driver list and profiles. Edit + delete also clears review flags. Names stay visible on other pages.",
-  },
-  {
-    key: "private",
-    label: "Private details",
-    group: "People",
-    levels: [1, 2],
-    hint: "BSN, IBAN, ID number and address. View reveals them (every reveal is logged).",
-  },
-  { key: "applications", label: "Applications", group: "People", levels: [1, 2, 3], hint: "Applications from the website." },
-  {
-    key: "documents",
-    label: "Documents",
-    group: "People",
-    levels: [1, 2, 3],
-    hint: "View: the list and expiry dates. Edit: also open, upload and change the files.",
-  },
-  { key: "contracts", label: "Contracts & housing", group: "People", levels: [1, 2, 3], hint: "Employment contracts and housing." },
-  { key: "leave", label: "Leave", group: "People", levels: [1, 2, 3], hint: "Holiday and ATV balances." },
-  { key: "planning", label: "Planning", group: "Operations", levels: [1, 2, 3], hint: "The roster and partner requests." },
-  { key: "placements", label: "Placements", group: "Operations", levels: [1, 2, 3], hint: "Which driver works where." },
-  {
-    key: "partners",
-    label: "Partners & depots",
-    group: "Operations",
-    levels: [1, 2, 3],
-    hint: "Partner companies and depots. Names stay visible on other pages.",
-  },
-  { key: "fleet", label: "Fleet & equipment", group: "Operations", levels: [1, 2, 3], hint: "Vehicles, fuel cards and equipment." },
-  { key: "hours", label: "Hours", group: "Finance", levels: [1, 2, 3], hint: "Timesheets and imported shifts." },
-  { key: "partner_work", label: "Partner work", group: "Finance", levels: [1, 2, 3], hint: "Work lines from partner statements." },
-  { key: "invoicing", label: "Invoicing", group: "Finance", levels: [1, 2, 3], hint: "Invoices and partner statements." },
-  { key: "deductions", label: "Deductions", group: "Finance", levels: [1, 2, 3], hint: "Fines, damage and other deductions." },
-  { key: "payroll", label: "Payroll", group: "Finance", levels: [1, 2, 3], hint: "Pay periods, pay lines and pay codes." },
-  { key: "bank", label: "Bank", group: "Finance", levels: [1, 2, 3], hint: "Bank transactions." },
-  { key: "company", label: "Company details", group: "System", levels: [2], hint: "Name, KVK, address and payment term on invoices." },
-  { key: "logs", label: "Activity log", group: "System", levels: [1], hint: "Who did what, and when." },
+  { key: "drivers", group: "People", levels: [1, 2, 3] },
+  { key: "private", group: "People", levels: [1, 2] },
+  { key: "applications", group: "People", levels: [1, 2, 3] },
+  { key: "documents", group: "People", levels: [1, 2, 3] },
+  { key: "contracts", group: "People", levels: [1, 2, 3] },
+  { key: "leave", group: "People", levels: [1, 2, 3] },
+  { key: "planning", group: "Operations", levels: [1, 2, 3] },
+  { key: "placements", group: "Operations", levels: [1, 2, 3] },
+  { key: "partners", group: "Operations", levels: [1, 2, 3] },
+  { key: "fleet", group: "Operations", levels: [1, 2, 3] },
+  { key: "hours", group: "Finance", levels: [1, 2, 3] },
+  { key: "partner_work", group: "Finance", levels: [1, 2, 3] },
+  { key: "invoicing", group: "Finance", levels: [1, 2, 3] },
+  { key: "deductions", group: "Finance", levels: [1, 2, 3] },
+  { key: "payroll", group: "Finance", levels: [1, 2, 3] },
+  { key: "bank", group: "Finance", levels: [1, 2, 3] },
+  { key: "company", group: "System", levels: [2] },
+  { key: "logs", group: "System", levels: [1] },
 ] as const satisfies readonly AreaDef[];
 
 export type AreaKey = (typeof AREAS)[number]["key"];
@@ -118,11 +94,10 @@ export function cleanAccess(raw: unknown): Access | null {
   return out;
 }
 
-/** Starting points for a new set of permissions (what the old roles could do). */
-export const TEMPLATES: { name: string; text: string; access: Access }[] = [
+/** Starting points for a new set of permissions (what the old roles could do). Names and descriptions: lib/i18n access.templates. */
+export const TEMPLATES: { name: "HR" | "Recruiter" | "Planner" | "Finance"; access: Access }[] = [
   {
     name: "HR",
-    text: "Drivers, private details, documents, applications, contracts and leave.",
     access: {
       drivers: 3,
       private: 2,
@@ -141,17 +116,14 @@ export const TEMPLATES: { name: string; text: string; access: Access }[] = [
   },
   {
     name: "Recruiter",
-    text: "Applications, new drivers, documents and placements.",
     access: { drivers: 2, applications: 3, documents: 3, planning: 2, placements: 3, partners: 1, fleet: 1, hours: 1 },
   },
   {
     name: "Planner",
-    text: "Planning, placements, partners, fleet and hours.",
     access: { drivers: 1, documents: 1, planning: 3, placements: 3, partners: 2, fleet: 3, hours: 2 },
   },
   {
     name: "Finance",
-    text: "Hours, invoicing, partner work, deductions, payroll and bank.",
     access: {
       drivers: 1,
       private: 1,
@@ -173,11 +145,10 @@ export const TEMPLATES: { name: string; text: string; access: Access }[] = [
   },
 ];
 
-/** A short line for the team list: "Full access", "No access" or "7 areas · 3 can edit". */
-export function accessSummary(p: Permissions): string {
-  if (p.fullAccess) return "Full access";
+/** A short line for the team list: "Full access", "No access" or "7 areas · edits 3". `t` is the access texts. */
+export function accessSummary(p: Permissions, t: AccessTexts): string {
+  if (p.fullAccess) return t.fullAccess;
   const levels = Object.values(p.access).filter((l): l is Level => !!l);
-  if (!levels.length) return "No access";
-  const edit = levels.filter((l) => l >= 2).length;
-  return `${levels.length} ${levels.length === 1 ? "area" : "areas"}${edit ? ` · edits ${edit}` : " · view only"}`;
+  if (!levels.length) return t.levels[0];
+  return t.summary(levels.length, levels.filter((l) => l >= 2).length);
 }

@@ -9,17 +9,20 @@ import { Suspense } from "react";
 import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadPlanning } from "./data";
 import { PlanningView } from "./view";
 
-export const metadata: Metadata = { title: "Planning" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.planning.heading };
+}
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 export default function PlanningPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="WORK" heading="Planning" tiles={3} />}>
-      <AreaGate area="planning" eyebrow="WORK" heading="Planning" icon={ICONS.planning}>
+    <Suspense fallback={<PageSkeleton page="planning" tiles={3} />}>
+      <AreaGate area="planning" page="planning" icon={ICONS.planning}>
         <PlanningLoader searchParams={searchParams} />
       </AreaGate>
     </Suspense>

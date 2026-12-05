@@ -8,24 +8,26 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { F } from "@/lib/fonts";
+import { useHydrated, useShellT } from "@/lib/i18n/client";
 import { Icon, ICONS } from "./Icon";
 import { NewDriverDialog } from "./NewDriverDialog";
+import { LanguageSwitch } from "./topbar/LanguageSwitch";
 import { NotificationsMenu } from "./topbar/NotificationsMenu";
 import { ProfileMenu } from "./topbar/ProfileMenu";
 import { UploadDocumentsDialog } from "./UploadDocumentsDialog";
 
 const QUICK = [
   {
-    label: "Add driver",
-    hint: "Fill in by hand or from a licence or ID",
+    label: "addDriver",
+    hint: "addDriverHint",
     key: "D",
     href: "/drivers",
     dialog: "driver",
     d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6",
   },
   {
-    label: "Upload document",
-    hint: "Scans of one or several drivers, matched for you",
+    label: "uploadDocument",
+    hint: "uploadDocumentHint",
     key: "U",
     href: "/documents",
     dialog: "upload",
@@ -65,12 +67,18 @@ const iconBtn = {
 } as const;
 
 type Props = {
-  eyebrow: string;
+  eyebrow: ReactNode;
   heading: ReactNode;
 };
 
-/** Page header: eyebrow + title, Amsterdam clock, search, notifications, Quick add and the profile menu. */
+/**
+ * Page header: eyebrow + title, Amsterdam clock, search, notifications, Quick add and the profile menu.
+ * Also part of every page's prerendered loading state, hence useShellT.
+ */
 export function Topbar({ eyebrow, heading }: Props) {
+  const { t, tx } = useShellT("nav");
+  // The dialogs hold a lot of text; they mount once the page has hydrated (they start closed).
+  const hydrated = useHydrated();
   const clock = useAmsClock();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<"driver" | "upload" | null>(null);
@@ -87,7 +95,7 @@ export function Topbar({ eyebrow, heading }: Props) {
       {open && (
         <button
           type="button"
-          aria-label="Close menu"
+          aria-label={t.closeMenu}
           onClick={() => setOpen(false)}
           style={{ position: "fixed", inset: 0, zIndex: 1, border: 0, background: "rgba(15,23,18,.04)", cursor: "default" }}
         />
@@ -135,11 +143,11 @@ export function Topbar({ eyebrow, heading }: Props) {
           </span>
 
           <label style={{ position: "relative", display: "block" }}>
-            <span className="sr-only-tc">Search</span>
+            <span className="sr-only-tc">{tx((m) => m.search)}</span>
             <Icon d={ICONS.search} style={{ position: "absolute", left: 14, top: 13, color: "var(--muted)" }} />
             <input
               type="search"
-              placeholder="Search or jump to…"
+              placeholder={t.searchPlaceholder}
               style={{
                 width: 240,
                 maxWidth: "100%",
@@ -168,6 +176,8 @@ export function Topbar({ eyebrow, heading }: Props) {
             </span>
           </label>
 
+          <LanguageSwitch />
+
           <NotificationsMenu buttonStyle={iconBtn} />
 
           <div style={{ position: "relative" }}>
@@ -193,7 +203,7 @@ export function Topbar({ eyebrow, heading }: Props) {
               }}
             >
               <Icon d={ICONS.plus} strokeWidth={2.4} />
-              Quick add
+              {tx((m) => m.quickAdd)}
               <Icon
                 d={ICONS.chevronDown}
                 size={16}
@@ -205,7 +215,7 @@ export function Topbar({ eyebrow, heading }: Props) {
               <div
                 className="menu"
                 role="menu"
-                aria-label="Quick add"
+                aria-label={t.quickAdd}
                 style={{
                   position: "absolute",
                   right: 0,
@@ -219,7 +229,7 @@ export function Topbar({ eyebrow, heading }: Props) {
                 }}
               >
                 <div style={{ font: `500 10px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)", padding: "8px 10px 6px" }}>
-                  QUICK ADD
+                  {t.quickAddCaps}
                 </div>
                 {QUICK.map((q) => (
                   <Link
@@ -258,8 +268,8 @@ export function Topbar({ eyebrow, heading }: Props) {
                       <Icon d={q.d} size={17} />
                     </span>
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: 14, fontWeight: 600 }}>{q.label}</span>
-                      <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{q.hint}</span>
+                      <span style={{ display: "block", fontSize: 14, fontWeight: 600 }}>{t[q.label]}</span>
+                      <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{t[q.hint]}</span>
                     </span>
                     <span
                       style={{
@@ -281,8 +291,12 @@ export function Topbar({ eyebrow, heading }: Props) {
           <ProfileMenu />
         </div>
       </header>
-      <NewDriverDialog open={dialog === "driver"} onClose={() => setDialog(null)} />
-      <UploadDocumentsDialog open={dialog === "upload"} onClose={() => setDialog(null)} />
+      {hydrated && (
+        <>
+          <NewDriverDialog open={dialog === "driver"} onClose={() => setDialog(null)} />
+          <UploadDocumentsDialog open={dialog === "upload"} onClose={() => setDialog(null)} />
+        </>
+      )}
     </div>
   );
 }

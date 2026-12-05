@@ -18,6 +18,7 @@ import { PartnerLogo } from "@/components/PartnerLogo";
 import { useRowKit } from "@/components/table/useRowKit";
 import type { FieldValue } from "@/lib/tables/types";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import styles from "./styles.module.css";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -97,6 +98,8 @@ const linkBtn = {
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function PartnersView({ tiles, partners, depots }: PartnersData) {
+  const t = useT("partners");
+  const page = useT("pages").app.partners;
   const partnerKit = useRowKit<Partner>({ table: "partners", id: (p) => p.id, name: (p) => p.name, values: (p) => p.raw });
   const depotKit = useRowKit<Depot>({ table: "depots", id: (d) => d.id, name: (d) => d.name, values: (d) => d.raw });
   const [q, setQ] = useState("");
@@ -114,7 +117,7 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
   const { rows: pageDepots, bar } = usePagination(shownDepots, { storageKey: "depots", resetKey: `${reqFilter}|${q}` });
   return (
     <>
-      <Topbar eyebrow="WORK" heading="Partners" />
+      <Topbar eyebrow={page.eyebrow} heading={page.heading} />
 
       <div
         className="tiles"
@@ -124,9 +127,9 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
           gap: 16,
         }}
       >
-        {tiles.map((t) => (
+        {tiles.map((tile) => (
           <div
-            key={t.label}
+            key={tile.label}
             className="glass lift"
             style={{
               borderRadius: 22,
@@ -145,9 +148,9 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
                   color: "var(--text)",
                 }}
               >
-                <CountUp value={t.value} />
+                <CountUp value={tile.value} />
               </div>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.label}</div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{tile.label}</div>
             </div>
           </div>
         ))}
@@ -195,7 +198,7 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
             >
               <div>
                 <div style={{ font: `700 20px ${F.display}` }}>{p.drivers}</div>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>Active drivers</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.card.activeDrivers}</div>
               </div>
               <div>
                 <div
@@ -206,11 +209,11 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
                 >
                   {p.open}
                 </div>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>Still to fill</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.card.stillToFill}</div>
               </div>
               <div>
                 <div style={{ font: `700 20px ${F.display}` }}>{p.fill}</div>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>Fill rate</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.card.fillRate}</div>
               </div>
             </div>
 
@@ -236,7 +239,7 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
             >
               {partnerKit.cell(p, "contract_renews_on", <span>{p.contract}</span>)}
               <button type="button" className={styles.linkBtn} style={linkBtn}>
-                View partner
+                {t.card.view}
               </button>
             </div>
           </article>
@@ -273,7 +276,7 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
           >
             <Icon d={ICONS.plus} size={20} strokeWidth={2.2} />
           </span>
-          Add a partner company
+          {t.addPartner}
         </button>
       </div>
 
@@ -289,24 +292,22 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Depots</h2>
-            <span style={{ fontSize: 13, color: "var(--muted)" }}>
-              {depots.length} {depots.length === 1 ? "depot" : "depots"} in the Amsterdam region
-            </span>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.depotsHeading}</h2>
+            <span style={{ fontSize: 13, color: "var(--muted)" }}>{t.depotsInRegion(depots.length)}</span>
           </div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <SearchBox label="Search depots" placeholder="Depot, area, contact…" height={40} width={210} value={q} onChange={setQ} />
+            <SearchBox label={t.searchLabel} placeholder={t.searchPlaceholder} height={40} width={210} value={q} onChange={setQ} />
             <Select
               variant="pill"
-              label="Requests"
+              label={t.requests}
               height={40}
               value={reqFilter}
               onChange={(v) => setReqFilter(v as typeof reqFilter)}
               options={[
-                { value: "all", label: "All" },
-                { value: "urgent", label: "Urgent" },
-                { value: "open", label: "Open" },
-                { value: "ok", label: "Covered" },
+                { value: "all", label: t.reqFilter.all },
+                { value: "urgent", label: t.reqFilter.urgent },
+                { value: "open", label: t.reqFilter.open },
+                { value: "ok", label: t.reqFilter.ok },
               ]}
               style={{ background: "transparent" }}
             />
@@ -330,30 +331,26 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
                   background: "var(--head)",
                 }}
               >
-                <th style={{ fontWeight: 500, padding: "10px 20px" }}>Depot</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Area</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Drivers</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Shift start</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Depot contact</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Requests</th>
+                <th style={{ fontWeight: 500, padding: "10px 20px" }}>{t.cols.depot}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.area}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.drivers}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.shiftStart}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.contact}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.requests}</th>
                 <th style={{ width: 46 }}>
-                  <span className="sr-only-tc">Actions</span>
+                  <span className="sr-only-tc">{t.cols.actions}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               {depots.length > 0 && shownDepots.length === 0 && (
-                <EmptyRow
-                  colSpan={7}
-                  icon={ICONS.partners}
-                  title={q.trim() ? `No depots match "${q.trim()}"` : "No depots with these requests"}
-                >
-                  Try another depot, area or contact, or clear the filters.
+                <EmptyRow colSpan={7} icon={ICONS.partners} title={q.trim() ? t.empty.match(q.trim()) : t.empty.filtered}>
+                  {t.empty.filteredBody}
                 </EmptyRow>
               )}
               {depots.length === 0 && (
-                <EmptyRow colSpan={7} icon={ICONS.partners} title="No depots yet">
-                  Once this partner has depots, their driver requests and fill rate show up here.
+                <EmptyRow colSpan={7} icon={ICONS.partners} title={t.empty.noneTitle}>
+                  {t.empty.noneBody}
                 </EmptyRow>
               )}
               {pageDepots.map((d) => {
@@ -405,7 +402,7 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
             </tbody>
           </table>
         </div>
-        {shownDepots.length > 0 && <Pagination {...bar} noun="depots" />}
+        {shownDepots.length > 0 && <Pagination {...bar} noun={t.depotNoun} />}
       </section>
       {partnerKit.dialogs}
       {depotKit.dialogs}

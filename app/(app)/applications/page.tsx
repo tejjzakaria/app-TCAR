@@ -9,15 +9,18 @@ import { Suspense } from "react";
 import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadApplications } from "./data";
 import { ApplicationsView } from "./view";
 
-export const metadata: Metadata = { title: "Applications" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.applications.heading };
+}
 
 export default function ApplicationsPage() {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="PEOPLE" heading="Applications" tiles={4} />}>
-      <AreaGate area="applications" eyebrow="PEOPLE" heading="Applications" icon={ICONS.applications}>
+    <Suspense fallback={<PageSkeleton page="applications" tiles={4} />}>
+      <AreaGate area="applications" page="applications" icon={ICONS.applications}>
         <ApplicationsLoader />
       </AreaGate>
     </Suspense>

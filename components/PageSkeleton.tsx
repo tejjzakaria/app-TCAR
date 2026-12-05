@@ -4,18 +4,27 @@
  * Phone: +31682057991
  */
 
+import { Bi } from "@/lib/i18n/Bi";
+import { MESSAGES } from "@/lib/i18n/messages";
 import { Topbar } from "./Topbar";
+
+export type PageKey = keyof (typeof MESSAGES)["en"]["pages"]["app"];
 
 /**
  * Loading state for a page whose data comes from Supabase: the real top bar,
- * then placeholder tiles and a panel in the page's glass style.
+ * then placeholder tiles and a panel in the page's glass style. Prerendered
+ * once for everyone, so its text is in both languages (Bi).
  */
-export function PageSkeleton({ eyebrow, heading, tiles = 4 }: { eyebrow: string; heading: string; tiles?: number }) {
+export function PageSkeleton({ page, tiles = 4 }: { page: PageKey; tiles?: number }) {
   const bar = (w: string, h = 12) => <div style={{ width: w, height: h, borderRadius: 6, background: "var(--chip)" }} />;
+  const [en, nl] = [MESSAGES.en.pages.app[page], MESSAGES.nl.pages.app[page]];
   return (
     <>
-      <Topbar eyebrow={eyebrow} heading={heading} />
-      <div aria-busy="true" aria-label="Loading" className="contents">
+      <Topbar eyebrow={<Bi en={en.eyebrow} nl={nl.eyebrow} />} heading={<Bi en={en.heading} nl={nl.heading} />} />
+      <div aria-busy="true" className="contents">
+        <span className="sr-only-tc">
+          <Bi en={MESSAGES.en.common.loading} nl={MESSAGES.nl.common.loading} />
+        </span>
         {tiles > 0 && (
           <div className="tiles" style={{ display: "grid", gridTemplateColumns: `repeat(${tiles}, minmax(0, 1fr))`, gap: 16 }}>
             {Array.from({ length: tiles }, (_, i) => (

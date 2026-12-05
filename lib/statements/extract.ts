@@ -8,6 +8,7 @@ import "server-only";
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
+import { getT } from "@/lib/i18n/server";
 
 export const EXTRACTION_MODEL = "gpt-6.2-sol";
 
@@ -81,6 +82,7 @@ export class ExtractionError extends Error {}
 
 /** Reads a partner statement PDF into routes and lines. */
 export async function extractStatement(pdf: Buffer): Promise<{ data: ExtractedStatement; model: string }> {
+  const t = await getT("extract");
   let response;
   try {
     const client = new OpenAI();
@@ -103,28 +105,26 @@ export async function extractStatement(pdf: Buffer): Promise<{ data: ExtractedSt
     response = await stream.finalResponse();
   } catch (error) {
     if (error instanceof OpenAI.AuthenticationError) {
-      throw new ExtractionError("The OpenAI API key is missing or invalid. Set OPENAI_API_KEY in .env.local and restart the server.");
+      throw new ExtractionError(t.keyInvalid);
     }
-    if (error instanceof OpenAI.RateLimitError)
-      throw new ExtractionError("The OpenAI API is busy or out of credit. Try again in a minute.");
-    if (error instanceof OpenAI.BadRequestError) throw new ExtractionError(`The PDF could not be read: ${error.message}`);
-    if (error instanceof OpenAI.APIError) throw new ExtractionError(`The OpenAI API returned an error (${error.status}). Try again.`);
+    if (error instanceof OpenAI.RateLimitError) throw new ExtractionError(t.busy);
+    if (error instanceof OpenAI.BadRequestError) throw new ExtractionError(t.pdfUnreadable(error.message));
+    if (error instanceof OpenAI.APIError) throw new ExtractionError(t.apiError(error.status));
     if (error instanceof Error && /api key|apiKey|OPENAI_API_KEY/i.test(error.message)) {
-      throw new ExtractionError("No OpenAI API key found. Set OPENAI_API_KEY in .env.local and restart the server.");
+      throw new ExtractionError(t.noKey);
     }
     throw error;
   }
 
   if (response.status === "incomplete") {
-    if (response.incomplete_details?.reason === "max_output_tokens")
-      throw new ExtractionError("The document is too long to read in one go.");
-    throw new ExtractionError("The document could not be processed.");
+    if (response.incomplete_details?.reason === "max_output_tokens") throw new ExtractionError(t.tooLong);
+    throw new ExtractionError(t.notProcessed);
   }
   const refused = response.output.some((item) => item.type === "message" && item.content.some((c) => c.type === "refusal"));
-  if (refused) throw new ExtractionError("The document could not be processed.");
+  if (refused) throw new ExtractionError(t.notProcessed);
   const data = response.output_parsed;
-  if (!data) throw new ExtractionError("The document could not be read into a table. Try again.");
-  if (!data.is_partner_invoice) throw new ExtractionError("This does not look like a partner invoice or statement.");
-  if (data.routes.length === 0) throw new ExtractionError("No routes were found in this document.");
+  if (!data) throw new ExtractionError(t.notTable);
+  if (!data.is_partner_invoice) throw new ExtractionError(t.notStatement);
+  if (data.routes.length === 0) throw new ExtractionError(t.noRoutes);
   return { data, model: response.model };
 }

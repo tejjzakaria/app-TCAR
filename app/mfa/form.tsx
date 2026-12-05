@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import { F } from "@/lib/fonts";
 import { createClient } from "@/lib/supabase/client";
 import { logEvent } from "@/lib/activity";
+import { useT } from "@/lib/i18n/client";
 
 /** The server ended this session (signed out elsewhere, or revoked by someone with full access). */
 function sessionGone(error: { name?: string; code?: string; status?: number } | null | undefined) {
@@ -74,6 +75,7 @@ type Step =
  */
 export function TwoStep() {
   const router = useRouter();
+  const t = useT("auth").mfa;
   const [step, setStep] = useState<Step>({ kind: "loading" });
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,7 +106,7 @@ export function TwoStep() {
       if (aal?.currentLevel === "aal2") return router.replace("/dashboard");
 
       const { data: status, error: statusError } = await sb.rpc("my_staff_status").maybeSingle<{ on_team: boolean }>();
-      if (statusError) return fail("Could not check your account. Try again in a moment.");
+      if (statusError) return fail(t.errCheck);
       if (!status?.on_team) return show({ kind: "denied" });
 
       const { data: factors, error: listError } = await sb.auth.mfa.listFactors();
@@ -133,7 +135,7 @@ export function TwoStep() {
         issuer: "Team Cargo",
       });
       if (sessionGone(enrollError)) return endSession(router);
-      if (enrollError || !enrolled) return fail(enrollError?.message ?? "Could not start the setup.");
+      if (enrollError || !enrolled) return fail(enrollError?.message ?? t.errSetup);
       const setup = { factorId: enrolled.id, qr: enrolled.totp.qr_code, secret: enrolled.totp.secret };
       saveSetup(setup);
       show({ kind: "enroll", ...setup });
@@ -145,14 +147,14 @@ export function TwoStep() {
     });
     try {
       const result = await Promise.race([run(), timeout]);
-      if (result === "timeout") fail("This is taking too long. Check your connection and try again.");
+      if (result === "timeout") fail(t.errTimeout);
     } catch (err) {
       if (sessionGone(err as { name?: string; code?: string })) return endSession(router);
-      fail("Could not check your account. Try again in a moment.");
+      fail(t.errCheck);
     } finally {
       clearTimeout(timer);
     }
-  }, [router]);
+  }, [router, t]);
 
   useEffect(() => {
     // React runs effects twice in development: enrolling twice would leave a stray factor.
@@ -165,7 +167,7 @@ export function TwoStep() {
     e.preventDefault();
     if (step.kind !== "enroll" && step.kind !== "verify") return;
     const digits = code.replace(/\D/g, "");
-    if (digits.length !== 6) return setError("Enter the 6-digit code from your authenticator app.");
+    if (digits.length !== 6) return setError(t.errCode);
     setBusy(true);
     setError(null);
     const sb = createClient();
@@ -181,8 +183,8 @@ export function TwoStep() {
         !wrongCode
           ? error.message
           : step.kind === "enroll"
-            ? "That code doesn’t match this QR code. If Team Cargo shows up more than once in your app, delete every Team Cargo entry, scan the QR code above again and enter the code of the new entry."
-            : "That code didn’t work. Codes change every 30 seconds: enter the one your app shows now.",
+            ? t.errEnrollCode
+            : t.errVerifyCode,
       );
       return;
     }
@@ -226,53 +228,53 @@ export function TwoStep() {
   return (
     <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "var(--bg)", color: "var(--text)" }}>
       <div style={card}>
-        <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)" }}>TEAM CARGO · TWO-STEP SIGN-IN</div>
+        <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)" }}>{t.eyebrow}</div>
 
         {step.kind === "loading" && (
           <p role="status" style={{ margin: 0, color: "var(--muted)" }}>
-            Checking your account…
+            {t.checkingAccount}
           </p>
         )}
 
         {step.kind === "error" && (
           <>
-            <h1 style={h1}>Something went wrong</h1>
+            <h1 style={h1}>{t.errTitle}</h1>
             <p role="alert" style={{ margin: 0, color: "var(--err)" }}>
               {step.message}
             </p>
             <button type="button" onClick={() => void check()} style={{ ...ghost, alignSelf: "flex-start" }}>
-              Try again
+              {t.tryAgain}
             </button>
           </>
         )}
 
         {step.kind === "denied" && (
           <>
-            <h1 style={h1}>No access</h1>
+            <h1 style={h1}>{t.deniedTitle}</h1>
             <p style={{ margin: 0, lineHeight: 1.5, color: "var(--muted)" }}>
-              This account is not on the Team Cargo team list. Ask someone with full access to add your email address in Settings, then sign in again.
+              {t.deniedBody}
             </p>
           </>
         )}
 
         {(step.kind === "enroll" || step.kind === "verify") && (
           <form onSubmit={submit} noValidate style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <h1 style={h1}>{enroll ? "Set up your authenticator app" : "Enter your code"}</h1>
+            <h1 style={h1}>{enroll ? t.enrollTitle : t.verifyTitle}</h1>
             {enroll ? (
               <>
                 <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.55, color: "var(--muted)", fontSize: 14 }}>
-                  <li>Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password…).</li>
-                  <li>Scan this code, or type the key below into the app.</li>
-                  <li>Enter the 6-digit code the app shows.</li>
+                  <li>{t.step1}</li>
+                  <li>{t.step2}</li>
+                  <li>{t.step3}</li>
                 </ol>
                 <div style={{ display: "grid", placeItems: "center", padding: 14, borderRadius: 18, background: "#FFFFFF" }}>
                   {/* An SVG data URL from Supabase Auth: next/image adds nothing here. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={step.qr} alt="QR code to add Team Cargo to your authenticator app" width={184} height={184} />
+                  <img src={step.qr} alt={t.qrAlt} width={184} height={184} />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <code
-                    aria-label="Setup key"
+                    aria-label={t.setupKey}
                     style={{
                       flex: 1,
                       minWidth: 0,
@@ -288,24 +290,24 @@ export function TwoStep() {
                     {step.secret.replace(/(.{4})/g, "$1 ").trim()}
                   </code>
                   <button type="button" onClick={() => copySecret(step.secret)} style={ghost}>
-                    {copied ? "Copied" : "Copy"}
+                    {copied ? t.copied : t.copy}
                   </button>
                 </div>
               </>
             ) : (
               <p style={{ margin: 0, lineHeight: 1.5, color: "var(--muted)", fontSize: 14 }}>
-                Open your authenticator app and enter the 6-digit code for Team Cargo.
+                {t.verifyLead}
               </p>
             )}
             <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>
-              6-digit code
+              {t.codeLabel}
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, "").slice(0, 7))}
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 autoFocus
-                placeholder="123 456"
+                placeholder={t.codePlaceholder}
                 aria-invalid={error ? true : undefined}
                 style={{
                   height: 54,
@@ -338,18 +340,18 @@ export function TwoStep() {
                 cursor: busy ? "wait" : "pointer",
               }}
             >
-              {busy ? "Checking…" : enroll ? "Turn on two-step sign-in" : "Continue"}
+              {busy ? t.checking : enroll ? t.turnOn : t.continue}
             </button>
             <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "var(--muted)" }}>
-              Codes are based on your phone’s clock: make sure it sets the time automatically.
+              {t.clockHint}
             </p>
             {enroll ? (
               <button type="button" onClick={startOver} disabled={busy} style={{ ...ghost, alignSelf: "flex-start" }}>
-                Start over with a new QR code
+                {t.startOver}
               </button>
             ) : (
               <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "var(--muted)" }}>
-                Lost your phone? Ask someone with full access to reset your two-step sign-in.
+                {t.lostPhone}
               </p>
             )}
           </form>
@@ -357,7 +359,7 @@ export function TwoStep() {
 
         {step.kind !== "loading" && (
           <button type="button" onClick={signOut} style={{ ...ghost, alignSelf: "center", border: 0, background: "transparent" }}>
-            Sign out
+            {t.signOut}
           </button>
         )}
       </div>

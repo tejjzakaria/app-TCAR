@@ -4,8 +4,9 @@
  * Phone: +31682057991
  */
 
-import { fmtDate } from "@/lib/dates";
 import { storedDocType } from "@/lib/documents";
+import type { Formatters } from "@/lib/i18n/format";
+import type { Messages } from "@/lib/i18n/messages";
 import { fold } from "@/lib/search";
 import { ID_KINDS, type DocChanges, type DriverDocContext, type FoundDocument } from "@/lib/upload-documents";
 
@@ -33,7 +34,6 @@ export type Change = {
 };
 
 const end4 = (v: string) => v.replace(/[\s.]/g, "").toUpperCase().slice(-4);
-const d = (v: string | null | undefined) => (v ? fmtDate(v) : "");
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ") || "—";
 
 /** The document of the same type the driver already has, if any. */
@@ -45,8 +45,17 @@ export function existingDoc(card: Card, ctx: DriverDocContext | undefined) {
   );
 }
 
+/** The texts proposedChanges needs: `useT("upload").changes`, `useT("common")` and `useFormat()`. */
+export type ChangeTexts = { t: Messages<"upload">["changes"]; yes: string; no: string; f: Formatters };
+
 /** What saving this document would also change on the driver, and what looks off. */
-export function proposedChanges(card: Card, ctx: DriverDocContext, canPrivate: boolean): { changes: Change[]; warnings: string[] } {
+export function proposedChanges(
+  card: Card,
+  ctx: DriverDocContext,
+  canPrivate: boolean,
+  { t, yes, no, f }: ChangeTexts,
+): { changes: Change[]; warnings: string[] } {
+  const d = (v: string | null | undefined) => (v ? f.date(v) : "");
   const changes: Change[] = [];
   const warnings: string[] = [];
   const dt = card.details;
@@ -55,7 +64,7 @@ export function proposedChanges(card: Card, ctx: DriverDocContext, canPrivate: b
     if (dt.licences && dt.licences.join(", ") !== ctx.licences.join(", ")) {
       changes.push({
         key: "licences",
-        label: "Licence categories",
+        label: t.licences,
         from: ctx.licences.join(", ") || "—",
         to: dt.licences.join(", "),
         value: dt.licences,
@@ -65,9 +74,9 @@ export function proposedChanges(card: Card, ctx: DriverDocContext, canPrivate: b
     if (dt.automaticOnly !== null && dt.automaticOnly !== ctx.automaticOnly) {
       changes.push({
         key: "automaticOnly",
-        label: "Automatic only (code 78)",
-        from: ctx.automaticOnly ? "Yes" : "No",
-        to: dt.automaticOnly ? "Yes" : "No",
+        label: t.automaticOnly,
+        from: ctx.automaticOnly ? yes : no,
+        to: dt.automaticOnly ? yes : no,
         value: dt.automaticOnly,
         defaultOn: true,
       });
@@ -81,9 +90,9 @@ export function proposedChanges(card: Card, ctx: DriverDocContext, canPrivate: b
       if (p.idLast4 !== l4 || p.idType !== card.kind || (p.idExpiresOn ?? "") !== card.expiresOn) {
         changes.push({
           key: "idDocument",
-          label: "ID document on file",
-          from: p.idLast4 ? join(`${p.idType ?? "ID"} •••• ${p.idLast4}`, p.idExpiresOn && `until ${d(p.idExpiresOn)}`) : "—",
-          to: join(`${card.kind} •••• ${l4}`, card.expiresOn && `until ${d(card.expiresOn)}`),
+          label: t.idDocument,
+          from: p.idLast4 ? join(`${p.idType ?? "ID"} •••• ${p.idLast4}`, p.idExpiresOn && t.until(d(p.idExpiresOn))) : "—",
+          to: join(`${card.kind} •••• ${l4}`, card.expiresOn && t.until(d(card.expiresOn))),
           value: true,
           defaultOn: true,
         });
@@ -95,9 +104,9 @@ export function proposedChanges(card: Card, ctx: DriverDocContext, canPrivate: b
       if ((dt.workPermission && dt.workPermission !== p.workPermit) || (until && until !== p.workPermitUntil)) {
         changes.push({
           key: "workPermit",
-          label: "Work permit",
-          from: join(p.workPermit, p.workPermitUntil && `until ${d(p.workPermitUntil)}`),
-          to: join(text, until && `until ${d(until)}`),
+          label: t.workPermit,
+          from: join(p.workPermit, p.workPermitUntil && t.until(d(p.workPermitUntil))),
+          to: join(text, until && t.until(d(until))),
           value: { text, until },
           defaultOn: true,
         });
@@ -106,7 +115,7 @@ export function proposedChanges(card: Card, ctx: DriverDocContext, canPrivate: b
     if (dt.nationality && fold(dt.nationality) !== fold(p.nationality ?? "")) {
       changes.push({
         key: "nationality",
-        label: "Nationality",
+        label: t.nationality,
         from: p.nationality || "—",
         to: dt.nationality,
         value: dt.nationality,
@@ -115,11 +124,9 @@ export function proposedChanges(card: Card, ctx: DriverDocContext, canPrivate: b
     }
     const dob = card.holder.dateOfBirth;
     if (dob && !p.dateOfBirth) {
-      changes.push({ key: "dateOfBirth", label: "Date of birth", from: "—", to: d(dob), value: dob, defaultOn: true });
+      changes.push({ key: "dateOfBirth", label: t.dateOfBirth, from: "—", to: d(dob), value: dob, defaultOn: true });
     } else if (dob && p.dateOfBirth !== dob) {
-      warnings.push(
-        `The date of birth on the document (${d(dob)}) is not the one on file (${d(p.dateOfBirth)}). Check this is the right driver.`,
-      );
+      warnings.push(t.dobMismatch(d(dob), d(p.dateOfBirth)));
     }
     if (dt.bsn && end4(dt.bsn) !== p.bsnLast4) {
       changes.push({
@@ -130,7 +137,7 @@ export function proposedChanges(card: Card, ctx: DriverDocContext, canPrivate: b
         value: dt.bsn,
         defaultOn: !p.bsnLast4,
       });
-      if (p.bsnLast4) warnings.push("The BSN on the document is not the one on file. It is only replaced when you tick it.");
+      if (p.bsnLast4) warnings.push(t.bsnDiffers);
     }
   }
   return { changes, warnings };

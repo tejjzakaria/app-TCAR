@@ -9,17 +9,20 @@ import { Suspense } from "react";
 import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadHours } from "./data";
 import { HoursView } from "./view";
 
-export const metadata: Metadata = { title: "Hours" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.hours.heading };
+}
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 export default function HoursPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="ADMIN" heading="Hours" tiles={4} />}>
-      <AreaGate area="hours" eyebrow="ADMIN" heading="Hours" icon={ICONS.hours}>
+    <Suspense fallback={<PageSkeleton page="hours" tiles={4} />}>
+      <AreaGate area="hours" page="hours" icon={ICONS.hours}>
         <HoursLoader searchParams={searchParams} />
       </AreaGate>
     </Suspense>

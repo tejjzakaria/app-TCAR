@@ -9,15 +9,18 @@ import { Suspense } from "react";
 import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadInvoicing, loadStatements } from "./data";
 import { InvoicingView } from "./view";
 
-export const metadata: Metadata = { title: "Invoicing" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.invoicing.heading };
+}
 
 export default function InvoicingPage({ searchParams }: PageProps<"/invoicing">) {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="ADMIN" heading="Invoicing" tiles={3} />}>
-      <AreaGate area="invoicing" eyebrow="ADMIN" heading="Invoicing" icon={ICONS.invoicing}>
+    <Suspense fallback={<PageSkeleton page="invoicing" tiles={3} />}>
+      <AreaGate area="invoicing" page="invoicing" icon={ICONS.invoicing}>
         <InvoicingLoader searchParams={searchParams} />
       </AreaGate>
     </Suspense>

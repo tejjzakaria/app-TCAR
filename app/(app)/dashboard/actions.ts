@@ -6,6 +6,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -16,8 +17,9 @@ const MAX_IDS = 200;
 /** Records a renewal reminder for the given driver documents (sets renewal_requested_at). */
 export async function remindDocuments(ids: string[]): Promise<ActionResult> {
   const { supabase } = await requireUser();
+  const t = (await getT("dashboard")).actions;
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_IDS || !ids.every((id) => typeof id === "string" && UUID.test(id))) {
-    return { ok: false, error: "Invalid documents." };
+    return { ok: false, error: t.invalid };
   }
 
   const { data, error } = await supabase
@@ -25,8 +27,8 @@ export async function remindDocuments(ids: string[]): Promise<ActionResult> {
     .update({ renewal_requested_at: new Date().toISOString() })
     .in("id", ids)
     .select("id");
-  if (error) return { ok: false, error: "Could not send the reminder. Try again." };
-  if (!data || data.length === 0) return { ok: false, error: "Document not found." };
+  if (error) return { ok: false, error: t.remindFailed };
+  if (!data || data.length === 0) return { ok: false, error: t.notFound };
 
   revalidatePath("/dashboard");
   revalidatePath("/documents");

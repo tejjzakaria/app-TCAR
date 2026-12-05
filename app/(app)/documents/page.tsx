@@ -9,15 +9,18 @@ import { Suspense } from "react";
 import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadDocuments } from "./data";
 import { DocumentsView } from "./view";
 
-export const metadata: Metadata = { title: "Documents" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.documents.heading };
+}
 
 export default function DocumentsPage() {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="ADMIN" heading="Documents" tiles={4} />}>
-      <AreaGate area="documents" eyebrow="ADMIN" heading="Documents" icon={ICONS.documents}>
+    <Suspense fallback={<PageSkeleton page="documents" tiles={4} />}>
+      <AreaGate area="documents" page="documents" icon={ICONS.documents}>
         <DocumentsLoader />
       </AreaGate>
     </Suspense>

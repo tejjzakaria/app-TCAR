@@ -8,6 +8,7 @@ import "server-only";
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
+import { getT } from "@/lib/i18n/server";
 import { EXTRACTION_MODEL } from "@/lib/statements/extract";
 
 export const DOCUMENT_KINDS = [
@@ -119,6 +120,7 @@ async function run<T extends z.ZodType>(opts: {
   content: OpenAI.Responses.ResponseInputContent[];
   maxTokens: number;
 }): Promise<{ data: z.infer<T>; model: string }> {
+  const t = await getT("extract");
   let response;
   try {
     const client = new OpenAI();
@@ -133,23 +135,22 @@ async function run<T extends z.ZodType>(opts: {
     response = await stream.finalResponse();
   } catch (error) {
     if (error instanceof OpenAI.AuthenticationError) {
-      throw new IdExtractionError("The OpenAI API key is missing or invalid. Set OPENAI_API_KEY in .env.local and restart the server.");
+      throw new IdExtractionError(t.keyInvalid);
     }
-    if (error instanceof OpenAI.RateLimitError)
-      throw new IdExtractionError("The OpenAI API is busy or out of credit. Try again in a minute.");
-    if (error instanceof OpenAI.BadRequestError) throw new IdExtractionError("A file could not be read. Try a sharper photo or a PDF.");
-    if (error instanceof OpenAI.APIError) throw new IdExtractionError(`The OpenAI API returned an error (${error.status}). Try again.`);
+    if (error instanceof OpenAI.RateLimitError) throw new IdExtractionError(t.busy);
+    if (error instanceof OpenAI.BadRequestError) throw new IdExtractionError(t.fileUnreadable);
+    if (error instanceof OpenAI.APIError) throw new IdExtractionError(t.apiError(error.status));
     if (error instanceof Error && /api key|apiKey|OPENAI_API_KEY/i.test(error.message)) {
-      throw new IdExtractionError("No OpenAI API key found. Set OPENAI_API_KEY in .env.local and restart the server.");
+      throw new IdExtractionError(t.noKey);
     }
     throw error;
   }
 
-  if (response.status === "incomplete") throw new IdExtractionError("The documents could not be read in one go. Try fewer files.");
+  if (response.status === "incomplete") throw new IdExtractionError(t.tooManyFiles);
   const refused = response.output.some((item) => item.type === "message" && item.content.some((c) => c.type === "refusal"));
-  if (refused) throw new IdExtractionError("The documents could not be processed.");
+  if (refused) throw new IdExtractionError(t.docsNotProcessed);
   const data = response.output_parsed as z.infer<T> | null;
-  if (!data) throw new IdExtractionError("Nothing could be read from the files. Try sharper photos.");
+  if (!data) throw new IdExtractionError(t.nothingRead);
   return { data, model: response.model };
 }
 
@@ -163,9 +164,7 @@ export async function extractDriverDocuments(files: IdFile[]): Promise<{ data: E
     maxTokens: 12000,
   });
   if (out.data.documents.length === 0) {
-    throw new IdExtractionError(
-      out.data.notes ?? "No driver document was recognised. Use a licence, ID card, passport, residence permit or certificate.",
-    );
+    throw new IdExtractionError(out.data.notes ?? (await getT("extract")).noDriverDoc);
   }
   return out;
 }
@@ -227,6 +226,6 @@ export async function extractUploadedDocuments(files: IdFile[]): Promise<{ data:
     content: asContent(files, `Sort these ${files.length} file(s) into documents.`),
     maxTokens: 20000,
   });
-  if (out.data.documents.length === 0) throw new IdExtractionError(out.data.notes ?? "No document was recognised in these files.");
+  if (out.data.documents.length === 0) throw new IdExtractionError(out.data.notes ?? (await getT("extract")).noDocument);
   return out;
 }

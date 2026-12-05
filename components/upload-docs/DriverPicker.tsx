@@ -9,6 +9,7 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { Icon, ICONS } from "@/components/Icon";
 import { initials } from "@/lib/dates";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import type { Candidate } from "@/lib/upload-documents";
 
@@ -39,6 +40,8 @@ export function DriverPicker({
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const id = useId();
+  const t = useT("upload").picker;
+  const tc = useT("common");
 
   const chosen = drivers.find((d) => d.id === value);
   const cand = candidates.find((c) => c.id === value);
@@ -117,14 +120,14 @@ export function DriverPicker({
                   flex: "none",
                 }}
               >
-                {tone === "ok" ? "Matched" : "Check"}
+                {tone === "ok" ? t.matched : t.check}
               </span>
             )}
           </span>
-          <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{cand ? cand.reasons.join(", ") : "Chosen by hand"}</span>
+          <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{cand ? cand.reasons.join(", ") : t.byHand}</span>
         </span>
         <button type="button" onClick={() => setSearching(true)} disabled={disabled} style={linkBtn}>
-          Change
+          {t.change}
         </button>
       </div>
     );
@@ -140,8 +143,8 @@ export function DriverPicker({
           aria-expanded={results.length > 0}
           aria-controls={`${id}-list`}
           aria-activedescendant={results[active] ? `${id}-${active}` : undefined}
-          aria-label="Search the driver"
-          placeholder="Search the driver by name…"
+          aria-label={t.search}
+          placeholder={t.searchPlaceholder}
           autoFocus={!!value}
           value={q}
           disabled={disabled}
@@ -154,9 +157,9 @@ export function DriverPicker({
         />
       </div>
       {!q.trim() && candidates.length > 0 && (
-        <span style={{ font: `500 10px ${F.mono}`, letterSpacing: ".12em", color: "var(--faint)", marginTop: 2 }}>POSSIBLE MATCHES</span>
+        <span style={{ font: `500 10px ${F.mono}`, letterSpacing: ".12em", color: "var(--faint)", marginTop: 2 }}>{t.possible}</span>
       )}
-      <div id={`${id}-list`} role="listbox" aria-label="Drivers" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <div id={`${id}-list`} role="listbox" aria-label={t.drivers} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         {results.map((r, i) => (
           <div
             key={r.id}
@@ -182,24 +185,22 @@ export function DriverPicker({
           </div>
         ))}
         {q.trim() && results.length === 0 && (
-          <span style={{ fontSize: 13, color: "var(--muted)", padding: "6px 10px" }}>No driver with that name.</span>
+          <span style={{ fontSize: 13, color: "var(--muted)", padding: "6px 10px" }}>{t.noneByName}</span>
         )}
         {!q.trim() && candidates.length === 0 && (
-          <span style={{ fontSize: 13, color: "var(--muted)", padding: "2px 2px" }}>
-            No driver in the portal matches the name on the document.
-          </span>
+          <span style={{ fontSize: 13, color: "var(--muted)", padding: "2px 2px" }}>{t.noMatch}</span>
         )}
       </div>
       <div style={{ display: "flex", gap: 6 }}>
         {onAddNew && (
           <button type="button" onClick={onAddNew} disabled={disabled} style={linkBtn}>
             <Icon d={ICONS.plus} size={14} strokeWidth={2.4} />
-            Add as new driver
+            {t.addNew}
           </button>
         )}
         {value && (
           <button type="button" onClick={() => setSearching(false)} style={{ ...linkBtn, color: "var(--muted)" }}>
-            Cancel
+            {tc.cancel}
           </button>
         )}
       </div>

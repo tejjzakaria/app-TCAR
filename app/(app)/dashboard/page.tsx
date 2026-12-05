@@ -7,14 +7,17 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadDashboard } from "./data";
 import { DashboardView } from "./view";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.dashboard.heading };
+}
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="TODAY" heading="Dashboard" tiles={4} />}>
+    <Suspense fallback={<PageSkeleton page="dashboard" tiles={4} />}>
       <DashboardLoader />
     </Suspense>
   );

@@ -7,6 +7,7 @@
 
 import { refresh } from "next/cache";
 import { decryptPii } from "@/lib/crypto/pii";
+import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,24 +22,24 @@ export type RevealResult = { ok: true; value: string } | { ok: false; error: str
  * decrypted; the database refuses both steps for anyone else.
  */
 export async function revealPrivateField(driverId: string, field: PrivateField): Promise<RevealResult> {
-  const { supabase, allowed } = await requireAccess("private", 1);
-  if (!allowed) return { ok: false, error: "You are not allowed to see private details." };
-  if (typeof driverId !== "string" || !UUID.test(driverId)) return { ok: false, error: "Unknown driver." };
-  if (!(field in FIELDS)) return { ok: false, error: "Unknown field." };
+  const [{ supabase, allowed }, { actions: t }] = await Promise.all([requireAccess("private", 1), getT("drivers")]);
+  if (!allowed) return { ok: false, error: t.notAllowedPrivate };
+  if (typeof driverId !== "string" || !UUID.test(driverId)) return { ok: false, error: t.unknownDriver };
+  if (!(field in FIELDS)) return { ok: false, error: t.unknownField };
 
   const column = FIELDS[field];
   const { data, error } = await supabase.from("driver_private").select(column).eq("driver_id", driverId).maybeSingle();
-  if (error) return { ok: false, error: `Could not load the detail: ${error.message}` };
+  if (error) return { ok: false, error: t.loadDetailFailed(error.message) };
   const stored = (data as Record<string, string | null> | null)?.[column];
-  if (!stored) return { ok: false, error: "Not on file." };
+  if (!stored) return { ok: false, error: t.notOnFile };
 
   const { error: logError } = await supabase.rpc("log_sensitive_view", { driver: driverId, field });
-  if (logError) return { ok: false, error: "Could not record the view, so the detail stays hidden." };
+  if (logError) return { ok: false, error: t.logFailed };
 
   try {
     return { ok: true, value: decryptPii(stored) };
   } catch {
-    return { ok: false, error: "This detail could not be decrypted. Check PII_ENCRYPTION_KEY." };
+    return { ok: false, error: t.decryptFailed };
   }
 }
 
@@ -49,9 +50,9 @@ export type FlagResult = { ok: true } | { ok: false; error: string };
  * The flag stays in the database (and the activity log) with who checked it.
  */
 export async function resolveFlag(flagId: string): Promise<FlagResult> {
-  const { supabase, user, allowed } = await requireAccess("drivers", 3);
-  if (!allowed) return { ok: false, error: "You are not allowed to mark flags as checked." };
-  if (typeof flagId !== "string" || !UUID.test(flagId)) return { ok: false, error: "Unknown flag." };
+  const [{ supabase, user, allowed }, { actions: t }] = await Promise.all([requireAccess("drivers", 3), getT("drivers")]);
+  if (!allowed) return { ok: false, error: t.notAllowedFlags };
+  if (typeof flagId !== "string" || !UUID.test(flagId)) return { ok: false, error: t.unknownFlag };
 
   const { data, error } = await supabase
     .from("driver_flags")
@@ -59,8 +60,8 @@ export async function resolveFlag(flagId: string): Promise<FlagResult> {
     .eq("id", flagId)
     .is("resolved_at", null)
     .select("id");
-  if (error) return { ok: false, error: "Could not save. Try again." };
-  if (!data || data.length === 0) return { ok: false, error: "Already checked, or not found." };
+  if (error) return { ok: false, error: t.saveFailed };
+  if (!data || data.length === 0) return { ok: false, error: t.alreadyChecked };
   refresh();
   return { ok: true };
 }

@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
-  /** The final value, e.g. 412, "€506,500", "94%", "10 days", "4 of 5". */
+  /** The final value, e.g. 412, "€ 506.500", "94%", "10 days", "4 of 5" (numbers in Dutch notation, as num() and eur() write them). */
   value: string | number;
   /** Animation length in ms. */
   duration?: number;
@@ -16,30 +16,31 @@ type Props = {
   delay?: number;
 };
 
-// First number in the string (with thousands separators and decimals).
-const NUM = /\d[\d,]*(?:\.\d+)?/;
+// First number in the string, in Dutch notation: "." groups thousands ("1.234"), "," marks decimals ("12,5").
+const NUM = /\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/;
+
+/** The value as text; a plain number gets a decimal comma, like everything num() writes. */
+const asText = (value: string | number) => (typeof value === "number" ? String(value).replace(".", ",") : value);
 
 function parse(value: string | number) {
-  const text = String(value);
+  const text = asText(value);
   const m = text.match(NUM);
   if (!m || m.index === undefined) return null;
   const raw = m[0];
-  const decimals = raw.includes(".") ? raw.split(".")[1].length : 0;
+  const decimals = raw.includes(",") ? raw.split(",")[1].length : 0;
   return {
     before: text.slice(0, m.index),
     after: text.slice(m.index + raw.length),
-    target: parseFloat(raw.replace(/,/g, "")),
+    target: parseFloat(raw.replace(/\./g, "").replace(",", ".")),
     decimals,
-    grouped: raw.includes(","),
+    grouped: raw.includes("."),
   };
 }
 
 function format(n: number, decimals: number, grouped: boolean) {
-  const fixed = n.toFixed(decimals);
-  if (!grouped) return fixed;
-  const [int, dec] = fixed.split(".");
-  const withCommas = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return dec ? `${withCommas}.${dec}` : withCommas;
+  const [int, dec] = n.toFixed(decimals).split(".");
+  const whole = grouped ? int.replace(/\B(?=(\d{3})+(?!\d))/g, ".") : int;
+  return dec ? `${whole},${dec}` : whole;
 }
 
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
@@ -81,14 +82,14 @@ export function CountUp({ value, duration = 1400, delay = 250 }: Props) {
 
   if (!parsed) return <>{value}</>;
 
-  const display = shown === null ? String(value) : `${parsed.before}${format(shown, parsed.decimals, parsed.grouped)}${parsed.after}`;
+  const display = shown === null ? asText(value) : `${parsed.before}${format(shown, parsed.decimals, parsed.grouped)}${parsed.after}`;
 
   return (
     <>
       <span aria-hidden="true" style={{ fontVariantNumeric: "tabular-nums" }}>
         {display}
       </span>
-      <span className="sr-only-tc">{value}</span>
+      <span className="sr-only-tc">{asText(value)}</span>
     </>
   );
 }

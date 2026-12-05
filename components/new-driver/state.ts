@@ -15,6 +15,7 @@ import {
   type PrivateInput,
   type SystemName,
 } from "@/lib/new-driver";
+import type { Messages } from "@/lib/i18n/messages";
 import { isBsn, isEmail, isIban } from "@/lib/validate";
 
 /** The New driver dialog's form, step by step. */
@@ -70,50 +71,50 @@ export const EMPTY_FORM: FormState = {
 };
 
 export type StepKey = "docs" | "person" | "work" | "private" | "review";
-export const STEPS: { key: StepKey; label: string; hrOnly?: boolean }[] = [
-  { key: "docs", label: "Documents" },
-  { key: "person", label: "Person" },
-  { key: "work", label: "Work" },
-  { key: "private", label: "Private", hrOnly: true },
-  { key: "review", label: "Review" },
+/** The steps in order; their names are in the newDriver messages (`steps.<key>`). */
+export const STEPS: { key: StepKey; hrOnly?: boolean }[] = [
+  { key: "docs" },
+  { key: "person" },
+  { key: "work" },
+  { key: "private", hrOnly: true },
+  { key: "review" },
 ];
 
 export type Errors = Record<string, string>;
 
 /** Problems per field, keyed like "person.firstName" or "work.placements.<key>.depotId". */
-export function validate(form: FormState, ctx: QuickAddContext | null): Errors {
+export function validate(form: FormState, ctx: QuickAddContext | null, t: Messages<"newDriver">["invalid"]): Errors {
   const e: Errors = {};
   const { person: p, work: w, priv: v } = form;
-  if (!p.firstName.trim()) e["person.firstName"] = "Fill in the first name.";
-  if (!p.lastName.trim()) e["person.lastName"] = "Fill in the last name.";
-  if (p.email.trim() && !isEmail(p.email)) e["person.email"] = "This email address does not look right.";
+  if (!p.firstName.trim()) e["person.firstName"] = t.firstName;
+  if (!p.lastName.trim()) e["person.lastName"] = t.lastName;
+  if (p.email.trim() && !isEmail(p.email)) e["person.email"] = t.email;
 
-  for (const pl of w.placements) if (!pl.depotId) e[`work.placements.${pl.key}.depotId`] = "Choose a depot.";
+  for (const pl of w.placements) if (!pl.depotId) e[`work.placements.${pl.key}.depotId`] = t.depot;
   if (w.addContract && ctx?.canSavePrivate) {
     const c = w.contract;
-    if (!c.employer.trim()) e["work.contract.employer"] = "Fill in the employer.";
-    if (!c.startsOn) e["work.contract.startsOn"] = "Fill in when it starts.";
-    if (c.endsOn && c.startsOn && c.endsOn < c.startsOn) e["work.contract.endsOn"] = "Ends before it starts.";
+    if (!c.employer.trim()) e["work.contract.employer"] = t.employer;
+    if (!c.startsOn) e["work.contract.startsOn"] = t.startsOn;
+    if (c.endsOn && c.startsOn && c.endsOn < c.startsOn) e["work.contract.endsOn"] = t.endsBeforeStart;
     const h = c.hoursPerWeek.trim().replace(",", ".");
-    if (h && !(/^\d{1,2}(\.\d)?$/.test(h) && +h <= 60)) e["work.contract.hoursPerWeek"] = "0 to 60 hours.";
+    if (h && !(/^\d{1,2}(\.\d)?$/.test(h) && +h <= 60)) e["work.contract.hoursPerWeek"] = t.hours;
   }
 
   for (const d of form.docs) {
-    if (d.issuedOn && d.expiresOn && d.expiresOn < d.issuedOn) e[`docs.${d.key}.expiresOn`] = "Expires before it was issued.";
+    if (d.issuedOn && d.expiresOn && d.expiresOn < d.issuedOn) e[`docs.${d.key}.expiresOn`] = t.expiresBeforeIssued;
   }
   const idDocs = form.docs.filter((d) => d.kind === "ID card" || d.kind === "Passport");
-  if (idDocs.length > 1) e[`docs.${idDocs[1].key}.kind`] = "Only one ID card or passport is kept. Remove one.";
+  if (idDocs.length > 1) e[`docs.${idDocs[1].key}.kind`] = t.oneId;
   const kinds = form.docs.map((d) => d.kind);
   form.docs.forEach((d, i) => {
-    if (d.kind !== "ID card" && d.kind !== "Passport" && kinds.indexOf(d.kind) !== i)
-      e[`docs.${d.key}.kind`] = `There is already a ${d.kind.toLowerCase()}.`;
+    if (d.kind !== "ID card" && d.kind !== "Passport" && kinds.indexOf(d.kind) !== i) e[`docs.${d.key}.kind`] = t.duplicate(d.kind);
   });
 
   if (ctx?.canSavePrivate) {
-    if (v.bsn.trim() && !isBsn(v.bsn)) e["priv.bsn"] = "This BSN does not pass the check.";
-    if (v.iban.trim() && !isIban(v.iban)) e["priv.iban"] = "This IBAN does not pass the check.";
-    if (v.privateEmail.trim() && !isEmail(v.privateEmail)) e["priv.privateEmail"] = "This email address does not look right.";
-    if (v.rniRegisteredOn && v.rniEndsOn && v.rniEndsOn < v.rniRegisteredOn) e["priv.rniEndsOn"] = "Ends before it starts.";
+    if (v.bsn.trim() && !isBsn(v.bsn)) e["priv.bsn"] = t.bsn;
+    if (v.iban.trim() && !isIban(v.iban)) e["priv.iban"] = t.iban;
+    if (v.privateEmail.trim() && !isEmail(v.privateEmail)) e["priv.privateEmail"] = t.email;
+    if (v.rniRegisteredOn && v.rniEndsOn && v.rniEndsOn < v.rniRegisteredOn) e["priv.rniEndsOn"] = t.endsBeforeStart;
   }
   return e;
 }

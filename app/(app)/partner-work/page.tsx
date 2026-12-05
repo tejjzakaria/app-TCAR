@@ -7,15 +7,18 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { parseMonth } from "@/lib/months";
 import { loadPartnerWork } from "./data";
 import { PartnerWorkView } from "./view";
 
-export const metadata: Metadata = { title: "Partner work" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.partnerWork.heading };
+}
 
 export default function PartnerWorkPage({ searchParams }: PageProps<"/partner-work">) {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="ADMIN" heading="Partner work" tiles={4} />}>
+    <Suspense fallback={<PageSkeleton page="partnerWork" tiles={4} />}>
       <PartnerWorkLoader searchParams={searchParams} />
     </Suspense>
   );

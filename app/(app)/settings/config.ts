@@ -8,41 +8,29 @@
 
 export type NotifKey = "doc_expiry" | "new_applications" | "unfilled_shifts" | "overdue_invoices" | "daily_summary";
 
-/** Notification settings, with the value used when the user has not chosen yet. */
+/** Notification settings, with the value used when the user has not chosen yet. Labels: settings messages, `notifs[key]`. */
 export const NOTIFS: {
   key: NotifKey;
-  title: string;
-  text: string;
   def: boolean;
 }[] = [
   {
     key: "doc_expiry",
-    title: "Document expiry reminders",
-    text: "Email me 30 days before a driver document expires",
     def: true,
   },
   {
     key: "new_applications",
-    title: "New applications",
-    text: "Notify me when someone applies through the website",
     def: true,
   },
   {
     key: "unfilled_shifts",
-    title: "Unfilled shifts",
-    text: "Alert me when a shift is still open 48 hours before it starts",
     def: true,
   },
   {
     key: "overdue_invoices",
-    title: "Overdue invoices",
-    text: "Email me the day an invoice becomes overdue",
     def: true,
   },
   {
     key: "daily_summary",
-    title: "Daily summary",
-    text: "A short email every morning at 07:30 with the day ahead",
     def: false,
   },
 ];

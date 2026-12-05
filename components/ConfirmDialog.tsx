@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 
 type Props = {
   open: boolean;
@@ -30,7 +31,8 @@ const TRASH = "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6";
  * <dialog> traps focus and closes on Escape; Cancel has focus first so a stray
  * Enter never confirms something destructive.
  */
-export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = "Cancel", danger, confirmDisabled, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel, danger, confirmDisabled, onConfirm, onCancel }: Props) {
+  const tc = useT("common");
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -116,7 +118,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
             cursor: "pointer",
           }}
         >
-          {cancelLabel}
+          {cancelLabel ?? tc.cancel}
         </button>
         <button
           type="button"

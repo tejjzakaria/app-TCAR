@@ -10,6 +10,7 @@ import { useState, useTransition, type CSSProperties } from "react";
 import { Icon, ICONS } from "@/components/Icon";
 import { EmptyState } from "@/components/EmptyState";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import { remindDocuments } from "./actions";
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -43,13 +44,7 @@ const DOC_ICON: Record<DocKind, string> = {
   id: "M3 5h18v14H3zM15 9h3M15 13h3M9.5 11a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM7 15c.5-1.5 1.5-2 2.5-2s2 .5 2.5 2",
 };
 
-const TICKS = [
-  { d: 0, label: "Today" },
-  { d: 7, label: "7d" },
-  { d: 14, label: "14d" },
-  { d: 21, label: "21d" },
-  { d: 30, label: "30d" },
-];
+const TICKS = [0, 7, 14, 21, 30];
 
 const tone = (days: number) =>
   days <= CRITICAL
@@ -58,14 +53,14 @@ const tone = (days: number) =>
         bg: "var(--crit-bg)",
         line: "var(--crit-line)",
         icon: "!",
-        label: "Critical",
+        critical: true,
       }
     : {
         fg: "var(--warn)",
         bg: "var(--warn-bg)",
         line: "var(--warn-line)",
         icon: "◷",
-        label: "Due soon",
+        critical: false,
       };
 
 const pct = (days: number) => `${(Math.min(days, WINDOW) / WINDOW) * 100}%`;
@@ -73,6 +68,8 @@ const pct = (days: number) => `${(Math.min(days, WINDOW) / WINDOW) * 100}%`;
 // ── Component ─────────────────────────────────────────────────────────────
 
 export function ExpiringDocuments({ docs }: ExpiringData) {
+  const tr = useT("dashboard").expiring;
+  const toneLabel = (critical: boolean) => (critical ? tr.toneCritical : tr.toneDueSoon);
   const shown = docs.slice(0, SHOWN);
   const total = docs.length;
   const [sent, setSent] = useState<Record<string, boolean>>(() =>
@@ -133,7 +130,7 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
       >
         <div style={{ minWidth: 0 }}>
           <h2 id="exp-title" style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-            Expiring documents
+            {tr.title}
           </h2>
           <div
             style={{
@@ -155,7 +152,7 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
               }}
             >
               <span aria-hidden="true">!</span>
-              {critical.length} critical
+              {tr.critical(critical.length)}
             </span>
             <span aria-hidden="true" style={{ color: "var(--faint)" }}>
               ·
@@ -170,12 +167,12 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
               }}
             >
               <span aria-hidden="true">◷</span>
-              {soon} due soon
+              {tr.dueSoon(soon)}
             </span>
             <span aria-hidden="true" style={{ color: "var(--faint)" }}>
               ·
             </span>
-            <Link href="/documents">All {total}</Link>
+            <Link href="/documents">{tr.all(total)}</Link>
           </div>
         </div>
         <button
@@ -202,12 +199,12 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
           {allCriticalSent ? (
             <span className="confirm-in" style={{ gap: 6, alignItems: "center" }}>
               <Icon d="M5 12.5l4.5 4.5L19 7.5" size={14} strokeWidth={2.4} />
-              Critical reminded
+              {tr.criticalReminded}
             </span>
           ) : (
             <>
               <Icon d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" size={14} strokeWidth={2} />
-              Remind critical
+              {tr.remindCritical}
             </>
           )}
         </button>
@@ -216,7 +213,7 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
       {/* 30-day timeline */}
       <div
         role="group"
-        aria-label="Expiry timeline, next 30 days"
+        aria-label={tr.timeline}
         style={{
           padding: "10px 14px 6px",
           borderRadius: 18,
@@ -263,8 +260,8 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
                 className="dot"
                 onMouseEnter={() => setFocus(i)}
                 onMouseLeave={() => setFocus(null)}
-                aria-label={`${d.name}, ${d.doc}, expires in ${d.days} days`}
-                title={`${d.name} · ${d.doc} · ${d.days} days`}
+                aria-label={tr.markerLabel(d.name, d.doc, d.days)}
+                title={tr.markerTitle(d.name, d.doc, d.days)}
                 style={
                   {
                     position: "absolute",
@@ -297,17 +294,17 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
         <div aria-hidden="true" style={{ position: "relative", height: 14, marginTop: 4 }}>
           {TICKS.map((tk) => (
             <span
-              key={tk.d}
+              key={tk}
               style={{
                 position: "absolute",
-                left: pct(tk.d),
-                transform: tk.d === 0 ? "none" : tk.d === WINDOW ? "translateX(-100%)" : "translateX(-50%)",
+                left: pct(tk),
+                transform: tk === 0 ? "none" : tk === WINDOW ? "translateX(-100%)" : "translateX(-50%)",
                 font: `500 10px ${F.mono}`,
                 letterSpacing: ".08em",
-                color: tk.d === CRITICAL ? "var(--crit)" : "var(--muted)",
+                color: tk === CRITICAL ? "var(--crit)" : "var(--muted)",
               }}
             >
-              {tk.label}
+              {tk === 0 ? tr.today : tr.daysShort(tk)}
             </span>
           ))}
         </div>
@@ -331,8 +328,8 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
 
       {/* List */}
       {shown.length === 0 && (
-        <EmptyState compact icon={ICONS.check} title="Nothing expires soon">
-          No documents expire in the next {WINDOW} days.
+        <EmptyState compact icon={ICONS.check} title={tr.emptyTitle}>
+          {tr.emptyBody(WINDOW)}
         </EmptyState>
       )}
       <ul
@@ -401,7 +398,7 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
                     textOverflow: "ellipsis",
                   }}
                 >
-                  {d.doc} · <span title={`Expires ${d.weekday} ${d.expires}`}>{d.expires}</span>
+                  {d.doc} · <span title={tr.expiresOn(d.weekday, d.expires)}>{d.expires}</span>
                 </div>
                 <div
                   aria-hidden="true"
@@ -429,7 +426,7 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
               </div>
 
               <span
-                title={`${t.label}: ${d.days} days left`}
+                title={tr.daysLeft(toneLabel(t.critical), d.days)}
                 style={{
                   display: "inline-flex",
                   alignItems: "baseline",
@@ -445,8 +442,8 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
                   {t.icon}
                 </span>
                 <span style={{ font: `700 13px ${F.display}` }}>{d.days}</span>
-                <span style={{ fontSize: 11, fontWeight: 600 }}>days</span>
-                <span className="sr-only-tc">, {t.label}</span>
+                <span style={{ fontSize: 11, fontWeight: 600 }}>{tr.daysWord(d.days)}</span>
+                <span className="sr-only-tc">, {toneLabel(t.critical)}</span>
               </span>
 
               <div style={{ justifySelf: "end" }}>
@@ -463,13 +460,13 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
                     }}
                   >
                     <Icon d="M5 12.5l4.5 4.5L19 7.5" size={14} strokeWidth={2.4} />
-                    Sent
+                    {tr.sent}
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => remind([d.id])}
-                    aria-label={`Remind ${d.name} about their ${d.doc.toLowerCase()}`}
+                    aria-label={tr.remindAria(d.name, d.doc)}
                     style={{
                       height: 32,
                       padding: "0 12px",
@@ -481,7 +478,7 @@ export function ExpiringDocuments({ docs }: ExpiringData) {
                       cursor: "pointer",
                     }}
                   >
-                    Remind
+                    {tr.remind}
                   </button>
                 )}
               </div>

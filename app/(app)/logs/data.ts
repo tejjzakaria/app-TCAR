@@ -5,62 +5,24 @@
  */
 
 import "server-only";
-import { addDays, fmtDate, todayIso } from "@/lib/dates";
+import { addDays, capFirst, todayIso } from "@/lib/dates";
+import type { Formatters } from "@/lib/i18n/format";
+import type { Messages } from "@/lib/i18n/messages";
+import { getFormat, getT } from "@/lib/i18n/server";
 import { pageSizeFrom } from "@/lib/pagination";
 import { requireAccess } from "@/lib/supabase/server";
+import { SUBJECT } from "./subject";
 import type { LogDetail, LogEntry, LogFilters, LogsData, LogTone } from "./view";
 
 /** Rows per page when the URL does not say. */
 const PAGE_SIZE = 50;
 
-// ── What each table is called on screen ──────────────────────────────────
-
-/** [singular, plural] */
-const AREA: Record<string, [string, string]> = {
-  drivers: ["driver", "drivers"],
-  driver_private: ["private details", "private details"],
-  driver_documents: ["document", "documents"],
-  driver_contracts: ["contract", "contracts"],
-  driver_external_ids: ["system number", "system numbers"],
-  driver_charges: ["charge", "charges"],
-  driver_charge_payments: ["instalment", "instalments"],
-  driver_items: ["item on loan", "items on loan"],
-  driver_housing: ["housing", "housing records"],
-  applications: ["application", "applications"],
-  placements: ["placement", "placements"],
-  partners: ["partner", "partners"],
-  depots: ["depot", "depots"],
-  partner_requests: ["partner request", "partner requests"],
-  roster_days: ["roster day", "roster days"],
-  timesheets: ["timesheet", "timesheets"],
-  shifts: ["shift", "shifts"],
-  vehicles: ["vehicle", "vehicles"],
-  vehicle_assignments: ["vehicle assignment", "vehicle assignments"],
-  fuel_cards: ["fuel card", "fuel cards"],
-  invoices: ["invoice", "invoices"],
-  partner_statements: ["statement", "statements"],
-  partner_statement_routes: ["statement route", "statement routes"],
-  partner_statement_lines: ["statement line", "statement lines"],
-  partner_work: ["partner work line", "partner work lines"],
-  pay_codes: ["pay code", "pay codes"],
-  payroll_periods: ["payroll period", "payroll periods"],
-  payroll_lines: ["payroll line", "payroll lines"],
-  leave_balances: ["leave balance", "leave balances"],
-  leave_taken: ["leave entry", "leave entries"],
-  bank_transactions: ["bank transaction", "bank transactions"],
-  team_members: ["team member", "team members"],
-  company_settings: ["company details", "company details"],
-  profiles: ["profile", "profiles"],
-  notification_prefs: ["notification setting", "notification settings"],
-  report_months: ["report month", "report months"],
-  partner_retention: ["retention figure", "retention figures"],
-};
+// ── Filters (labels: the logs messages) ──────────────────────────────────
 
 /** Filter groups for the "Area" select. */
-const AREA_GROUPS: { key: string; label: string; tables: string[] }[] = [
+const AREA_GROUPS: { key: keyof Messages<"logs">["groups"]; tables: string[] }[] = [
   {
     key: "people",
-    label: "Drivers and applicants",
     tables: [
       "drivers",
       "driver_private",
@@ -72,54 +34,26 @@ const AREA_GROUPS: { key: string; label: string; tables: string[] }[] = [
       "applications",
     ],
   },
-  { key: "work", label: "Partners and planning", tables: ["partners", "depots", "placements", "partner_requests", "roster_days"] },
-  { key: "hours", label: "Hours and shifts", tables: ["timesheets", "shifts"] },
-  { key: "fleet", label: "Vehicles and fuel cards", tables: ["vehicles", "vehicle_assignments", "fuel_cards"] },
+  { key: "work", tables: ["partners", "depots", "placements", "partner_requests", "roster_days"] },
+  { key: "hours", tables: ["timesheets", "shifts"] },
+  { key: "fleet", tables: ["vehicles", "vehicle_assignments", "fuel_cards"] },
   {
     key: "money",
-    label: "Invoicing and bank",
     tables: ["invoices", "partner_statements", "partner_statement_routes", "partner_statement_lines", "partner_work", "bank_transactions"],
   },
   {
     key: "payroll",
-    label: "Payroll, leave and charges",
     tables: ["pay_codes", "payroll_periods", "payroll_lines", "leave_balances", "leave_taken", "driver_charges", "driver_charge_payments"],
   },
   {
     key: "settings",
-    label: "Team and settings",
     tables: ["team_members", "company_settings", "profiles", "notification_prefs", "report_months", "partner_retention"],
   },
-  { key: "session", label: "Sign-ins", tables: ["session"] },
+  { key: "session", tables: ["session"] },
 ];
 
-const TYPES: { key: string; label: string }[] = [
-  { key: "all", label: "Everything" },
-  { key: "added", label: "Added" },
-  { key: "changed", label: "Changed" },
-  { key: "deleted", label: "Deleted" },
-  { key: "viewed", label: "Private details viewed" },
-  { key: "signin", label: "Sign-ins and security" },
-  { key: "files", label: "Files opened" },
-];
-
-const PERIODS: { key: string; label: string }[] = [
-  { key: "all", label: "All time" },
-  { key: "today", label: "Today" },
-  { key: "7d", label: "Last 7 days" },
-  { key: "30d", label: "Last 30 days" },
-];
-
-const EVENTS: Record<string, string> = {
-  signed_in: "Signed in",
-  signed_out: "Signed out",
-  mfa_enrolled: "Set up two-step sign-in",
-  mfa_failed: "Entered a wrong authenticator code",
-  password_changed: "Changed their password",
-  opened_file: "Opened a file",
-};
-
-const PRIVATE_FIELDS: Record<string, string> = { bsn: "BSN", iban: "IBAN", id_number: "ID number" };
+const TYPES = ["all", "added", "changed", "deleted", "viewed", "signin", "files"] as const;
+const PERIODS = ["all", "today", "7d", "30d"] as const;
 
 // Fields that say nothing to a reader (the subject already names the row).
 const HIDDEN = new Set(["id", "created_at", "updated_at", "created_by"]);
@@ -143,8 +77,8 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
       .slice(0, 60),
     who: pick(sp.who) === "all" ? "" : pick(sp.who).slice(0, 200),
     area: AREA_GROUPS.some((g) => g.key === area) ? area : "",
-    type: TYPES.some((t) => t.key === type) ? type : "all",
-    period: PERIODS.some((p) => p.key === period) ? period : "all",
+    type: (TYPES as readonly string[]).includes(type) ? type : "all",
+    period: (PERIODS as readonly string[]).includes(period) ? period : "all",
     page: Number.isFinite(page) && page > 0 ? Math.min(page, 10_000) : 1,
     size: pageSizeFrom(pick(sp.size)) ?? PAGE_SIZE,
   };
@@ -159,31 +93,45 @@ function amsMidnight(date: string): string {
   return `${date}T00:00:00${offset === "" ? "+00:00" : offset}`;
 }
 
+// Amsterdam date and time parts ("05/12/2026", "14:05:22"): a fixed format, not shown as is.
 const ams = (ts: string, opts: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Amsterdam", ...opts }).format(new Date(ts));
 
-function humanField(key: string): string {
-  const s = key
-    .replace(/_enc$/, "")
-    .replace(/_last4$/, " (last 4)")
-    .replace(/_/g, " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
+/** Texts and formatters for turning rows into sentences, in the reader's language. */
+type Ctx = {
+  t: Messages<"logs">;
+  tc: Messages<"common">;
+  /** Column labels of the editable tables, per table. */
+  fields: Record<string, Record<string, string> | undefined>;
+  /** Notification setting labels, by key. */
+  notifs: Record<string, { label: string } | undefined>;
+  f: Formatters;
+};
+
+/** A column as a reader calls it: the table's own label, else a common one, else the column name. */
+function humanField(c: Ctx, table: string, key: string): string {
+  const base = key.replace(/_enc$/, "");
+  const own = c.fields[table]?.[key] ?? c.fields[table]?.[base];
+  if (own) return own;
+  const stem = base.replace(/_last4$/, "");
+  const label = c.fields[table]?.[stem] ?? c.t.fields[stem] ?? capFirst(stem.replace(/_/g, " "));
+  return stem === base ? label : c.t.last4(label);
 }
 
-function humanValue(v: unknown): string {
+function humanValue(c: Ctx, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
-  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (typeof v === "boolean") return v ? c.t.yes : c.t.no;
   if (Array.isArray(v)) return v.length ? v.join(", ") : "—";
   if (typeof v === "object") return JSON.stringify(v).slice(0, 160);
   const s = String(v);
   return s.length > 160 ? `${s.slice(0, 157)}…` : s;
 }
 
-function rowFields(row: Record<string, unknown> | null | undefined): LogDetail[] {
+function rowFields(c: Ctx, table: string, row: Record<string, unknown> | null | undefined): LogDetail[] {
   if (!row) return [];
   return Object.entries(row)
     .filter(([k, v]) => !HIDDEN.has(k) && v !== null && v !== "" && !(typeof v === "string" && UUID.test(v)))
-    .map(([k, v]) => ({ field: humanField(k), to: humanValue(v) }));
+    .map(([k, v]) => ({ field: humanField(c, table, k), to: humanValue(c, v) }));
 }
 
 type Row = {
@@ -201,10 +149,15 @@ type Row = {
 };
 
 /** Turns one audit row into a sentence and its details. */
-function describe(r: Row, today: string): LogEntry {
-  const [one, many] = AREA[r.table_name] ?? [r.table_name.replace(/_/g, " "), r.table_name.replace(/_/g, " ")];
+function describe(c: Ctx, r: Row, today: string): LogEntry {
+  const { t, f } = c;
+  const fallback = r.table_name.replace(/_/g, " ");
+  const [one, many] = t.areas[r.table_name] ?? [fallback, fallback];
   const n = r.row_count ?? 1;
   const secret = r.table_name === "driver_private";
+  const field = (k: string) => humanField(c, r.table_name, k);
+  // The sentence carries a stand-in where the subject goes (see ./subject.ts).
+  const s = r.subject ? SUBJECT : undefined;
   let verb: string;
   let tone: LogTone;
   let details: LogDetail[] = [];
@@ -213,54 +166,48 @@ function describe(r: Row, today: string): LogEntry {
   switch (r.action) {
     case "INSERT":
       tone = "add";
-      verb = n > 1 ? `Added ${n.toLocaleString("en-US")} ${many}` : `Added ${one}`;
-      if (secret)
-        note =
-          "Fields filled in: " +
-          Object.keys(r.changes ?? {})
-            .map(humanField)
-            .join(", ") +
-          ". Values are never logged.";
-      else if (n > 1) note = "Imported in one go.";
-      else details = rowFields(r.changes);
+      verb = n > 1 ? t.addedMany(n, many, s) : t.added(one, s);
+      if (secret) note = t.filledIn(Object.keys(r.changes ?? {}).map(field).join(", "));
+      else if (n > 1) note = t.importedAtOnce;
+      else details = rowFields(c, r.table_name, r.changes);
       break;
     case "UPDATE": {
       tone = "change";
       const fields = Object.keys(r.changes ?? {});
-      verb = `Changed ${one}`;
-      if (secret) note = "Fields changed: " + fields.map(humanField).join(", ") + ". Values are never logged.";
+      verb = t.changed(one, s);
+      if (secret) note = t.changedFields(fields.map(field).join(", "));
       else
         details = Object.entries(r.changes ?? {})
           .filter(([k]) => !HIDDEN.has(k))
           .map(([k, v]) => {
-            const c = (v ?? {}) as { from?: unknown; to?: unknown };
-            return { field: humanField(k), from: humanValue(c.from), to: humanValue(c.to) };
+            const ch = (v ?? {}) as { from?: unknown; to?: unknown };
+            return { field: field(k), from: humanValue(c, ch.from), to: humanValue(c, ch.to) };
           });
       break;
     }
     case "DELETE":
       tone = "delete";
-      verb = n > 1 ? `Deleted ${n.toLocaleString("en-US")} ${many}` : `Deleted ${one}`;
-      if (secret) note = "Values are never logged.";
-      else if (n > 1) note = "Deleted in one go.";
-      else details = rowFields(r.changes);
+      verb = n > 1 ? t.deletedMany(n, many, s) : t.deleted(one, s);
+      if (secret) note = t.neverLogged;
+      else if (n > 1) note = t.deletedAtOnce;
+      else details = rowFields(c, r.table_name, r.changes);
       break;
     case "VIEW": {
       tone = "view";
-      const field = String((r.changes ?? {}).field ?? "");
-      verb = `Viewed the ${PRIVATE_FIELDS[field] ?? "private details"} of`;
+      const viewed = String((r.changes ?? {}).field ?? "");
+      verb = t.viewed(t.privateFields[viewed] ?? t.privateFields.other, s);
       break;
     }
     default: {
       tone = r.event === "mfa_failed" ? "warn" : "event";
-      verb = EVENTS[r.event ?? ""] ?? "Did something";
+      verb = t.event(t.events[r.event ?? ""] ?? t.otherEvent, s);
       if (r.event === "opened_file") {
         const file = (r.changes ?? {}).file;
-        verb = r.table_name === "partner_statements" ? "Opened the PDF of statement" : "Opened a file";
-        if (file) details = [{ field: "File", to: humanValue(file) }];
+        verb = r.table_name === "partner_statements" ? t.openedStatement(s) : t.event(t.events.opened_file, s);
+        if (file) details = [{ field: t.fields.file, to: humanValue(c, file) }];
       }
       const during = (r.changes ?? {}).during;
-      if (during) note = `During ${during}.`;
+      if (during) note = t.during(String(during));
     }
   }
 
@@ -269,13 +216,16 @@ function describe(r: Row, today: string): LogEntry {
     id: r.id,
     at: r.at,
     time: ams(r.at, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }),
-    day: day === today ? "Today" : day === addDays(today, -1) ? "Yesterday" : fmtDate(day),
-    who: r.actor_email ? (r.actor_name ?? r.actor_email) : "System",
+    day: day === today ? c.tc.today : day === addDays(today, -1) ? c.tc.yesterday : f.date(day),
+    who: r.actor_email ? (r.actor_name ?? r.actor_email) : t.system,
     email: r.actor_email,
     role: r.actor_role,
     verb,
     // Notification settings are stored by key ("daily_summary").
-    subject: r.table_name === "notification_prefs" && r.subject ? humanField(r.subject) : r.subject,
+    subject:
+      r.table_name === "notification_prefs" && r.subject
+        ? (c.notifs[r.subject]?.label ?? capFirst(r.subject.replace(/_/g, " ")))
+        : r.subject,
     area: r.action === "EVENT" || r.action === "VIEW" ? null : one,
     tone,
     details,
@@ -288,10 +238,11 @@ function describe(r: Row, today: string): LogEntry {
 /** One page of the activity log, newest first. Activity log area only (the database refuses everyone else). */
 export async function loadLogs(filters: LogFilters): Promise<LogsData> {
   const { supabase, allowed } = await requireAccess("logs");
+  const [t, tc, tt, ts, f] = await Promise.all([getT("logs"), getT("common"), getT("table"), getT("settings"), getFormat()]);
   const options = {
-    areas: AREA_GROUPS.map((g) => ({ value: g.key, label: g.label })),
-    types: TYPES.map((t) => ({ value: t.key, label: t.label })),
-    periods: PERIODS.map((p) => ({ value: p.key, label: p.label })),
+    areas: AREA_GROUPS.map((g) => ({ value: g.key, label: t.groups[g.key] })),
+    types: TYPES.map((k) => ({ value: k, label: t.types[k] })),
+    periods: PERIODS.map((k) => ({ value: k, label: t.periods[k] })),
   };
   if (!allowed) return { allowed: false, entries: [], people: [], options, filters, stats: null, total: 0, defaultSize: PAGE_SIZE };
 
@@ -329,16 +280,23 @@ export async function loadLogs(filters: LogFilters): Promise<LogsData> {
     supabase.from("audit_log").select("id", head).gte("at", startOfToday).eq("action", "VIEW"),
     supabase.from("audit_log").select("id", head).gte("at", startOfToday).eq("action", "DELETE"),
   ]);
-  if (rows.error) throw new Error(`Could not load the activity log: ${rows.error.message}`);
-  if (people.error) throw new Error(`Could not load the people in the log: ${people.error.message}`);
+  if (rows.error) throw new Error(t.errors.load(rows.error.message));
+  if (people.error) throw new Error(t.errors.people(people.error.message));
 
   const all = (rows.data ?? []) as Row[];
+  const ctx: Ctx = {
+    t,
+    tc,
+    fields: tt.fields as Record<string, Record<string, string> | undefined>,
+    notifs: ts.notifs as Record<string, { label: string } | undefined>,
+    f,
+  };
   return {
     allowed: true,
-    entries: all.map((r) => describe(r, today)),
+    entries: all.map((r) => describe(ctx, r, today)),
     people: ((people.data ?? []) as { email: string | null; name: string | null; entries: number }[]).map((p) => ({
       value: p.email ?? "system",
-      label: p.email ? `${p.name ?? p.email}` : "System (imports, database)",
+      label: p.email ? `${p.name ?? p.email}` : t.systemPerson,
     })),
     options,
     filters,

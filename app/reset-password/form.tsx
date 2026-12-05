@@ -11,6 +11,7 @@ import { useState, type FormEvent } from "react";
 import { F } from "@/lib/fonts";
 import { createClient } from "@/lib/supabase/client";
 import { logEvent } from "@/lib/activity";
+import { useT } from "@/lib/i18n/client";
 
 /**
  * Reached from the password-reset email (via /auth/callback, which signs the
@@ -18,6 +19,7 @@ import { logEvent } from "@/lib/activity";
  */
 export function ResetPassword() {
   const router = useRouter();
+  const t = useT("auth").reset;
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,8 +27,8 @@ export function ResetPassword() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (pw.length < 8) return setError("Use at least 8 characters.");
-    if (pw !== pw2) return setError("The two passwords don’t match.");
+    if (pw.length < 8) return setError(t.errLength);
+    if (pw !== pw2) return setError(t.errMatch);
     setBusy(true);
     setError(null);
     const sb = createClient();
@@ -35,7 +37,7 @@ export function ResetPassword() {
       setBusy(false);
       setError(
         error.message.toLowerCase().includes("session")
-          ? "This reset link has expired. Request a new one from the sign-in page."
+          ? t.errExpired
           : error.message,
       );
       return;
@@ -74,14 +76,14 @@ export function ResetPassword() {
           boxShadow: "var(--glass-sh)",
         }}
       >
-        <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)" }}>TEAM CARGO</div>
-        <h1 style={{ margin: 0, fontFamily: F.display, fontWeight: 700, fontSize: 26, letterSpacing: "-.025em" }}>Choose a new password</h1>
+        <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)" }}>{t.eyebrow}</div>
+        <h1 style={{ margin: 0, fontFamily: F.display, fontWeight: 700, fontSize: 26, letterSpacing: "-.025em" }}>{t.title}</h1>
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>
-          New password
+          {t.newPassword}
           <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} style={field} />
         </label>
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>
-          Repeat new password
+          {t.repeat}
           <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} style={field} />
         </label>
         {error && (
@@ -103,10 +105,10 @@ export function ResetPassword() {
             cursor: busy ? "wait" : "pointer",
           }}
         >
-          {busy ? "Saving…" : "Save password"}
+          {busy ? t.saving : t.save}
         </button>
         <Link href="/" style={{ fontSize: 14, textAlign: "center" }}>
-          Back to sign in
+          {t.back}
         </Link>
       </form>
     </main>

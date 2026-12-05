@@ -11,6 +11,7 @@ import { DateField } from "@/components/DateField";
 import { Icon, ICONS } from "@/components/Icon";
 import { Select } from "@/components/Select";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import type { FieldDef, FieldValue } from "@/lib/tables/types";
 import { editText, parseField } from "@/lib/tables/validate";
 
@@ -31,6 +32,8 @@ export function EditRowDialog({
   onSave: (patch: Record<string, FieldValue>) => Promise<{ error: string; field?: string } | null>;
   onClose: () => void;
 }) {
+  const t = useT("table");
+  const tc = useT("common");
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [draft, setDraft] = useState<Record<string, string | boolean>>(() =>
@@ -47,7 +50,7 @@ export function EditRowDialog({
   const save = async () => {
     const patch: Record<string, FieldValue> = {};
     for (const f of fields) {
-      const parsed = parseField(f.def, draft[f.key]);
+      const parsed = parseField(f.def, draft[f.key], t);
       if (!parsed.ok) return setError({ error: parsed.error, field: f.key });
       const before = f.value ?? null;
       if (parsed.value !== before && !(typeof before === "number" && Number(parsed.value) === before)) patch[f.key] = parsed.value;
@@ -99,7 +102,7 @@ export function EditRowDialog({
           </h2>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={tc.close}
             onClick={onClose}
             disabled={busy}
             style={{
@@ -138,7 +141,7 @@ export function EditRowDialog({
                 {f.def.kind !== "bool" && (
                   <span style={{ fontSize: 12.5, fontWeight: 600, color: bad ? "var(--crit)" : "var(--text2)" }}>
                     {f.def.label}
-                    {f.def.required ? "" : <span style={{ fontWeight: 400, color: "var(--faint)" }}> · optional</span>}
+                    {f.def.required ? "" : <span style={{ fontWeight: 400, color: "var(--faint)" }}> · {tc.optional}</span>}
                   </span>
                 )}
                 <div style={bad ? { borderRadius: 13, boxShadow: "0 0 0 2px var(--crit)" } : undefined}>
@@ -216,7 +219,7 @@ export function EditRowDialog({
               cursor: "pointer",
             }}
           >
-            Cancel
+            {tc.cancel}
           </button>
           <button
             type="submit"
@@ -233,7 +236,7 @@ export function EditRowDialog({
               opacity: busy ? 0.6 : 1,
             }}
           >
-            {busy ? "Saving…" : "Save changes"}
+            {busy ? tc.saving : tc.saveChanges}
           </button>
         </div>
       </form>

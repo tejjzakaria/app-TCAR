@@ -10,7 +10,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { may, type AreaKey, type Permissions } from "@/lib/access";
+import { num } from "@/lib/dates";
 import { F } from "@/lib/fonts";
+import { useShellT } from "@/lib/i18n/client";
+import type { Messages } from "@/lib/i18n/messages";
 import { Icon, ICONS } from "./Icon";
 
 export type SidebarUser = { name: string; initials: string } & Permissions;
@@ -18,8 +21,8 @@ export type SidebarUser = { name: string; initials: string } & Permissions;
 export type SidebarCounts = Partial<Record<"/drivers" | "/applications" | "/documents", number>>;
 
 type Item = {
-  href: string;
-  label: string;
+  /** Also the key of its label in the nav texts. */
+  href: keyof Messages<"nav">["links"];
   d: string;
   badgeKey?: keyof SidebarCounts;
   badgeBg?: string;
@@ -28,19 +31,21 @@ type Item = {
   area?: AreaKey;
 };
 
-/** Sections in order. A pinned section stays at the bottom while the others scroll. */
-const GROUPS: { label: string; items: Item[]; pinned?: boolean }[] = [
+/**
+ * Sections in order. A pinned section stays at the bottom while the others scroll.
+ * `label` names the section in the nav texts and is the key folded sections are remembered by.
+ */
+const GROUPS: { label: keyof Messages<"nav">["groups"]; items: Item[]; pinned?: boolean }[] = [
   {
     label: "OVERVIEW",
-    items: [{ href: "/dashboard", label: "Dashboard", d: ICONS.dashboard }],
+    items: [{ href: "/dashboard", d: ICONS.dashboard }],
   },
   {
     label: "PEOPLE",
     items: [
-      { href: "/drivers", label: "Drivers", d: ICONS.drivers, area: "drivers", badgeKey: "/drivers" },
+      { href: "/drivers", d: ICONS.drivers, area: "drivers", badgeKey: "/drivers" },
       {
         href: "/applications",
-        label: "Applications",
         area: "applications",
         d: ICONS.applications,
         badgeKey: "/applications",
@@ -49,41 +54,40 @@ const GROUPS: { label: string; items: Item[]; pinned?: boolean }[] = [
       },
       {
         href: "/documents",
-        label: "Documents",
         area: "documents",
         d: ICONS.documents,
         badgeKey: "/documents",
         badgeBg: "var(--crit-bg)",
         badgeFg: "var(--crit)",
       },
-      { href: "/leave", label: "Leave", d: ICONS.leave, area: "leave" },
+      { href: "/leave", d: ICONS.leave, area: "leave" },
     ],
   },
   {
     label: "OPERATIONS",
     items: [
-      { href: "/planning", label: "Planning", d: ICONS.planning, area: "planning" },
-      { href: "/placements", label: "Placements", d: ICONS.placements, area: "placements" },
-      { href: "/partners", label: "Partners", d: ICONS.partners, area: "partners" },
-      { href: "/fleet", label: "Fleet", d: ICONS.fleet, area: "fleet" },
+      { href: "/planning", d: ICONS.planning, area: "planning" },
+      { href: "/placements", d: ICONS.placements, area: "placements" },
+      { href: "/partners", d: ICONS.partners, area: "partners" },
+      { href: "/fleet", d: ICONS.fleet, area: "fleet" },
     ],
   },
   {
     label: "FINANCE",
     items: [
-      { href: "/hours", label: "Hours", d: ICONS.hours, area: "hours" },
-      { href: "/partner-work", label: "Partner work", d: ICONS.route, area: "partner_work" },
-      { href: "/invoicing", label: "Invoicing", d: ICONS.invoicing, area: "invoicing" },
-      { href: "/deductions", label: "Deductions", d: ICONS.deductions, area: "deductions" },
-      { href: "/bank", label: "Bank", d: ICONS.bank, area: "bank" },
+      { href: "/hours", d: ICONS.hours, area: "hours" },
+      { href: "/partner-work", d: ICONS.route, area: "partner_work" },
+      { href: "/invoicing", d: ICONS.invoicing, area: "invoicing" },
+      { href: "/deductions", d: ICONS.deductions, area: "deductions" },
+      { href: "/bank", d: ICONS.bank, area: "bank" },
     ],
   },
   {
     label: "SYSTEM",
     pinned: true,
     items: [
-      { href: "/logs", label: "Logs", d: ICONS.logs, area: "logs" },
-      { href: "/settings", label: "Settings", d: ICONS.settings },
+      { href: "/logs", d: ICONS.logs, area: "logs" },
+      { href: "/settings", d: ICONS.settings },
     ],
   },
 ];
@@ -144,6 +148,8 @@ export function Sidebar(props: SidebarProps) {
  * loads) no link is marked active, so it can be prerendered for every route.
  */
 export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pathname: string | null }) {
+  // Also the prerendered placeholder while the sidebar loads, hence useShellT.
+  const { t, tx } = useShellT("nav");
   const navRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
@@ -224,7 +230,7 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
           />
         )}
         <Icon d={it.d} style={{ color: on ? "var(--green)" : "var(--muted)" }} />
-        <span style={{ flex: 1 }}>{it.label}</span>
+        <span style={{ flex: 1 }}>{tx((m) => m.links[it.href])}</span>
         {it.badgeKey && counts[it.badgeKey] ? (
           <span
             style={{
@@ -235,7 +241,7 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
               color: it.badgeFg ?? "var(--text)",
             }}
           >
-            {counts[it.badgeKey]!.toLocaleString("en-US")}
+            {num(counts[it.badgeKey]!)}
           </span>
         ) : null}
       </Link>
@@ -265,7 +271,7 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
     >
       <Link
         href="/dashboard"
-        aria-label="Team Cargo dashboard"
+        aria-label={t.homeLink}
         style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 8px", textDecoration: "none", color: "var(--text)" }}
       >
         <Image src="/brand/mark.png" alt="" width={34} height={34} style={{ height: 34, width: "auto" }} priority />
@@ -275,7 +281,7 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
             TEAM <span style={{ color: "var(--green)" }}>CARGO</span>
           </span>
           <span style={{ font: `500 10px ${F.mono}`, letterSpacing: ".23em", lineHeight: 1, color: "var(--muted)", whiteSpace: "nowrap" }}>
-            MANAGEMENT PORTAL
+            {tx((m) => m.managementPortal)}
           </span>
         </span>
       </Link>
@@ -284,7 +290,7 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
           The padding (cancelled by the margin) keeps the indicator bar and focus rings unclipped. */}
       <nav
         ref={navRef}
-        aria-label="Main"
+        aria-label={t.mainNav}
         className="side-scroll"
         style={{
           position: "relative",
@@ -341,11 +347,11 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
                     textAlign: "left",
                   }}
                 >
-                  <span style={{ flex: 1 }}>{g.label}</span>
+                  <span style={{ flex: 1 }}>{tx((m) => m.groups[g.label])}</span>
                   {hidden.map((it) => (
                     <span
                       key={it.href}
-                      title={it.label}
+                      title={t.links[it.href]}
                       style={{
                         font: `600 10px ${F.body}`,
                         letterSpacing: 0,
@@ -355,7 +361,7 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
                         color: it.badgeFg,
                       }}
                     >
-                      {counts[it.badgeKey!]!.toLocaleString("en-US")}
+                      {num(counts[it.badgeKey!]!)}
                     </span>
                   ))}
                   <Icon

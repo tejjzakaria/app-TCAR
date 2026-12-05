@@ -5,8 +5,11 @@
  * Phone: +31682057991
  */
 
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { cleanAccess, may } from "@/lib/access";
+import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { teamGuard } from "@/lib/tables/server";
 import { NOTIFS, PAYMENT_TERMS } from "./config";
@@ -24,18 +27,19 @@ const PATH = "/settings";
  */
 export async function setMemberAccess(id: string, input: { fullAccess: unknown; access: unknown }): Promise<Result> {
   const { supabase, user } = await requireUser();
-  if (!user.fullAccess) return { ok: false, error: "Only people with full access can change what others may do." };
-  if (typeof id !== "string" || !UUID.test(id)) return { ok: false, error: "Unknown team member." };
-  if (typeof input?.fullAccess !== "boolean") return { ok: false, error: "Invalid value." };
+  const t = (await getT("settings")).errors;
+  if (!user.fullAccess) return { ok: false, error: t.onlyFullChange };
+  if (typeof id !== "string" || !UUID.test(id)) return { ok: false, error: t.unknownMember };
+  if (typeof input?.fullAccess !== "boolean") return { ok: false, error: t.invalidValue };
   const access = cleanAccess(input.access);
-  if (!access) return { ok: false, error: "Some of the permissions are not valid. Reload the page and try again." };
+  if (!access) return { ok: false, error: t.badPermissions };
 
   const stop = await teamGuard(supabase, user, [id], { fullAccess: input.fullAccess, access: true });
   if (stop) return { ok: false, error: stop };
 
   const { data, error } = await supabase.from("team_members").update({ full_access: input.fullAccess, access }).eq("id", id).select("id");
-  if (error) return { ok: false, error: error.code === "P0001" ? error.message : `Could not save the access: ${error.message}` };
-  if (!data?.length) return { ok: false, error: "This team member no longer exists, or you cannot change them." };
+  if (error) return { ok: false, error: error.code === "P0001" ? error.message : t.saveAccess(error.message) };
+  if (!data?.length) return { ok: false, error: t.memberGone };
 
   revalidatePath("/", "layout");
   return { ok: true };
@@ -50,49 +54,90 @@ const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(
  */
 export async function addMember(input: { name: unknown; email: unknown; fullAccess: unknown; access: unknown }): Promise<Result> {
   const { supabase, user } = await requireUser();
-  if (!user.fullAccess) return { ok: false, error: "Only people with full access can add team members." };
+  const t = (await getT("settings")).errors;
+  if (!user.fullAccess) return { ok: false, error: t.onlyFullAdd };
   const name = typeof input?.name === "string" ? input.name.trim().replace(/\s+/g, " ") : "";
   const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
-  if (!name) return { ok: false, error: "Enter their full name." };
-  if (name.length > 80) return { ok: false, error: "The name can be 80 characters at most." };
-  if (!EMAIL.test(email) || email.length > 200) return { ok: false, error: "Enter a valid email address." };
-  if (typeof input?.fullAccess !== "boolean") return { ok: false, error: "Invalid value." };
+  if (!name) return { ok: false, error: t.enterName };
+  if (name.length > 80) return { ok: false, error: t.nameTooLong };
+  if (!EMAIL.test(email) || email.length > 200) return { ok: false, error: t.invalidEmail };
+  if (typeof input?.fullAccess !== "boolean") return { ok: false, error: t.invalidValue };
   const access = cleanAccess(input.access);
-  if (!access) return { ok: false, error: "Some of the permissions are not valid. Reload the page and try again." };
+  if (!access) return { ok: false, error: t.badPermissions };
 
   const { data: existing, error: findError } = await supabase
     .from("team_members")
     .select("full_name")
     .ilike("email", email.replace(/[%_\\]/g, "\\$&"))
     .limit(1);
-  if (findError) return { ok: false, error: `Could not check the team list: ${findError.message}` };
-  if (existing?.length) return { ok: false, error: `${email} is already on the team, as ${existing[0].full_name}.` };
+  if (findError) return { ok: false, error: t.checkTeam(findError.message) };
+  if (existing?.length) return { ok: false, error: t.alreadyAs(email, existing[0].full_name) };
 
   const { error } = await supabase
     .from("team_members")
     .insert({ full_name: name, email, full_access: input.fullAccess, access, active: true });
   if (error) {
-    if (error.code === "23505") return { ok: false, error: `${email} is already on the team.` };
-    return { ok: false, error: error.code === "P0001" ? error.message : `Could not add the team member: ${error.message}` };
+    if (error.code === "23505") return { ok: false, error: t.already(email) };
+    return { ok: false, error: error.code === "P0001" ? error.message : t.addMember(error.message) };
   }
 
   revalidatePath(PATH);
   return { ok: true };
 }
 
+/** This site's address, for links in emails (the invite opens /auth/invite here). */
+async function siteOrigin(): Promise<string | null> {
+  const h = await headers();
+  const origin = h.get("origin");
+  if (origin && /^https?:\/\/[^/]+$/.test(origin)) return origin;
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return null;
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+/**
+ * Email the Supabase sign-in invite to someone on the team list (full access
+ * only). The `invite-member` Edge Function sends it: the key that creates
+ * sign-in accounts stays inside Supabase, and the function checks the caller
+ * again with their own session.
+ */
+export async function inviteMember(email: unknown): Promise<Result> {
+  const { supabase, user } = await requireUser();
+  const t = (await getT("settings")).errors;
+  if (!user.fullAccess) return { ok: false, error: t.onlyFullInvite };
+  const address = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!EMAIL.test(address) || address.length > 200) return { ok: false, error: t.invalidEmail };
+
+  const origin = await siteOrigin();
+  const { error } = await supabase.functions.invoke("invite-member", {
+    body: { email: address, redirectTo: origin ? `${origin}/auth/invite` : undefined },
+  });
+  if (!error) return { ok: true };
+
+  if (error instanceof FunctionsHttpError) {
+    const res = error.context as Response;
+    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+    if (typeof body?.error === "string") return { ok: false, error: body.error };
+    if (res.status === 404) return { ok: false, error: t.inviteNotSetUp };
+  }
+  return { ok: false, error: t.inviteUnreachable };
+}
+
 /** Save the company details shown on invoices and documents. */
 export async function saveCompany(input: Company): Promise<Result> {
   const { supabase, user } = await requireUser();
-  if (!may(user, "company", 2)) return { ok: false, error: "You are not allowed to change the company details." };
+  const t = (await getT("settings")).errors;
+  if (!may(user, "company", 2)) return { ok: false, error: t.companyNotAllowed };
   const name = text(input?.name, 120);
   const kvk = text(input?.kvk, 20).replace(/\s+/g, "");
   const email = text(input?.email, 200);
   const term = Number(input?.paymentTermDays);
 
-  if (!name) return { ok: false, error: "Enter the company name." };
-  if (kvk && !/^\d{8}$/.test(kvk)) return { ok: false, error: "The KVK number has 8 digits." };
-  if (email && !EMAIL.test(email)) return { ok: false, error: "Enter a valid email address." };
-  if (!(PAYMENT_TERMS as readonly number[]).includes(term)) return { ok: false, error: "The payment term is 14 or 30 days." };
+  if (!name) return { ok: false, error: t.enterCompany };
+  if (kvk && !/^\d{8}$/.test(kvk)) return { ok: false, error: t.kvk };
+  if (email && !EMAIL.test(email)) return { ok: false, error: t.invalidEmail };
+  if (!(PAYMENT_TERMS as readonly number[]).includes(term)) return { ok: false, error: t.term };
 
   const row = {
     id: 1,
@@ -108,7 +153,7 @@ export async function saveCompany(input: Company): Promise<Result> {
   if (error)
     return {
       ok: false,
-      error: `Could not save the company details: ${error.message}`,
+      error: t.saveCompany(error.message),
     };
 
   revalidatePath(PATH);
@@ -118,14 +163,15 @@ export async function saveCompany(input: Company): Promise<Result> {
 /** Turn one of the signed-in user's notifications on or off. */
 export async function setNotification(key: string, enabled: boolean): Promise<Result> {
   const { supabase, user } = await requireUser();
-  if (!NOTIFS.some((n) => n.key === key)) return { ok: false, error: "Unknown notification." };
-  if (typeof enabled !== "boolean") return { ok: false, error: "Invalid value." };
+  const t = (await getT("settings")).errors;
+  if (!NOTIFS.some((n) => n.key === key)) return { ok: false, error: t.unknownNotif };
+  if (typeof enabled !== "boolean") return { ok: false, error: t.invalidValue };
 
   const { error } = await supabase.from("notification_prefs").upsert({ user_id: user.id, key, enabled }, { onConflict: "user_id,key" });
   if (error)
     return {
       ok: false,
-      error: `Could not save the notification setting: ${error.message}`,
+      error: t.saveNotif(error.message),
     };
 
   revalidatePath(PATH);

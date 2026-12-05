@@ -10,7 +10,8 @@ import { Fragment, useEffect, useMemo, useRef, useState, useTransition, type CSS
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountUp } from "@/components/CountUp";
 import { Icon, ICONS } from "@/components/Icon";
-import { eur } from "@/lib/dates";
+import { eur, num as fmtNum, parseNum } from "@/lib/dates";
+import { useT } from "@/lib/i18n/client";
 import { EmptyRow } from "@/components/EmptyState";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { SearchBox } from "@/components/SearchBox";
@@ -101,20 +102,16 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const money = (v: number) => eur(v, 2);
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
-/** "1.234,56", "1234.56", "€ 1 234,5" → number; "" → null; garbage → NaN. */
+/** "1.234,56", "1234.56", "€ 1 234,5" → number; "" → null; garbage, negative or more than two decimals → NaN. */
 function parseMoney(s: string): number | null {
-  let t = s.replace(/[€\s]/g, "");
-  if (t === "") return null;
-  const comma = t.lastIndexOf(",");
-  const dot = t.lastIndexOf(".");
-  if (comma > -1 && dot > -1) t = comma > dot ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
-  else if (comma > -1) t = t.replace(",", ".");
-  return /^\d+(\.\d{0,2})?$/.test(t) ? Number(t) : NaN;
+  if (s.replace(/[€\s]/g, "") === "") return null;
+  const v = parseNum(s);
+  return v === null || v < 0 || Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? NaN : v;
 }
 /** Unit prices keep extra decimals when they have them (e.g. €0.125). */
 const unitPrice = (v: number) => eur(v, Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? 4 : 2);
-const payText = (v: number | null) => (v === null ? "" : v.toFixed(2));
-const qty = (v: number) => (Number.isInteger(v) ? v.toLocaleString("en-GB") : v.toLocaleString("en-GB", { maximumFractionDigits: 3 }));
+const payText = (v: number | null) => (v === null ? "" : fmtNum(v, 2, 2));
+const qty = (v: number) => fmtNum(v, 3);
 
 const th: CSSProperties = { fontWeight: 500, padding: "10px 8px", whiteSpace: "nowrap" };
 const td: CSSProperties = { padding: "10px 8px" };
@@ -258,6 +255,7 @@ type Phase =
   | { kind: "error"; msg: string };
 
 function Uploader({ onImported, toast }: { onImported: (id: string) => void; toast: (m: string, e?: boolean) => void }) {
+  const t = useT("invoicing").statements;
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [over, setOver] = useState(false);
   const [now, setNow] = useState(0);
@@ -273,11 +271,11 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
   async function handle(file: File | undefined) {
     if (!file || busy) return;
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-      setPhase({ kind: "error", msg: "Only PDF files can be imported." });
+      setPhase({ kind: "error", msg: t.onlyPdf });
       return;
     }
     if (file.size > MAX_BYTES) {
-      setPhase({ kind: "error", msg: "The PDF is larger than 20 MB." });
+      setPhase({ kind: "error", msg: t.tooLarge });
       return;
     }
 
@@ -285,20 +283,20 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
     const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.pdf`;
     const { error: upError } = await createClient().storage.from(BUCKET).upload(path, file, { contentType: "application/pdf" });
     if (upError) {
-      setPhase({ kind: "error", msg: "The upload failed. Check your connection and try again." });
+      setPhase({ kind: "error", msg: t.uploadFailed });
       return;
     }
 
     const started = Date.now();
     setNow(started);
     setPhase({ kind: "reading", name: file.name, started });
-    const res = await importStatement(path, file.name).catch(() => ({ ok: false as const, error: "The connection was lost. Try again." }));
+    const res = await importStatement(path, file.name).catch(() => ({ ok: false as const, error: t.connectionLost }));
     if (!res.ok) {
       setPhase({ kind: "error", msg: res.error });
       return;
     }
     setPhase({ kind: "idle" });
-    toast("Statement imported. Add the driver pay per route.");
+    toast(t.imported);
     onImported(res.id);
   }
 
@@ -316,10 +314,8 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
         style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 14 }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Import a partner statement</h2>
-          <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>
-            Upload an invoice from DPD, GLS, FedEx or another partner. Every route and service line is read into a table.
-          </div>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.importTitle}</h2>
+          <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>{t.importIntro}</div>
         </div>
       </div>
 
@@ -327,7 +323,7 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
         role="button"
         tabIndex={busy ? -1 : 0}
         aria-disabled={busy}
-        aria-label="Choose a PDF to import"
+        aria-label={t.chooseLabel}
         onClick={() => !busy && input.current?.click()}
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !busy && (e.preventDefault(), input.current?.click())}
         onDragOver={(e) => {
@@ -382,30 +378,26 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
         <div style={{ minWidth: 0, flex: 1 }} aria-live="polite">
           {phase.kind === "uploading" && (
             <>
-              <div style={{ fontWeight: 600 }}>Uploading {phase.name}…</div>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>Storing the PDF securely.</div>
+              <div style={{ fontWeight: 600 }}>{t.uploading(phase.name)}</div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.storing}</div>
             </>
           )}
           {phase.kind === "reading" && (
             <>
-              <div style={{ fontWeight: 600 }}>
-                Reading {phase.name}… {secs}s
-              </div>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-                Reading every route and line. This usually takes under a minute.
-              </div>
+              <div style={{ fontWeight: 600 }}>{t.reading(phase.name, secs)}</div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.readingNote}</div>
             </>
           )}
           {(phase.kind === "idle" || phase.kind === "error") && (
             <>
               <div style={{ fontWeight: 600 }}>
-                Drop a PDF here or <span style={{ color: "var(--green)" }}>choose a file</span>
+                {t.dropOr} <span style={{ color: "var(--green)" }}>{t.chooseFile}</span>
               </div>
               <div
                 style={{ fontSize: 13, color: phase.kind === "error" ? "var(--crit)" : "var(--muted)", marginTop: 2 }}
                 role={phase.kind === "error" ? "alert" : undefined}
               >
-                {phase.kind === "error" ? phase.msg : "PDF, up to 20 MB. The file is kept with the statement."}
+                {phase.kind === "error" ? phase.msg : t.dropHint}
               </div>
             </>
           )}
@@ -441,6 +433,9 @@ const spinner: CSSProperties = {
 // ── History ───────────────────────────────────────────────────────────────
 
 function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: (id: string) => void; pending: boolean }) {
+  const ti = useT("invoicing");
+  const t = ti.statements;
+  const tc = useT("common");
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState("all");
   // A row opens its statement on click, so its cells do not edit on double-click: Edit is in the ⋯ menu.
@@ -450,7 +445,7 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
     name: (s) => (s.number === "—" ? s.partner : `${s.partner} ${s.number}`),
     values: (s) => s.raw,
     dialogFields: ["invoice_number", "invoice_date", "period_start", "period_end", "notes"],
-    actions: (s) => [{ label: "Open statement", icon: ICONS.invoicing, onSelect: () => onOpen(s.id) }],
+    actions: (s) => [{ label: t.openStatement, icon: ICONS.invoicing, onSelect: () => onOpen(s.id) }],
   });
   const partnerNames = [...new Set(list.map((s) => s.partner))].sort((a, b) => a.localeCompare(b));
   const shown = kit
@@ -463,16 +458,14 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
         style={{ padding: "14px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Imported statements</h2>
-          <span style={{ fontSize: 13, color: "var(--muted)" }}>
-            {list.length} statement{list.length === 1 ? "" : "s"}
-          </span>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.importedTitle}</h2>
+          <span style={{ fontSize: 13, color: "var(--muted)" }}>{t.statementCount(list.length)}</span>
         </div>
         {list.length > 0 && (
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <SearchBox
-              label="Search statements"
-              placeholder="Invoice, partner, period…"
+              label={t.searchStatements}
+              placeholder={t.searchStatementsPlaceholder}
               height={36}
               width={210}
               value={q}
@@ -481,11 +474,11 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
             {partnerNames.length > 1 && (
               <Select
                 variant="pill"
-                label="Partner"
+                label={ti.partner}
                 height={36}
                 value={partner}
                 onChange={setPartner}
-                options={[{ value: "all", label: "All partners" }, ...partnerNames.map((n) => ({ value: n, label: n }))]}
+                options={[{ value: "all", label: ti.allPartners }, ...partnerNames.map((n) => ({ value: n, label: n }))]}
                 style={{ background: "transparent" }}
               />
             )}
@@ -496,31 +489,31 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
         <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
             <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
-              <th style={{ ...th, padding: "10px 16px" }}>Partner</th>
-              <th style={th}>Invoice</th>
-              <th style={th}>Period</th>
-              <th style={{ ...th, textAlign: "right" }}>Total excl. VAT</th>
-              <th style={th}>Driver pay</th>
-              <th style={{ ...th, textAlign: "right" }}>Margin</th>
-              <th style={th}>Imported</th>
+              <th style={{ ...th, padding: "10px 16px" }}>{ti.partner}</th>
+              <th style={th}>{ti.colInvoice}</th>
+              <th style={th}>{ti.colPeriod}</th>
+              <th style={{ ...th, textAlign: "right" }}>{t.colTotalExcl}</th>
+              <th style={th}>{t.colDriverPay}</th>
+              <th style={{ ...th, textAlign: "right" }}>{t.colMargin}</th>
+              <th style={th}>{t.colImported}</th>
               <th style={{ ...th, width: 46, padding: "10px 12px 10px 4px" }}>
-                <span className="sr-only-tc">Actions</span>
+                <span className="sr-only-tc">{tc.actions}</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {list.length === 0 && (
-              <EmptyRow colSpan={8} icon={ICONS.invoicing} title="No statements imported yet">
-                Upload a partner invoice above. Every route and service line is read into a table you can fill in driver pay on.
+              <EmptyRow colSpan={8} icon={ICONS.invoicing} title={t.noneImported}>
+                {t.noneImportedText}
               </EmptyRow>
             )}
             {list.length > 0 && shown.length === 0 && (
               <EmptyRow
                 colSpan={8}
                 icon={ICONS.invoicing}
-                title={q.trim() ? `No statements match "${q.trim()}"` : "No statements for this partner"}
+                title={q.trim() ? t.noStatementsMatch(q.trim()) : t.noStatementsForPartner}
               >
-                Try another invoice number or period, or clear the filters.
+                {t.tryAnotherStatement}
               </EmptyRow>
             )}
             {pageList.map((s) => {
@@ -533,7 +526,7 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
                   onClick={() => onOpen(s.id)}
                   onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen(s.id)}
                   style={{ borderTop: "1px solid var(--row-line)", cursor: "pointer" }}
-                  aria-label={`Open ${s.partner} statement ${s.number}`}
+                  aria-label={t.openLabel(s.partner, s.number)}
                   {...kit.rowProps(s)}
                 >
                   <td style={{ padding: "12px 16px", fontWeight: 600 }}>
@@ -558,7 +551,7 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
                         />
                       </div>
                       <span style={{ fontSize: 12, color: "var(--muted)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                        {s.assigned}/{s.routes} routes
+                        {t.routesAssigned(s.assigned, s.routes)}
                       </span>
                     </div>
                   </td>
@@ -571,7 +564,7 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
           </tbody>
         </table>
       </div>
-      {shown.length > 0 && <Pagination {...bar} noun="statements" />}
+      {shown.length > 0 && <Pagination {...bar} noun={t.statementsNoun} />}
       {kit.dialogs}
     </section>
   );
@@ -595,6 +588,8 @@ function StatementReview({
   pending: boolean;
 }) {
   const router = useRouter();
+  const t = useT("invoicing").statements;
+  const tc = useT("common");
   const saved = useMemo(
     () => Object.fromEntries(s.routes.map((r) => [r.id, { driverId: r.driverId ?? "", pay: payText(r.pay) }])),
     [s.routes],
@@ -611,9 +606,10 @@ function StatementReview({
     setEdits(saved);
   }
 
+  // The word the partner groups lines by ("route", "tour"…), as printed on the document.
   const unit = s.groupLabel.charAt(0).toUpperCase() + s.groupLabel.slice(1);
   const unitWord = unit.toLowerCase();
-  const unitsWord = `${unitWord}s`;
+  const unitsWord = t.unitPlural(unitWord);
 
   const worksHere = (d: StatementDriver) => !!s.partnerId && d.partnerIds.includes(s.partnerId);
   const own = drivers.filter(worksHere);
@@ -672,7 +668,7 @@ function StatementReview({
     const assignments: PayAssignment[] = dirty.map((x) => ({ routeId: x.r.id, driverId: x.e.driverId || null, pay: x.payNum }));
     startSave(async () => {
       const res = await saveStatementPay(s.id, assignments);
-      if (res.ok) toast(`Driver pay saved for ${dirty.length} route${dirty.length === 1 ? "" : "s"}.`);
+      if (res.ok) toast(t.paySaved(dirty.length));
       else toast(res.error, true);
     });
   }
@@ -684,7 +680,7 @@ function StatementReview({
     startDelete(async () => {
       const res = await deleteStatement(s.id);
       if (res.ok) {
-        toast("Statement deleted.");
+        toast(t.deleted);
         router.push("/invoicing?tab=statements", { scroll: false });
       } else toast(res.error, true);
     });
@@ -696,7 +692,7 @@ function StatementReview({
     const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(s.filePath, 300);
     if (error || !data) {
       w?.close();
-      toast("The PDF could not be opened.", true);
+      toast(t.pdfFailed, true);
       return;
     }
     void logEvent(sb, "opened_file", [s.printedPartner, s.number].filter(Boolean).join(" "), {
@@ -712,37 +708,33 @@ function StatementReview({
     {
       key: "billed",
       value: money(s.totalExcl ?? billed),
-      label: "Billed excl. VAT",
+      label: t.billedExcl,
       badge:
         totalOk === null ? null : totalOk ? (
-          <Chip tone="ok" title="The lines add up to the printed total">
-            ✓ Lines match total
+          <Chip tone="ok" title={t.linesMatchTitle}>
+            {t.linesMatch}
           </Chip>
         ) : (
-          <Chip tone="crit" title={`Lines add up to ${money(billed)}`}>
-            ! Lines differ by {money(Math.abs(billed - (s.totalExcl ?? 0)))}
+          <Chip tone="crit" title={t.linesAddUpTo(money(billed))}>
+            {t.linesDiffer(money(Math.abs(billed - (s.totalExcl ?? 0))))}
           </Chip>
         ),
     },
     {
       key: "pay",
       value: money(payTotal),
-      label: "Driver pay",
-      badge: (
-        <Chip tone={withPay.length === rows.length ? "ok" : "warn"}>
-          {withPay.length}/{rows.length} {unitsWord}
-        </Chip>
-      ),
+      label: t.driverPay,
+      badge: <Chip tone={withPay.length === rows.length ? "ok" : "warn"}>{t.unitsDone(withPay.length, rows.length, unitsWord)}</Chip>,
     },
     {
       key: "margin",
       value: withPay.length ? money(margin) : "—",
-      label: "Margin",
+      label: t.margin,
       badge:
         marginPct === null ? (
-          <Chip tone="plain">Fill in pay</Chip>
+          <Chip tone="plain">{t.fillInPay}</Chip>
         ) : (
-          <Chip tone={margin >= 0 ? "ok" : "crit"}>{marginPct.toFixed(1)}%</Chip>
+          <Chip tone={margin >= 0 ? "ok" : "crit"}>{fmtNum(marginPct, 1, 1)}%</Chip>
         ),
     },
   ];
@@ -760,8 +752,8 @@ function StatementReview({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-          <button type="button" className="btn2" onClick={onBack} style={btnGhost} aria-label="Back to all statements">
-            ← All statements
+          <button type="button" className="btn2" onClick={onBack} style={btnGhost} aria-label={t.backLabel}>
+            {t.allStatements}
           </button>
           <div style={{ minWidth: 0 }}>
             <div
@@ -775,22 +767,21 @@ function StatementReview({
               }}
             >
               <PartnerLogo id={s.partnerId} name={s.partner} size={36} />
-              {s.partner} <span style={{ font: `500 15px ${F.mono}`, color: "var(--text2)" }}>{s.number ?? "No number"}</span>
+              {s.partner} <span style={{ font: `500 15px ${F.mono}`, color: "var(--text2)" }}>{s.number ?? t.noNumber}</span>
               {!s.partnerId && (
-                <Chip tone="warn" title={`Printed as "${s.printedPartner}"`}>
-                  Unknown partner
+                <Chip tone="warn" title={t.printedAs(s.printedPartner)}>
+                  {t.unknownPartner}
                 </Chip>
               )}
             </div>
             <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-              {s.period}
-              {s.date && <> · dated {s.date}</>} · imported {s.imported}
+              {t.meta(s.period, s.date, s.imported)}
             </div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" className="btn2" onClick={viewPdf} style={btnGhost} title={s.fileName}>
-            <Icon d={ICONS.invoicing} size={14} /> View PDF
+            <Icon d={ICONS.invoicing} size={14} /> {t.viewPdf}
           </button>
           <button
             type="button"
@@ -799,7 +790,7 @@ function StatementReview({
             disabled={deleting}
             style={{ ...btnGhost, color: "var(--crit)" }}
           >
-            {deleting ? "Deleting…" : "Delete"}
+            {deleting ? tc.deleting : tc.delete}
           </button>
         </div>
       </div>
@@ -833,16 +824,12 @@ function StatementReview({
             lineHeight: 1.5,
           }}
         >
-          <b>Check before paying out.</b>{" "}
+          <b>{t.checkBeforePaying}</b>{" "}
           {subtotalIssues.length > 0 && (
-            <>
-              {unit}
-              {subtotalIssues.length === 1 ? "" : "s"} {subtotalIssues.map((x) => x.r.code).join(", ")}: the lines don&apos;t add up to the
-              printed subtotal.{" "}
-            </>
+            <>{t.subtotalIssues(subtotalIssues.length, unitWord, unitsWord, subtotalIssues.map((x) => x.r.code).join(", "))} </>
           )}
-          {vatOk === false && <>The VAT amount and totals on the document don&apos;t add up. </>}
-          {s.notes && <>Note from the reader: {s.notes}</>}
+          {vatOk === false && <>{t.vatMismatch} </>}
+          {s.notes && t.readerNote(s.notes)}
         </div>
       )}
 
@@ -858,15 +845,13 @@ function StatementReview({
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{unit}s and driver pay</h2>
-            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-              {rows.length} {rows.length === 1 ? unitWord : unitsWord} · open one to see its service lines
-            </div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.unitsAndPay(unitsWord)}</h2>
+            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.unitsSub(rows.length, unitWord, unitsWord)}</div>
           </div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
             <SearchBox
-              label={`Search ${unitsWord}`}
-              placeholder={`${unit}, driver, service…`}
+              label={t.searchUnits(unitsWord)}
+              placeholder={t.unitsPlaceholder(unitWord)}
               height={36}
               width={210}
               value={routeQ}
@@ -874,16 +859,16 @@ function StatementReview({
             />
             <Select
               variant="pill"
-              label="Show"
+              label={t.show}
               height={36}
               value={routeFilter}
               onChange={(v) => setRouteFilter(v as typeof routeFilter)}
               options={[
-                { value: "all", label: `All ${unitsWord}` },
-                { value: "unassigned", label: "No driver yet" },
-                { value: "assigned", label: "Driver set" },
-                { value: "changed", label: "Not saved yet" },
-                { value: "mismatch", label: "Subtotal differs" },
+                { value: "all", label: t.allUnits(unitsWord) },
+                { value: "unassigned", label: t.noDriverYet },
+                { value: "assigned", label: t.driverSet },
+                { value: "changed", label: t.notSavedYet },
+                { value: "mismatch", label: t.subtotalDiffers },
               ]}
               style={{ background: "transparent" }}
             />
@@ -893,7 +878,7 @@ function StatementReview({
               style={btnGhost}
               onClick={() => setOpen(open.size === rows.length ? new Set() : new Set(rows.map((x) => x.r.id)))}
             >
-              {open.size === rows.length ? "Collapse all" : "Expand all"}
+              {open.size === rows.length ? t.collapseAll : t.expandAll}
             </button>
           </div>
         </div>
@@ -901,13 +886,13 @@ function StatementReview({
           <table style={{ width: "100%", minWidth: 900, borderCollapse: "collapse", fontSize: 14 }}>
             <thead>
               <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
-                <th style={{ ...th, padding: "10px 8px 10px 16px", width: 40 }} aria-label="Details" />
+                <th style={{ ...th, padding: "10px 8px 10px 16px", width: 40 }} aria-label={t.colDetails} />
                 <th style={th}>{unit}</th>
-                <th style={th}>Services</th>
-                <th style={{ ...th, textAlign: "right" }}>Billed</th>
-                <th style={th}>Driver</th>
-                <th style={{ ...th, textAlign: "right" }}>Driver pay</th>
-                <th style={{ ...th, textAlign: "right", padding: "10px 16px 10px 8px" }}>Margin</th>
+                <th style={th}>{t.colServices}</th>
+                <th style={{ ...th, textAlign: "right" }}>{t.colBilled}</th>
+                <th style={th}>{t.colDriver}</th>
+                <th style={{ ...th, textAlign: "right" }}>{t.driverPay}</th>
+                <th style={{ ...th, textAlign: "right", padding: "10px 16px 10px 8px" }}>{t.margin}</th>
               </tr>
             </thead>
             <tbody>
@@ -915,9 +900,9 @@ function StatementReview({
                 <EmptyRow
                   colSpan={7}
                   icon={ICONS.invoicing}
-                  title={routeQ.trim() ? `No ${unitsWord} match "${routeQ.trim()}"` : `No ${unitsWord} with this filter`}
+                  title={routeQ.trim() ? t.noUnitsMatch(unitsWord, routeQ.trim()) : t.noUnitsWithFilter(unitsWord)}
                 >
-                  Try another {unitWord}, driver or service, or show all {unitsWord}.
+                  {t.tryAnotherUnit(unitWord, unitsWord)}
                 </EmptyRow>
               )}
               {pageRows.map(({ r, e, invalid, changed, margin: m }) => {
@@ -933,7 +918,7 @@ function StatementReview({
                           type="button"
                           onClick={() => toggle(r.id)}
                           aria-expanded={isOpen}
-                          aria-label={`${isOpen ? "Hide" : "Show"} lines of ${unitWord} ${r.code}`}
+                          aria-label={t.toggleLines(isOpen, unitWord, r.code)}
                           style={{
                             width: 28,
                             height: 28,
@@ -968,16 +953,16 @@ function StatementReview({
                         </div>
                       </td>
                       <td style={{ ...td, color: "var(--text2)", fontSize: 13, whiteSpace: "nowrap" }}>
-                        {r.lines.length} line{r.lines.length === 1 ? "" : "s"}
-                        {typeof stops === "number" && <> · {qty(stops)} stops</>}
+                        {t.lineCount(r.lines.length)}
+                        {typeof stops === "number" && <> · {t.stops(qty(stops))}</>}
                       </td>
                       <td style={{ ...td, ...num, fontWeight: 600 }}>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                           {mismatch && (
                             <span
-                              title={`Printed subtotal ${money(r.printedSubtotal ?? 0)}`}
+                              title={t.printedSubtotal(money(r.printedSubtotal ?? 0))}
                               style={{ color: "var(--crit)", fontWeight: 700 }}
-                              aria-label="Subtotal mismatch"
+                              aria-label={t.subtotalMismatch}
                             >
                               !
                             </span>
@@ -987,16 +972,16 @@ function StatementReview({
                       </td>
                       <td style={td}>
                         <Select
-                          ariaLabel={`Driver for ${unitWord} ${r.code}`}
+                          ariaLabel={t.driverFor(unitWord, r.code)}
                           height={36}
                           width={200}
-                          placeholder="Choose driver…"
+                          placeholder={t.chooseDriver}
                           value={e.driverId}
                           onChange={(v) => set(r.id, { driverId: v })}
                           options={[
-                            { value: "", label: "No driver" },
-                            ...own.map((d) => ({ value: d.id, label: d.name, group: `${s.partner} drivers` })),
-                            ...others.map((d) => ({ value: d.id, label: d.name, group: own.length ? "Other drivers" : "Drivers" })),
+                            { value: "", label: t.noDriver },
+                            ...own.map((d) => ({ value: d.id, label: d.name, group: t.partnerDrivers(s.partner) })),
+                            ...others.map((d) => ({ value: d.id, label: d.name, group: own.length ? t.otherDrivers : t.drivers })),
                           ]}
                         />
                       </td>
@@ -1006,15 +991,15 @@ function StatementReview({
                             €
                           </span>
                           <input
-                            aria-label={`Driver pay for ${unitWord} ${r.code}`}
+                            aria-label={t.payFor(unitWord, r.code)}
                             aria-invalid={invalid || undefined}
                             inputMode="decimal"
-                            placeholder="0.00"
+                            placeholder={fmtNum(0, 2, 2)}
                             value={e.pay}
                             onChange={(ev) => set(r.id, { pay: ev.target.value })}
                             onBlur={() => {
                               const v = parseMoney(e.pay);
-                              if (v !== null && !Number.isNaN(v)) set(r.id, { pay: v.toFixed(2) });
+                              if (v !== null && !Number.isNaN(v)) set(r.id, { pay: payText(v) });
                             }}
                             style={{
                               width: "100%",
@@ -1040,7 +1025,7 @@ function StatementReview({
                           <span style={{ fontWeight: 700, color: m >= 0 ? "var(--ok)" : "var(--crit)" }}>
                             {money(m)}
                             <span style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--muted)" }}>
-                              {r.amount > 0 ? `${((m / r.amount) * 100).toFixed(1)}%` : ""}
+                              {r.amount > 0 ? `${fmtNum((m / r.amount) * 100, 1, 1)}%` : ""}
                             </span>
                           </span>
                         )}
@@ -1050,7 +1035,7 @@ function StatementReview({
                       <tr style={{ background: "var(--head)", animation: "none" }}>
                         <td />
                         <td colSpan={6} style={{ padding: "4px 16px 14px 8px" }}>
-                          <LinesTable route={r} unit={unit} />
+                          <LinesTable route={r} unit={unitWord} />
                         </td>
                       </tr>
                     )}
@@ -1062,11 +1047,11 @@ function StatementReview({
               <tr style={{ borderTop: "2px solid var(--line)", fontWeight: 700 }}>
                 <td />
                 <td style={{ ...td, padding: "14px 8px" }} colSpan={2}>
-                  Total
+                  {t.total}
                 </td>
                 <td style={{ ...td, ...num, padding: "14px 8px" }}>{money(billed)}</td>
                 <td style={{ ...td, color: "var(--muted)", fontWeight: 500, fontSize: 13 }}>
-                  {rows.filter((x) => x.e.driverId).length}/{rows.length} assigned
+                  {t.assigned(rows.filter((x) => x.e.driverId).length, rows.length)}
                 </td>
                 <td style={{ ...td, ...num, padding: "14px 18px 14px 8px" }}>{money(payTotal)}</td>
                 <td
@@ -1084,7 +1069,7 @@ function StatementReview({
                 <tr style={{ fontSize: 13, color: "var(--muted)" }}>
                   <td />
                   <td colSpan={2} style={{ ...td, paddingTop: 0 }}>
-                    VAT{s.vatRate !== null ? ` ${s.vatRate}%` : ""} · total incl. VAT
+                    {t.vatLine(s.vatRate !== null ? fmtNum(s.vatRate, 2) : null)}
                   </td>
                   <td style={{ ...td, ...num, paddingTop: 0 }}>
                     {s.vat !== null ? money(s.vat) : "—"} · {s.totalIncl !== null ? money(s.totalIncl) : "—"}
@@ -1095,14 +1080,14 @@ function StatementReview({
             </tfoot>
           </table>
         </div>
-        {shownRows.length > 0 && <Pagination {...bar} noun={unitsWord} />}
+        {shownRows.length > 0 && <Pagination {...bar} noun={{ one: unitWord, many: unitsWord }} />}
       </section>
 
       {dirty.length > 0 && (
         <div
           className="confirm-in"
           role="region"
-          aria-label="Unsaved changes"
+          aria-label={t.unsavedLabel}
           style={{
             position: "sticky",
             bottom: 16,
@@ -1119,8 +1104,8 @@ function StatementReview({
           }}
         >
           <span style={{ fontWeight: 600 }}>
-            {dirty.length} unsaved change{dirty.length === 1 ? "" : "s"}
-            {anyInvalid && <span style={{ color: "#FFD3CC", fontWeight: 500 }}> · fix the highlighted amounts</span>}
+            {t.unsaved(dirty.length)}
+            {anyInvalid && <span style={{ color: "#FFD3CC", fontWeight: 500 }}> · {t.fixAmounts}</span>}
           </span>
           <button
             type="button"
@@ -1128,7 +1113,7 @@ function StatementReview({
             disabled={saving}
             style={{ ...btnGhost, height: 36, background: "transparent", color: "#FFFFFF", borderColor: "rgba(255,255,255,.25)" }}
           >
-            Discard
+            {t.discard}
           </button>
           <button
             type="button"
@@ -1144,37 +1129,39 @@ function StatementReview({
               cursor: anyInvalid ? "not-allowed" : "pointer",
             }}
           >
-            {saving ? "Saving…" : "Save driver pay"}
+            {saving ? tc.saving : t.savePay}
           </button>
         </div>
       )}
       <ConfirmDialog
         open={confirmDelete}
         danger
-        title={`Delete ${s.partner} statement ${s.number ?? ""}?`.replace(" ?", "?")}
-        confirmLabel="Delete statement"
+        title={t.confirmDelete(s.partner, s.number)}
+        confirmLabel={t.deleteStatement}
         onConfirm={remove}
         onCancel={() => setConfirmDelete(false)}
       >
-        The PDF, every route and line, and the driver pay you entered are removed. This cannot be undone.
+        {t.deleteBody}
       </ConfirmDialog>
     </>
   );
 }
 
+/** `unit` is the group word in lowercase ("route"). */
 function LinesTable({ route, unit }: { route: StatementRoute; unit: string }) {
+  const t = useT("invoicing").statements;
   const dated = route.lines.some((l) => l.date);
   const mismatch = route.printedSubtotal !== null && !near(route.printedSubtotal, route.amount);
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
       <thead>
         <tr style={{ textAlign: "left", fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".04em" }}>
-          {dated && <th style={{ ...th, fontWeight: 600 }}>Date</th>}
-          <th style={{ ...th, fontWeight: 600 }}>Service</th>
-          <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>Qty</th>
-          <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>Unit price</th>
-          <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>Amount</th>
-          <th style={{ ...th, fontWeight: 600 }}>Remark</th>
+          {dated && <th style={{ ...th, fontWeight: 600 }}>{t.colDate}</th>}
+          <th style={{ ...th, fontWeight: 600 }}>{t.colService}</th>
+          <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>{t.colQty}</th>
+          <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>{t.colUnitPrice}</th>
+          <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>{t.colAmount}</th>
+          <th style={{ ...th, fontWeight: 600 }}>{t.colRemark}</th>
         </tr>
       </thead>
       <tbody>
@@ -1190,13 +1177,13 @@ function LinesTable({ route, unit }: { route: StatementRoute; unit: string }) {
         ))}
         <tr style={{ borderTop: "1px solid var(--line)", animation: "none" }}>
           <td style={{ padding: "8px", fontWeight: 600 }} colSpan={dated ? 4 : 3}>
-            {route.code === "General" ? "Total" : `${unit} total`}{" "}
+            {route.code === "General" ? t.total : t.unitTotal(unit)}{" "}
             {route.printedSubtotal !== null && (
               <span style={{ marginLeft: 6 }}>
                 {mismatch ? (
-                  <Chip tone="crit">printed {money(route.printedSubtotal)}</Chip>
+                  <Chip tone="crit">{t.printed(money(route.printedSubtotal))}</Chip>
                 ) : (
-                  <Chip tone="ok">✓ matches printed subtotal</Chip>
+                  <Chip tone="ok">{t.matchesPrinted}</Chip>
                 )}
               </span>
             )}

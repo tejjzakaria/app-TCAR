@@ -9,7 +9,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Checkbox, Segmented } from "@/components/Choice";
 import { Icon, ICONS } from "@/components/Icon";
 import { Select } from "@/components/Select";
-import { AREAS, LEVEL_LABEL, TEMPLATES, accessSummary, type Access, type AreaGroup, type Level, type Permissions } from "@/lib/access";
+import { AREAS, TEMPLATES, accessSummary, type Access, type AreaGroup, type Level, type Permissions } from "@/lib/access";
+import { useT } from "@/lib/i18n/client";
 import { F } from "@/lib/fonts";
 
 const GROUPS: AreaGroup[] = ["People", "Operations", "Finance", "System"];
@@ -19,6 +20,19 @@ const CLEAR = "__clear__";
 export type NewPerson = { name: string; email: string };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** `text` with its first `part` in bold. */
+function withBold(text: string, part: string) {
+  const at = text.indexOf(part);
+  if (at === -1) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <strong style={{ color: "var(--text)" }}>{part}</strong>
+      {text.slice(at + part.length)}
+    </>
+  );
+}
 
 /**
  * What one team member may see and do: Full access, or a level per area.
@@ -46,6 +60,10 @@ export function AccessDialog({
   onSave?: (next: Permissions, person: NewPerson) => Promise<string | null>;
   onClose: () => void;
 }) {
+  const ta = useT("access");
+  const t = useT("settings").dialog;
+  const ts = useT("settings");
+  const tc = useT("common");
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [fullAccess, setFullAccess] = useState(initial.fullAccess);
@@ -57,7 +75,7 @@ export function AccessDialog({
   const [added, setAdded] = useState<NewPerson | null>(null);
   const [copied, setCopied] = useState(false);
   const locked = readOnly || busy;
-  const who = create ? person.name.trim() || "the new member" : name;
+  const who = create ? person.name.trim() || t.newMember : name;
 
   useEffect(() => {
     const d = ref.current;
@@ -73,7 +91,7 @@ export function AccessDialog({
     if (!onSave || readOnly) return onClose();
     if (!changed) return onClose();
     const typed = { name: person.name.trim().replace(/\s+/g, " "), email: person.email.trim().toLowerCase() };
-    if (create && !EMAIL.test(typed.email)) return setError("Enter a valid email address.");
+    if (create && !EMAIL.test(typed.email)) return setError(ts.errors.invalidEmail);
     setBusy(true);
     setError(null);
     const err = await onSave({ fullAccess, access }, typed);
@@ -97,8 +115,8 @@ export function AccessDialog({
     setTemplate(v);
     if (v === CLEAR) setAccess({});
     else {
-      const t = TEMPLATES.find((x) => x.name === v);
-      if (t) setAccess({ ...t.access });
+      const tpl = TEMPLATES.find((x) => x.name === v);
+      if (tpl) setAccess({ ...tpl.access });
     }
   };
 
@@ -138,15 +156,15 @@ export function AccessDialog({
         >
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 id={titleId} style={{ margin: 0, font: `700 19px ${F.display}`, letterSpacing: "-.015em" }}>
-              {added ? `${added.name} is on the team` : create ? "Add a team member" : `Access for ${name}`}
+              {added ? t.addedTitle(added.name) : create ? t.addTitle : t.accessTitle(name)}
             </h2>
             <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-              {added ? "One more step before they can sign in" : accessSummary({ fullAccess, access })}
+              {added ? t.oneMoreStep : accessSummary({ fullAccess, access }, ta)}
             </div>
           </div>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={tc.close}
             onClick={onClose}
             disabled={busy}
             style={{
@@ -180,12 +198,10 @@ export function AccessDialog({
             <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 12 }}>
               {[
                 {
-                  title: "Create their sign-in account in Supabase",
+                  title: t.step1Title,
                   body: (
                     <>
-                      Open Authentication → Users → Add user → Send invitation, and use{" "}
-                      <strong style={{ color: "var(--text)" }}>{added.email}</strong>. They get an email to set their password. The portal
-                      cannot create sign-in accounts itself.
+                      {withBold(t.step1Body(added.email), added.email)}
                       <div style={{ marginTop: 8 }}>
                         <button
                           type="button"
@@ -201,19 +217,19 @@ export function AccessDialog({
                             cursor: "pointer",
                           }}
                         >
-                          {copied ? "Email copied" : "Copy email"}
+                          {copied ? t.emailCopied : t.copyEmail}
                         </button>
                       </div>
                     </>
                   ),
                 },
                 {
-                  title: "They sign in and set up their authenticator app",
-                  body: "The first time they sign in, the portal asks them to link an authenticator app for two-step sign-in.",
+                  title: t.step2Title,
+                  body: t.step2Body,
                 },
                 {
-                  title: "Adjust their access whenever you like",
-                  body: "Use Edit access on their row in the team list. Their access works from their next page load.",
+                  title: t.step3Title,
+                  body: t.step3Body,
                 },
               ].map((step, i) => (
                 <li key={step.title} style={{ display: "flex", gap: 12 }}>
@@ -256,7 +272,7 @@ export function AccessDialog({
             {create && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
                 <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>
-                  Full name
+                  {t.fullName}
                   <input
                     className="fld"
                     autoFocus
@@ -271,7 +287,7 @@ export function AccessDialog({
                   />
                 </label>
                 <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>
-                  Work email
+                  {t.workEmail}
                   <input
                     className="fld"
                     type="email"
@@ -284,7 +300,7 @@ export function AccessDialog({
                       setPerson((p) => ({ ...p, email: e.target.value }));
                     }}
                   />
-                  <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>They sign in with this address.</span>
+                  <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>{t.emailHint}</span>
                 </label>
               </div>
             )}
@@ -312,8 +328,8 @@ export function AccessDialog({
                 checked={fullAccess}
                 onChange={setFullAccess}
                 disabled={locked}
-                label={<span style={{ fontWeight: 600 }}>Full access</span>}
-                hint="Everything in the portal, including the team, their access, company details and the activity log."
+                label={<span style={{ fontWeight: 600 }}>{ta.fullAccess}</span>}
+                hint={t.fullAccessHint}
               />
             </div>
 
@@ -323,30 +339,31 @@ export function AccessDialog({
             >
               {!readOnly && (
                 <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text2)" }}>Start from</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text2)" }}>{t.startFrom}</span>
                   <Select
-                    ariaLabel="Start from a template"
+                    ariaLabel={t.startFromLabel}
                     height={38}
                     width={240}
                     value={template}
                     disabled={locked || fullAccess}
                     onChange={startFrom}
                     options={[
-                      { value: PICK, label: "Choose a starting point…" },
-                      ...TEMPLATES.map((t) => ({ value: t.name, label: t.name })),
-                      { value: CLEAR, label: "No access anywhere" },
+                      { value: PICK, label: t.pick },
+                      ...TEMPLATES.map((tpl) => ({ value: tpl.name, label: ta.templates[tpl.name].name })),
+                      { value: CLEAR, label: t.clear },
                     ]}
                   />
                   <span style={{ fontSize: 12.5, color: "var(--muted)", flex: "1 1 200px" }}>
-                    {TEMPLATES.find((t) => t.name === template)?.text ?? "Fills in the areas below; change any of them after."}
+                    {(TEMPLATES.some((tpl) => tpl.name === template) ? ta.templates[template as (typeof TEMPLATES)[number]["name"]].text : null) ??
+                      t.pickHint}
                   </span>
                 </div>
               )}
 
               {GROUPS.map((g) => (
-                <section key={g} aria-label={g}>
+                <section key={g} aria-label={ta.groups[g]}>
                   <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".08em", color: "var(--faint)", margin: "4px 0 6px" }}>
-                    {g.toUpperCase()}
+                    {ta.groups[g].toUpperCase()}
                   </div>
                   <div style={{ border: "1px solid var(--line)", borderRadius: 16, overflow: "hidden" }}>
                     {AREAS.filter((a) => a.group === g).map((a, i) => {
@@ -365,12 +382,12 @@ export function AccessDialog({
                           }}
                         >
                           <div style={{ flex: "1 1 160px", minWidth: 0 }}>
-                            <div style={{ fontSize: 14, fontWeight: 600 }}>{a.label}</div>
-                            <div style={{ fontSize: 12.5, lineHeight: 1.4, color: "var(--muted)", marginTop: 2 }}>{a.hint}</div>
+                            <div style={{ fontSize: 14, fontWeight: 600 }}>{ta.areas[a.key].label}</div>
+                            <div style={{ fontSize: 12.5, lineHeight: 1.4, color: "var(--muted)", marginTop: 2 }}>{ta.areas[a.key].hint}</div>
                           </div>
                           <div style={{ width: 456, maxWidth: "100%", flex: "none" }}>
                             <Segmented
-                              label={`${a.label} for ${who}`}
+                              label={t.areaFor(ta.areas[a.key].label, who)}
                               height={36}
                               disabled={locked || fullAccess}
                               value={String(value)}
@@ -378,7 +395,7 @@ export function AccessDialog({
                                 setTemplate(PICK);
                                 setAccess((cur) => ({ ...cur, [a.key]: Number(v) as Level }));
                               }}
-                              options={levels.map((l) => ({ value: String(l), label: LEVEL_LABEL[l] }))}
+                              options={levels.map((l) => ({ value: String(l), label: ta.levels[l] }))}
                             />
                           </div>
                         </div>
@@ -414,7 +431,7 @@ export function AccessDialog({
               cursor: "pointer",
             }}
           >
-            {readOnly ? "Close" : added ? "Done" : "Cancel"}
+            {readOnly ? tc.close : added ? tc.done : tc.cancel}
           </button>
           {!readOnly && !added && (
             <button
@@ -433,7 +450,7 @@ export function AccessDialog({
                 opacity: busy || !changed ? 0.6 : 1,
               }}
             >
-              {create ? (busy ? "Adding…" : "Add member") : "Save access"}
+              {create ? (busy ? t.adding : t.add) : t.save}
             </button>
           )}
         </div>

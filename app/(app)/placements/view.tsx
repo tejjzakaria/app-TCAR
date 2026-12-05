@@ -16,6 +16,9 @@ import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { matches } from "@/lib/search";
 import { F } from "@/lib/fonts";
+import { useFormat, useT } from "@/lib/i18n/client";
+import type { Formatters } from "@/lib/i18n/format";
+import type { Messages } from "@/lib/i18n/messages";
 import type { FieldValue } from "@/lib/tables/types";
 import styles from "./styles.module.css";
 
@@ -27,7 +30,6 @@ type Win = { y: number; m: number };
 
 const SPAN = 18;
 const BACK = 11;
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** The timeline window for a given "today" (ISO date). */
 const windowOf = (today: string): Win => {
@@ -37,7 +39,8 @@ const windowOf = (today: string): Win => {
 /** Month offset of `[y, m, d]` from the start of the window. */
 const idx = (w: Win, [y, m, d]: Ymd) => (y - w.y) * 12 + (m - w.m) + (d - 1) / 30;
 const pct = (v: number) => ((Math.max(0, Math.min(SPAN, v)) / SPAN) * 100).toFixed(2) + "%";
-const lbl = (a: Ymd | null) => (a ? `${a[2]} ${MON[a[1] - 1]} ${a[0]}` : "Ongoing");
+/** "3 Mar 2026" / "3 mrt 2026", or "Ongoing" without a date. */
+const lbl = (a: Ymd | null, f: Formatters, t: Messages<"placements">) => (a ? `${a[2]} ${f.monthShort(a[1] - 1)} ${a[0]}` : t.ongoing);
 /** Month `i` of the window as [year, month]. */
 const monthAt = (w: Win, i: number): [number, number] => {
   const t = w.y * 12 + (w.m - 1) + i;
@@ -45,19 +48,20 @@ const monthAt = (w: Win, i: number): [number, number] => {
 };
 
 /** Month initials for the header; a January after the first column shows the year, the current month is highlighted. */
-const monthHead = (w: Win) =>
+const monthHead = (w: Win, f: Formatters) =>
   Array.from({ length: SPAN }, (_, i) => {
     const [y, m] = monthAt(w, i);
     return {
-      l: i > 0 && m === 1 ? String(y).slice(2) : MON[m - 1][0],
+      l: i > 0 && m === 1 ? String(y).slice(2) : f.monthShort(m - 1)[0].toUpperCase(),
       c: i === BACK ? "var(--text)" : "var(--faint)",
     };
   });
 
-const rangeLabel = (w: Win) => {
+/** "Timeline runs Jan 2026 to Jun 2027" */
+const rangeLabel = (w: Win, f: Formatters, t: Messages<"placements">) => {
   const [y1, m1] = monthAt(w, 0);
   const [y2, m2] = monthAt(w, SPAN - 1);
-  return `${MON[m1 - 1]} ${y1} to ${MON[m2 - 1]} ${y2}`;
+  return t.timelineRuns(`${f.monthShort(m1 - 1)} ${y1}`, `${f.monthShort(m2 - 1)} ${y2}`);
 };
 
 const ONGOING_FILL = "repeating-linear-gradient(135deg, var(--bar) 0 3px, #B7E2C2 3px 6px)";
@@ -65,21 +69,19 @@ const ONGOING_FILL = "repeating-linear-gradient(135deg, var(--bar) 0 3px, #B7E2C
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
 
 export type StatusKey = "active" | "starting" | "ending" | "ended";
-const STATUS: Record<StatusKey, { status: string; icon: string; bg: string; fg: string }> = {
-  active: { status: "Active", icon: "✓", bg: "var(--ok-bg)", fg: "var(--ok)" },
+const STATUS: Record<StatusKey, { icon: string; bg: string; fg: string }> = {
+  active: { icon: "✓", bg: "var(--ok-bg)", fg: "var(--ok)" },
   starting: {
-    status: "Starting",
     icon: "→",
     bg: "var(--info-bg)",
     fg: "var(--info)",
   },
   ending: {
-    status: "Ending soon",
     icon: "◷",
     bg: "var(--warn-bg)",
     fg: "var(--warn)",
   },
-  ended: { status: "Ended", icon: "×", bg: "var(--chip)", fg: "var(--text2)" },
+  ended: { icon: "×", bg: "var(--chip)", fg: "var(--text2)" },
 };
 
 export type Placement = {
@@ -105,7 +107,7 @@ export type PlacementsData = {
 };
 
 /** Row view-models (bar position, labels, initials) for a timeline window. */
-const toRows = (placements: Placement[], w: Win) =>
+const toRows = (placements: Placement[], w: Win, f: Formatters, t: Messages<"placements">) =>
   placements.map((p) => {
     const a = idx(w, p.start);
     const b = p.end ? idx(w, p.end) : SPAN;
@@ -113,8 +115,9 @@ const toRows = (placements: Placement[], w: Win) =>
     return {
       ...p,
       ...STATUS[p.k],
-      startL: lbl(p.start),
-      endL: lbl(p.end),
+      status: t.status[p.k],
+      startL: lbl(p.start, f, t),
+      endL: lbl(p.end, f, t),
       ini: p.name
         .split(" ")
         .map((x) => x[0])
@@ -123,7 +126,7 @@ const toRows = (placements: Placement[], w: Win) =>
       left: pct(l),
       width: pct(Math.max(0.25, b - l)),
       fill: p.end ? "var(--bar)" : ONGOING_FILL,
-      tip: `${p.name}: ${lbl(p.start)} to ${lbl(p.end)}`,
+      tip: t.tip(p.name, lbl(p.start, f, t), lbl(p.end, f, t)),
     };
   });
 
@@ -146,6 +149,10 @@ const legendItem = {
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function PlacementsView({ placements, counts, today }: PlacementsData) {
+  const t = useT("placements");
+  const tc = useT("common");
+  const page = useT("pages").app.placements;
+  const fmt = useFormat();
   const [tab, setTab] = useState<StatusKey>("active");
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState("all");
@@ -154,18 +161,18 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
   const win = windowOf(today);
   const year = today.slice(0, 4);
   const todayAt = pct(idx(win, [+today.slice(0, 4), +today.slice(5, 7), +today.slice(8, 10)]));
-  const months = monthHead(win);
+  const months = monthHead(win, fmt);
   const tabs: { id: StatusKey; label: string }[] = [
-    { id: "active", label: "Active" },
-    { id: "starting", label: "Starting soon" },
-    { id: "ending", label: "Ending soon" },
-    { id: "ended", label: `Ended in ${year}` },
+    { id: "active", label: t.tabs.active },
+    { id: "starting", label: t.tabs.starting },
+    { id: "ending", label: t.tabs.ending },
+    { id: "ended", label: t.tabs.ended(year) },
   ];
   const tiles = [
-    { value: String(counts.active), label: "Active placements" },
-    { value: String(counts.starting), label: "Starting soon" },
-    { value: String(counts.ending), label: "Ending soon" },
-    { value: String(counts.ended), label: `Ended in ${year}` },
+    { value: String(counts.active), label: t.tiles.active },
+    { value: String(counts.starting), label: t.tiles.starting },
+    { value: String(counts.ending), label: t.tiles.ending },
+    { value: String(counts.ended), label: t.tiles.ended(year) },
   ];
 
   const partnerNames = [...new Set(placements.map((p) => p.partner))].sort((a, b) => a.localeCompare(b));
@@ -176,9 +183,11 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
         (tab === "active" ? p.k === "active" || p.k === "ending" : tab === "ended" ? p.endedThisYear : p.k === tab) &&
         (partner === "all" || p.partner === partner) &&
         (kind === "all" || p.type === kind) &&
-        matches(q, p.name, p.partner, p.type, STATUS[p.k].status),
+        matches(q, p.name, p.partner, p.type, t.status[p.k]),
     ),
     win,
+    fmt,
+    t,
   );
   const { rows: pageRows, bar } = usePagination(rows, { storageKey: "placements", resetKey: `${tab}|${partner}|${kind}|${q}` });
   const kit = useRowKit<Row>({
@@ -191,7 +200,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
 
   return (
     <>
-      <Topbar eyebrow="WORK" heading="Placements" />
+      <Topbar eyebrow={page.eyebrow} heading={page.heading} />
 
       <div
         className="tiles"
@@ -201,9 +210,9 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
           gap: 16,
         }}
       >
-        {tiles.map((t) => (
+        {tiles.map((tile) => (
           <div
-            key={t.label}
+            key={tile.label}
             className="glass lift"
             style={{
               borderRadius: 22,
@@ -222,9 +231,9 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                   color: "var(--text)",
                 }}
               >
-                <CountUp value={t.value} />
+                <CountUp value={tile.value} />
               </div>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.label}</div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{tile.label}</div>
             </div>
           </div>
         ))}
@@ -241,7 +250,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
       >
         <div
           role="tablist"
-          aria-label="Placement status"
+          aria-label={t.tabsLabel}
           style={{
             display: "flex",
             gap: 4,
@@ -277,23 +286,23 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
           })}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <SearchBox label="Search placements" placeholder="Driver or partner…" height={40} width={210} value={q} onChange={setQ} />
+          <SearchBox label={t.searchLabel} placeholder={t.searchPlaceholder} height={40} width={210} value={q} onChange={setQ} />
           <Select
             variant="pill"
-            label="Partner"
+            label={t.partner}
             height={40}
             value={partner}
             onChange={setPartner}
-            options={[{ value: "all", label: "All partners" }, ...partnerNames.map((n) => ({ value: n, label: n }))]}
+            options={[{ value: "all", label: t.allPartners }, ...partnerNames.map((n) => ({ value: n, label: n }))]}
           />
           <Select
             variant="pill"
-            label="Contract"
+            label={t.contract}
             height={40}
             value={kind}
             onChange={(v) => setKind(v as typeof kind)}
             options={[
-              { value: "all", label: "All" },
+              { value: "all", label: tc.all },
               { value: "Agency", label: "Agency" },
               { value: "Fixed-term", label: "Fixed-term" },
             ]}
@@ -318,7 +327,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                 background: "var(--bar)",
               }}
             />
-            Fixed end date
+            {t.legend.fixed}
           </span>
           <span style={legendItem}>
             <span
@@ -330,11 +339,11 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                 background: ONGOING_FILL,
               }}
             />
-            Ongoing
+            {t.legend.ongoing}
           </span>
           <span style={legendItem}>
             <span aria-hidden="true" style={{ width: 2, height: 14, background: "var(--text)" }} />
-            Today
+            {t.legend.today}
           </span>
         </div>
       </div>
@@ -368,11 +377,11 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                   background: "var(--head)",
                 }}
               >
-                <th style={{ fontWeight: 500, padding: "10px 16px" }}>Driver</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Partner · depot</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Type</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Start</th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>End</th>
+                <th style={{ fontWeight: 500, padding: "10px 16px" }}>{t.cols.driver}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.partnerDepot}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.type}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.start}</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.end}</th>
                 <th style={{ fontWeight: 500, padding: "10px 8px", width: 300 }}>
                   <div
                     style={{
@@ -388,9 +397,9 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                     ))}
                   </div>
                 </th>
-                <th style={{ fontWeight: 500, padding: "10px 8px" }}>Status</th>
+                <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.status}</th>
                 <th style={{ width: 46 }}>
-                  <span className="sr-only-tc">Actions</span>
+                  <span className="sr-only-tc">{t.cols.actions}</span>
                 </th>
               </tr>
             </thead>
@@ -401,14 +410,14 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                   icon={ICONS.placements}
                   title={
                     q.trim()
-                      ? `No placements match "${q.trim()}"`
+                      ? t.empty.match(q.trim())
                       : narrowed
-                        ? "No placements with these filters"
+                        ? t.empty.filtered
                         : {
-                            active: "No active placements",
-                            starting: "No placements starting soon",
-                            ending: "No placements ending soon",
-                            ended: `No placements ended in ${year}`,
+                            active: t.empty.active,
+                            starting: t.empty.starting,
+                            ending: t.empty.ending,
+                            ended: t.empty.ended(year),
                           }[tab]
                   }
                   action={
@@ -420,20 +429,20 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                           setKind("all");
                         }}
                       >
-                        Clear search and filters
+                        {t.empty.clear}
                       </EmptyAction>
                     ) : tab !== "active" ? (
-                      <EmptyAction onClick={() => setTab("active")}>Show active placements</EmptyAction>
+                      <EmptyAction onClick={() => setTab("active")}>{t.empty.showActive}</EmptyAction>
                     ) : undefined
                   }
                 >
                   {narrowed
-                    ? "Try another name or partner, or clear the filters."
+                    ? t.empty.narrowedBody
                     : tab === "active"
-                      ? "When a driver starts at a partner depot, the placement shows up here."
+                      ? t.empty.activeBody
                       : tab === "ended"
-                        ? "Placements that finished this year show up here."
-                        : "Placements that start or end in the coming weeks show up here."}
+                        ? t.empty.endedBody
+                        : t.empty.soonBody}
                 </EmptyRow>
               )}
               {kit.visible(pageRows).map((r) => (
@@ -539,8 +548,8 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
         </div>
         <Pagination
           {...bar}
-          noun="placements"
-          note={<> · Timeline runs {rangeLabel(win)}</>}
+          noun={t.noun}
+          note={<> · {rangeLabel(win, fmt, t)}</>}
           extra={
             <button
               type="button"
@@ -554,7 +563,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                 cursor: "pointer",
               }}
             >
-              Export list
+              {t.exportList}
             </button>
           }
         />

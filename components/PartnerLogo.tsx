@@ -62,9 +62,9 @@ export function PartnerLogo({ id, name, size = 40 }: Props) {
         padding: `${Math.round(size * 0.12)}px 0`,
       }}
     >
-      {/* Static SVG from /public: next/image adds nothing here. */}
+      {/* Static SVG from /public: next/image adds nothing here. The wordmark reads as the partner's name, so that is its alt text. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={`${name} logo`} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+      <img src={src} alt={name} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
     </span>
   );
 }

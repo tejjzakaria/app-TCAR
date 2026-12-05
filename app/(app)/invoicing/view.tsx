@@ -16,7 +16,9 @@ import { EmptyAction, EmptyRow } from "@/components/EmptyState";
 import { ICONS } from "@/components/Icon";
 import { PartnerLogo } from "@/components/PartnerLogo";
 import { useRowKit } from "@/components/table/useRowKit";
+import { eur } from "@/lib/dates";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import type { FieldValue } from "@/lib/tables/types";
 import { StatementsTab, type StatementsData } from "./statements";
 import styles from "./styles.module.css";
@@ -55,10 +57,11 @@ export type InvoicingData = {
   week: { no: number; range: string };
 };
 
-const STATUS: Record<StatusKey, { label: string; icon: string; bg: string; fg: string }> = {
+// Draft, sent and paid are stored statuses and stay English; "Overdue" is worked out here and translated (label null).
+const STATUS: Record<StatusKey, { label: string | null; icon: string; bg: string; fg: string }> = {
   sent: { label: "Sent", icon: "→", bg: "var(--info-bg)", fg: "var(--info)" },
   overdue: {
-    label: "Overdue",
+    label: null,
     icon: "!",
     bg: "var(--crit-bg)",
     fg: "var(--crit)",
@@ -67,13 +70,7 @@ const STATUS: Record<StatusKey, { label: string; icon: string; bg: string; fg: s
   draft: { label: "Draft", icon: "○", bg: "var(--chip)", fg: "var(--text2)" },
 };
 
-const TABS: { id: TabKey; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "draft", label: "Draft" },
-  { id: "sent", label: "Sent" },
-  { id: "overdue", label: "Overdue" },
-  { id: "paid", label: "Paid" },
-];
+const TABS: TabKey[] = ["all", "draft", "sent", "overdue", "paid"];
 
 const CUBE = (
   <svg viewBox="0 0 28 28" aria-hidden="true" style={{ width: 28, height: 28, flex: "none" }}>
@@ -89,16 +86,15 @@ const td: CSSProperties = { padding: "12px 8px" };
 // ── View ──────────────────────────────────────────────────────────────────
 
 type Section = "invoices" | "statements";
-const SECTIONS: { id: Section; label: string }[] = [
-  { id: "invoices", label: "Issued invoices" },
-  { id: "statements", label: "Partner statements" },
-];
+const SECTIONS: Section[] = ["invoices", "statements"];
 
 export function InvoicingView({
   statements,
   initialTab,
   ...invoicing
 }: InvoicingData & { statements: StatementsData; initialTab: Section }) {
+  const t = useT("invoicing");
+  const pages = useT("pages");
   const [section, setSection] = useState<Section>(initialTab);
   // Follow the URL when it changes (opening a statement, going back).
   const [lastInitial, setLastInitial] = useState(initialTab);
@@ -115,22 +111,22 @@ export function InvoicingView({
 
   return (
     <>
-      <Topbar eyebrow="ADMIN" heading="Invoicing" />
+      <Topbar eyebrow={pages.app.invoicing.eyebrow} heading={pages.app.invoicing.heading} />
 
       <div
         role="tablist"
-        aria-label="Invoicing sections"
+        aria-label={t.sectionsLabel}
         style={{ display: "flex", gap: 4, padding: 4, borderRadius: 14, background: "var(--chip)", alignSelf: "flex-start" }}
       >
-        {SECTIONS.map((sc) => {
-          const sel = section === sc.id;
+        {SECTIONS.map((id) => {
+          const sel = section === id;
           return (
             <button
-              key={sc.id}
+              key={id}
               type="button"
               role="tab"
               aria-selected={sel}
-              onClick={() => pick(sc.id)}
+              onClick={() => pick(id)}
               style={{
                 height: 36,
                 padding: "0 16px",
@@ -147,8 +143,8 @@ export function InvoicingView({
                 transition: "background-color .2s, color .2s",
               }}
             >
-              {sc.label}
-              {sc.id === "statements" && statements.list.length > 0 && (
+              {id === "statements" ? t.partnerStatements : t.issuedInvoices}
+              {id === "statements" && statements.list.length > 0 && (
                 <span
                   style={{
                     fontSize: 11,
@@ -173,6 +169,9 @@ export function InvoicingView({
 }
 
 function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: InvoicingData) {
+  const t = useT("invoicing");
+  const tc = useT("common");
+  const statusLabel = (k: StatusKey) => STATUS[k].label ?? t.overdue;
   const [tab, setTab] = useState<TabKey>("all");
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState("all");
@@ -184,7 +183,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
       (r) =>
         (tab === "all" || r.k === tab) &&
         (partner === "all" || r.partner === partner) &&
-        matches(q, r.no, r.partner, r.period, r.amount, r.due, STATUS[r.k].label),
+        matches(q, r.no, r.partner, r.period, r.amount, r.due, statusLabel(r.k)),
     );
   const narrowed = q.trim() !== "" || partner !== "all";
   const { rows: pageRows, bar } = usePagination(rows, { storageKey: "invoices", resetKey: `${tab}|${partner}|${q}` });
@@ -200,14 +199,14 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
         }}
       >
         {[
-          { key: "outstanding", value: outstanding, label: <>Outstanding</> },
+          { key: "outstanding", value: outstanding, label: <>{t.outstanding}</> },
           { key: "overdue", value: overdue.value, label: <>{overdue.label}</> },
           {
             key: "billed",
-            value: billed?.value ?? "€0",
+            value: billed?.value ?? eur(0),
             label: billed ? (
               <>
-                Billed in {billed.month}
+                {t.billedIn(billed.month)}
                 {billed.badge && (
                   <>
                     {" "}
@@ -227,7 +226,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                 )}
               </>
             ) : (
-              <>Nothing billed yet</>
+              <>{t.nothingBilled}</>
             ),
           },
         ].map((t) => (
@@ -273,7 +272,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
           >
             <div
               role="tablist"
-              aria-label="Invoice status"
+              aria-label={t.statusLabel}
               style={{
                 display: "flex",
                 gap: 4,
@@ -282,15 +281,15 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                 background: "var(--chip)",
               }}
             >
-              {TABS.map((tb) => {
-                const sel = tab === tb.id;
+              {TABS.map((id) => {
+                const sel = tab === id;
                 return (
                   <button
-                    key={tb.id}
+                    key={id}
                     type="button"
                     role="tab"
                     aria-selected={sel}
-                    onClick={() => setTab(tb.id)}
+                    onClick={() => setTab(id)}
                     style={{
                       height: 34,
                       padding: "0 12px",
@@ -303,21 +302,28 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                       boxShadow: sel ? "0 1px 3px rgba(0,0,0,.1)" : "none",
                     }}
                   >
-                    {tb.label}
+                    {id === "all" ? tc.all : statusLabel(id)}
                   </button>
                 );
               })}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <SearchBox label="Search invoices" placeholder="Number, partner, period…" height={36} width={210} value={q} onChange={setQ} />
+              <SearchBox
+                label={t.searchInvoices}
+                placeholder={t.searchInvoicesPlaceholder}
+                height={36}
+                width={210}
+                value={q}
+                onChange={setQ}
+              />
               {partnerNames.length > 1 && (
                 <Select
                   variant="pill"
-                  label="Partner"
+                  label={t.partner}
                   height={36}
                   value={partner}
                   onChange={setPartner}
-                  options={[{ value: "all", label: "All partners" }, ...partnerNames.map((n) => ({ value: n, label: n }))]}
+                  options={[{ value: "all", label: t.allPartners }, ...partnerNames.map((n) => ({ value: n, label: n }))]}
                   style={{ background: "transparent" }}
                 />
               )}
@@ -333,7 +339,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                   color: "var(--green)",
                 }}
               >
-                Download all as PDF
+                {t.downloadAll}
               </button>
             </div>
           </div>
@@ -356,14 +362,14 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                     background: "var(--head)",
                   }}
                 >
-                  <th style={{ ...th, padding: "10px 16px" }}>Invoice</th>
-                  <th style={th}>Partner</th>
-                  <th style={th}>Period</th>
-                  <th style={{ ...th, textAlign: "right" }}>Amount</th>
-                  <th style={th}>Due</th>
-                  <th style={th}>Status</th>
+                  <th style={{ ...th, padding: "10px 16px" }}>{t.colInvoice}</th>
+                  <th style={th}>{t.partner}</th>
+                  <th style={th}>{t.colPeriod}</th>
+                  <th style={{ ...th, textAlign: "right" }}>{t.colAmount}</th>
+                  <th style={th}>{t.colDue}</th>
+                  <th style={th}>{t.colStatus}</th>
                   <th style={{ ...th, width: 46, padding: "10px 12px 10px 4px" }}>
-                    <span className="sr-only-tc">Actions</span>
+                    <span className="sr-only-tc">{tc.actions}</span>
                   </th>
                 </tr>
               </thead>
@@ -374,10 +380,10 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                     icon={ICONS.invoicing}
                     title={
                       q.trim()
-                        ? `No invoices match "${q.trim()}"`
+                        ? t.noInvoicesMatch(q.trim())
                         : tab === "all" && !narrowed
-                          ? "No invoices yet"
-                          : `No ${tab === "all" ? "" : `${tab} `}invoices${partner !== "all" ? ` for ${partner}` : ""}`
+                          ? t.noInvoicesYet
+                          : t.noInvoicesFiltered(tab === "all" ? null : statusLabel(tab), partner !== "all" ? partner : null)
                     }
                     action={
                       tab !== "all" || narrowed ? (
@@ -388,16 +394,12 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                             setPartner("all");
                           }}
                         >
-                          {narrowed ? "Clear search and filters" : "Show all invoices"}
+                          {narrowed ? t.clearSearchFilters : t.showAllInvoices}
                         </EmptyAction>
                       ) : undefined
                     }
                   >
-                    {narrowed
-                      ? "Try another number or partner, or clear the filters."
-                      : tab === "all"
-                        ? "Invoices you send to partners show up here."
-                        : "No invoice has this status right now."}
+                    {narrowed ? t.tryAnotherInvoice : tab === "all" ? t.invoicesShowUp : t.noInvoiceWithStatus}
                   </EmptyRow>
                 )}
                 {pageRows.map((r) => {
@@ -457,7 +459,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                             }}
                           >
                             <span aria-hidden="true">{st.icon}</span>
-                            {st.label}
+                            {statusLabel(r.k)}
                           </span>,
                         )}
                       </td>
@@ -468,7 +470,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
               </tbody>
             </table>
           </div>
-          {rows.length > 0 && <Pagination {...bar} noun="invoices" />}
+          {rows.length > 0 && <Pagination {...bar} noun={t.invoicesNoun} />}
           {kit.dialogs}
         </section>
 
@@ -485,8 +487,8 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{billed ? `Billed in ${billed.month}` : "Billed per partner"}</h2>
-            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>{billed ? billed.sub : "No invoices issued yet"}</div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{billed ? t.billedIn(billed.month) : t.billedPerPartner}</h2>
+            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>{billed ? billed.sub : t.noInvoicesIssued}</div>
           </div>
           {bars.map((b, i) => (
             <div key={b.name} title={b.tip} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -539,8 +541,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
               color: "var(--text2)",
             }}
           >
-            <b style={{ color: "var(--text)" }}>Week {week.no} invoices</b> can be created once hours for {week.range} are approved on the
-            Hours page.
+            <b style={{ color: "var(--text)" }}>{t.weekInvoices(week.no)}</b> {t.weekInvoicesRest(week.range)}
           </div>
         </aside>
       </div>

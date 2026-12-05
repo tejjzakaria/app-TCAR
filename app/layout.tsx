@@ -6,6 +6,9 @@
 
 import type { Metadata } from "next";
 import { Geist_Mono, Inter, Unbounded } from "next/font/google";
+import { LocaleProvider } from "@/lib/i18n/client";
+import { LOCALE_SCRIPT } from "@/lib/i18n/locale";
+import { getLocale } from "@/lib/i18n/server";
 import "./globals.css";
 
 const display = Unbounded({
@@ -38,12 +41,17 @@ export const metadata: Metadata = {
 const themeScript = `try{var t=localStorage.getItem("tc-theme");if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // Not awaited: pages read it inside their <Suspense>, so the shell stays prerendered.
+  const locale = getLocale();
   return (
+    // lang is set before first paint by LOCALE_SCRIPT, from the language cookie.
     <html lang="en" suppressHydrationWarning className={`tc ${display.variable} ${body.variable} ${mono.variable}`}>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: LOCALE_SCRIPT + themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <LocaleProvider locale={locale}>{children}</LocaleProvider>
+      </body>
     </html>
   );
 }

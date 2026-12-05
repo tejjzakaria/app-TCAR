@@ -6,26 +6,23 @@
 
 import "server-only";
 import { may } from "@/lib/access";
-import { addDays, daysBetween, eur, fmtDate, fmtDayMonth, fmtWeekdayDay, initials, todayIso, weekday } from "@/lib/dates";
+import { addDays, dayOfWeek, daysBetween, eur, initials, num, todayIso } from "@/lib/dates";
 import { docLabel } from "@/lib/documents";
 import { fetchAll, fetchAllParallel } from "@/lib/fetch-all";
+import type { Trend } from "@/lib/i18n/en/dashboard";
+import type { Formatters } from "@/lib/i18n/format";
+import type { Messages } from "@/lib/i18n/messages";
+import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import type { DocKind, ExpiringData, ExpiringDoc } from "./expiring";
 import type { Bucket, Count, DashboardData, Insight, Kpi, PartnerShare, RangeKey, RangeStats, RouteRow, Series, Snapshot } from "./types";
 
 // ── Calendar helpers ──────────────────────────────────────────────────────
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const WEEKDAYS: Record<string, string> = {
-  Sun: "Sunday",
-  Mon: "Monday",
-  Tue: "Tuesday",
-  Wed: "Wednesday",
-  Thu: "Thursday",
-  Fri: "Friday",
-  Sat: "Saturday",
-};
-const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+type T = Messages<"dashboard">;
+
+/** Days of the week, Monday first (0 = Sunday, as dayOfWeek gives them). */
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 /** "2026-12-01" shifted by `n` months, always the first of the month. */
 function monthStart(iso: string, n = 0) {
@@ -40,9 +37,6 @@ function addMonths(iso: string, n: number) {
   const day = Math.min(+iso.slice(8, 10), +monthEnd(first).slice(8, 10));
   return `${first.slice(0, 8)}${String(day).padStart(2, "0")}`;
 }
-const monthName = (iso: string) => MONTHS[+iso.slice(5, 7) - 1];
-/** "FRIDAY 4 DECEMBER 2026" */
-const longDate = (iso: string) => `${WEEKDAYS[weekday(iso)]} ${+iso.slice(8, 10)} ${monthName(iso)} ${iso.slice(0, 4)}`.toUpperCase();
 const min = (a: string, b: string) => (a < b ? a : b);
 
 // ── Periods ───────────────────────────────────────────────────────────────
@@ -62,15 +56,15 @@ type Spec = {
   prevBuckets: Win[];
 };
 
-function makeSpec(key: RangeKey, today: string): Spec {
+function makeSpec(key: RangeKey, today: string, t: T, f: Formatters): Spec {
   if (key === "12m") {
     const months = Array.from({ length: 12 }, (_, i) => monthStart(today, i - 11));
     const prevTo = addMonths(today, -12);
     const buckets = months.map((m) => ({
       from: m,
       to: min(monthEnd(m), today),
-      label: `${monthName(m)} ${m.slice(0, 4)}`,
-      short: monthName(m).slice(0, 3),
+      label: f.month(m.slice(0, 7)),
+      short: f.monthShort(+m.slice(5, 7) - 1),
       partial: monthEnd(m) > today,
     }));
     const prevBuckets = months.map((m) => {
@@ -81,8 +75,8 @@ function makeSpec(key: RangeKey, today: string): Spec {
     return {
       key,
       kind: "month",
-      label: "Last 12 months",
-      compare: "the 12 months before",
+      label: t.range[key].label,
+      compare: t.range[key].compare,
       cur,
       prev: { from: monthStart(today, -23), to: prevTo },
       days: daysBetween(cur.from, cur.to) + 1,
@@ -98,14 +92,14 @@ function makeSpec(key: RangeKey, today: string): Spec {
     const a = addDays(from, i * step);
     const b = addDays(a, step - 1);
     return daily
-      ? { from: a, to: b, label: fmtWeekdayDay(a), short: String(+a.slice(8, 10)) }
-      : { from: a, to: b, label: `${fmtDayMonth(a)} – ${fmtDayMonth(b)}`, short: fmtDayMonth(a) };
+      ? { from: a, to: b, label: f.weekdayDay(a), short: String(+a.slice(8, 10)) }
+      : { from: a, to: b, label: `${f.dayMonth(a)} – ${f.dayMonth(b)}`, short: f.dayMonth(a) };
   });
   return {
     key,
     kind: daily ? "day" : "week",
-    label: daily ? "Last 30 days" : "Last 90 days",
-    compare: daily ? "the 30 days before" : "the 90 days before",
+    label: t.range[key].label,
+    compare: t.range[key].compare,
     cur: { from, to: today },
     prev: { from: addDays(from, -days), to: addDays(from, -1) },
     days,
@@ -186,25 +180,13 @@ function countBy<T>(rows: T[], key: (r: T) => string | null): Count[] {
 
 // ── Words ─────────────────────────────────────────────────────────────────
 
-const int = (n: number) => Math.round(n).toLocaleString("en-US");
-const plural = (n: number, one: string, many: string) => `${int(n)} ${Math.round(n) === 1 ? one : many}`;
-const pct = (share: number) => `${Math.round(share * 100)}%`;
+const pct = (share: number) => `${num(Math.round(share * 100))}%`;
 const change = (cur: number, prev: number) => (prev > 0 ? (cur - prev) / prev : null);
-/** "up 12%" / "down 4%" / "level", for a change against the previous period. */
-const trend = (p: number) => (Math.abs(p) < 0.005 ? "level" : `${p > 0 ? "up" : "down"} ${pct(Math.abs(p))}`);
-/** "**up 12%** on the 90 days before" / "about the same as the 90 days before". */
-const against = (p: number, compare: string) => (Math.abs(p) < 0.005 ? `about the same as ${compare}` : `**${trend(p)}** on ${compare}`);
+/** Up, down or level, for a change against the previous period. */
+const trend = (p: number): Trend => (Math.abs(p) < 0.005 ? { dir: "level", pct: pct(0) } : { dir: p > 0 ? "up" : "down", pct: pct(Math.abs(p)) });
 const tone = (p: number): Insight["tone"] => (Math.abs(p) < 0.005 ? "info" : p > 0 ? "up" : "down");
-const signedInt = (n: number) => (n > 0 ? `+${int(n)}` : n < 0 ? `−${int(-n)}` : "0");
+const signedInt = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 const signedEur = (n: number) => (n > 0 ? `+${eur(n)}` : eur(n));
-
-const KIND_PLURAL: Record<string, string> = {
-  "Traffic fine": "Traffic fines",
-  Damage: "Damage charges",
-  Equipment: "Equipment charges",
-  Uniform: "Uniform charges",
-  Other: "Other charges",
-};
 
 // ── Rows ──────────────────────────────────────────────────────────────────
 
@@ -258,9 +240,9 @@ const OPEN_CHARGE = new Set(["Open", "Deducting", "Disputed"]);
 
 const n = (v: number | string | null | undefined) => Number(v ?? 0) || 0;
 const when = <T>(ok: boolean, load: () => PromiseLike<T[]>): Promise<T[]> => (ok ? Promise.resolve(load()) : Promise.resolve([]));
-function rowsOf<T>(res: { data: unknown; error: { message: string } | null }, what: string): T[] {
-  if (res.error) throw new Error(`Could not load ${what}: ${res.error.message}`);
-  return (res.data ?? []) as T[];
+function rowsOf<R>(res: { data: unknown; error: { message: string } | null }, what: string, t: T): R[] {
+  if (res.error) throw new Error(t.couldNotLoad(what, res.error.message));
+  return (res.data ?? []) as R[];
 }
 
 // ── Loader ────────────────────────────────────────────────────────────────
@@ -268,6 +250,7 @@ function rowsOf<T>(res: { data: unknown; error: { message: string } | null }, wh
 /** Everything the Dashboard shows, read as the signed-in user, for each period. */
 export async function loadDashboard(): Promise<DashboardData> {
   const { supabase, user } = await requireUser();
+  const [t, common, f] = await Promise.all([getT("dashboard"), getT("common"), getFormat()]);
   const today = todayIso();
   const now = new Date();
   const see = {
@@ -280,7 +263,7 @@ export async function loadDashboard(): Promise<DashboardData> {
     fleet: may(user, "fleet"),
     documents: may(user, "documents"),
   };
-  const specs = (["30d", "90d", "12m"] as const).map((k) => makeSpec(k, today));
+  const specs = (["30d", "90d", "12m"] as const).map((k) => makeSpec(k, today, t, f));
   const start = specs.reduce((a, s) => min(a, s.prev.from), today);
 
   const [work, shifts, drivers, placements, charges, payments, bank, bankLast, vehicles, assignments, docs, partners, expiringRows] =
@@ -356,7 +339,8 @@ export async function loadDashboard(): Promise<DashboardData> {
             .lte("booked_on", today)
             .order("booked_on", { ascending: false })
             .limit(1),
-          "bank transactions",
+          t.what.bankTransactions,
+          t,
         ),
       ),
       when<VehicleRow>(see.fleet, () =>
@@ -384,7 +368,7 @@ export async function loadDashboard(): Promise<DashboardData> {
           "documents",
         ),
       ),
-      when<PartnerRow>(see.work, async () => rowsOf(await supabase.from("partners").select("id, name").order("sort"), "partners")),
+      when<PartnerRow>(see.work, async () => rowsOf(await supabase.from("partners").select("id, name").order("sort"), t.what.partners, t)),
       when<ExpiringRow>(see.documents, async () =>
         rowsOf(
           await supabase
@@ -394,7 +378,8 @@ export async function loadDashboard(): Promise<DashboardData> {
             .gte("expires_on", today)
             .lte("expires_on", addDays(today, EXPIRY_WINDOW))
             .order("expires_on"),
-          "expiring documents",
+          t.what.expiringDocuments,
+          t,
         ),
       ),
     ]);
@@ -408,9 +393,9 @@ export async function loadDashboard(): Promise<DashboardData> {
 
   const snapshot: Snapshot = {
     freshness: {
-      work: lastWork ? fmtDate(lastWork) : undefined,
-      hours: lastShift ? fmtDate(lastShift) : undefined,
-      bank: lastBank ? fmtDate(lastBank) : undefined,
+      work: lastWork ? f.date(lastWork) : undefined,
+      hours: lastShift ? f.date(lastShift) : undefined,
+      bank: lastBank ? f.date(lastBank) : undefined,
     },
   };
 
@@ -461,7 +446,7 @@ export async function loadDashboard(): Promise<DashboardData> {
     snapshot.fleet = {
       active: active.length,
       byClass: countBy(active, (v) => v.vehicle_class ?? "Other"),
-      byOwnership: countBy(active, (v) => v.ownership ?? "Unknown"),
+      byOwnership: countBy(active, (v) => v.ownership ?? t.unknownOwnership),
       assigned: new Set(assignments.map((a) => a.vehicle_id).filter((id) => ids.has(id))).size,
       apkExpired: active.filter((v) => v.apk_expires_on !== null && v.apk_expires_on < today).length,
       apkSoon: active.filter((v) => v.apk_expires_on !== null && v.apk_expires_on >= today && v.apk_expires_on <= soonTo).length,
@@ -497,7 +482,7 @@ export async function loadDashboard(): Promise<DashboardData> {
       key: s.key,
       label: s.label,
       compare: s.compare,
-      span: `${fmtDayMonth(s.cur.from)} – ${fmtDate(s.cur.to)}`,
+      span: `${f.dayMonth(s.cur.from)} – ${f.date(s.cur.to)}`,
       buckets: s.buckets.map(({ label, short, partial }) => ({ label, short, partial })),
       kpis,
       insights: [],
@@ -574,7 +559,7 @@ export async function loadDashboard(): Promise<DashboardData> {
       kpis.push(
         {
           key: "revenue",
-          label: "Partner revenue",
+          label: t.kpi.revenue,
           value: revenue.total,
           prev: revenue.prevTotal || null,
           unit: "eur",
@@ -583,7 +568,7 @@ export async function loadDashboard(): Promise<DashboardData> {
         },
         {
           key: "stops",
-          label: "Stops delivered",
+          label: t.kpi.stops,
           value: stops.total,
           prev: stops.prevTotal || null,
           unit: "num",
@@ -611,11 +596,11 @@ export async function loadDashboard(): Promise<DashboardData> {
       let approved = 0;
       for (const r of shifts) {
         if (!inWin(r.work_date, s.cur)) continue;
-        totals[WEEK.indexOf(weekday(r.work_date))] += n(r.hours);
+        totals[WEEK.indexOf(dayOfWeek(r.work_date))] += n(r.hours);
         if (r.approved) approved += n(r.hours);
       }
       const occurrences = zeros(7);
-      for (let d = s.cur.from; d <= s.cur.to; d = addDays(d, 1)) occurrences[WEEK.indexOf(weekday(d))]++;
+      for (let d = s.cur.from; d <= s.cur.to; d = addDays(d, 1)) occurrences[WEEK.indexOf(dayOfWeek(d))]++;
       stats.hours = {
         hours,
         weekday: WEEK.map((day, i) => ({
@@ -629,7 +614,7 @@ export async function loadDashboard(): Promise<DashboardData> {
       kpis.push(
         {
           key: "hours",
-          label: "Hours worked",
+          label: t.kpi.hours,
           value: hours.total,
           prev: hours.prevTotal || null,
           unit: "hours",
@@ -638,7 +623,7 @@ export async function loadDashboard(): Promise<DashboardData> {
         },
         {
           key: "drivers",
-          label: "Drivers on the road",
+          label: t.kpi.drivers,
           value: onRoad.cur,
           prev: onRoad.prev || null,
           unit: "num",
@@ -680,18 +665,18 @@ export async function loadDashboard(): Promise<DashboardData> {
       if (see.drivers)
         kpis.push({
           key: "starts",
-          label: "New drivers",
+          label: t.kpi.starts,
           value: starts.total,
           prev: starts.prevTotal || null,
           unit: "num",
           spark: starts.cur,
           href: "/drivers",
-          note: `${int(leavers.total)} left`,
+          note: t.kpi.left(leavers.total),
         });
       if (see.placements)
         extra.push({
           key: "placements",
-          label: "New placements",
+          label: t.kpi.placements,
           value: placed.total,
           prev: placed.prevTotal || null,
           unit: "num",
@@ -725,7 +710,7 @@ export async function loadDashboard(): Promise<DashboardData> {
       const noData = inflow.total === 0 && outflow.total === 0;
       kpis.push({
         key: "cash",
-        label: "Net cash flow",
+        label: t.kpi.cash,
         value: round(inflow.total - outflow.total, 2),
         prev: !noData && (inflow.prevTotal || outflow.prevTotal) ? round(prevNet, 2) : null,
         unit: "eur",
@@ -734,10 +719,10 @@ export async function loadDashboard(): Promise<DashboardData> {
         empty: noData,
         note: noData
           ? lastBank
-            ? `No transactions since ${fmtDate(lastBank)}`
-            : "No transactions yet"
+            ? t.kpi.noTransactionsSince(f.date(lastBank))
+            : t.kpi.noTransactionsYet
           : lastBank && lastBank < s.cur.to
-            ? `Data up to ${fmtDate(lastBank)}`
+            ? t.kpi.dataUpTo(f.date(lastBank))
             : undefined,
       });
     }
@@ -772,7 +757,7 @@ export async function loadDashboard(): Promise<DashboardData> {
       };
       extra.push({
         key: "collected",
-        label: "Deductions collected",
+        label: t.kpi.collected,
         value: collected.total,
         prev: collected.prevTotal || null,
         unit: "eur",
@@ -783,7 +768,7 @@ export async function loadDashboard(): Promise<DashboardData> {
 
     // Six tiles at most; the extras fill in for areas this person can't see.
     kpis.push(...extra.slice(0, Math.max(0, 6 - kpis.length)));
-    stats.insights = insights(s, stats, snapshot, { lastWork, lastBank, today });
+    stats.insights = insights(s, stats, snapshot, { lastWork, lastBank, today }, t, f);
     return stats;
   };
 
@@ -791,16 +776,16 @@ export async function loadDashboard(): Promise<DashboardData> {
   const expiring: ExpiringData | null = see.documents
     ? {
         docs: expiringRows.map((d): ExpiringDoc => {
-          const name = d.driver?.full_name ?? "Unknown driver";
+          const name = d.driver?.full_name ?? common.unknownDriver;
           return {
             id: d.id,
             name,
             ini: initials(name),
-            doc: docLabel(d.doc_type, d.partner),
+            doc: docLabel(d.doc_type, d.partner, t.badge),
             kind: KIND[d.doc_type] ?? "id",
             days: daysBetween(today, d.expires_on),
-            expires: fmtDayMonth(d.expires_on),
-            weekday: weekday(d.expires_on),
+            expires: f.dayMonth(d.expires_on),
+            weekday: f.weekday(d.expires_on),
             requested: d.renewal_requested_at !== null,
           };
         }),
@@ -810,12 +795,12 @@ export async function loadDashboard(): Promise<DashboardData> {
   // ── Greeting ──
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Amsterdam", hour: "2-digit", hourCycle: "h23" }).format(now));
   const part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-  const firstName = user.name.split(/\s+/).filter(Boolean)[0] ?? "there";
+  const firstName = user.name.split(/\s+/).filter(Boolean)[0] ?? null;
   const [r30, r90, r12] = specs.map(build);
 
   return {
-    eyebrow: longDate(today),
-    heading: `Good ${part}, ${firstName}`,
+    eyebrow: f.longDate(today).toUpperCase(),
+    heading: t.greeting(part, firstName),
     ranges: { "30d": r30, "90d": r90, "12m": r12 },
     snapshot,
     expiring,
@@ -830,9 +815,12 @@ function insights(
   r: RangeStats,
   snap: Snapshot,
   { lastWork, lastBank, today }: { lastWork: string | null; lastBank: string | null; today: string },
+  t: T,
+  f: Formatters,
 ): Insight[] {
   const out: (Insight & { rank: number })[] = [];
   const add = (rank: number, i: Insight) => out.push({ ...i, rank });
+  const m = t.insight;
 
   // Partner work
   if (r.work) {
@@ -841,10 +829,7 @@ function insights(
     if (revenue.total !== 0 || revenue.prevTotal !== 0) {
       add(90, {
         tone: p === null ? "info" : tone(p),
-        text:
-          p === null
-            ? `Partner revenue came to **${eur(revenue.total)}**; there is nothing to compare with in ${s.compare}.`
-            : `Partner revenue came to **${eur(revenue.total)}**, ${against(p, s.compare)}.`,
+        text: p === null ? m.revenueNoCompare(eur(revenue.total), s.compare) : m.revenue(eur(revenue.total), trend(p), s.compare),
         href: "/partner-work",
       });
     }
@@ -853,7 +838,7 @@ function insights(
       const share = top.amount / revenue.total;
       add(share > 0.6 ? 74 : 62, {
         tone: share > 0.6 ? "warn" : "info",
-        text: `**${top.name}** brought in **${pct(share)}** of partner revenue${share > 0.6 ? ", so the business leans heavily on one partner" : ""}.`,
+        text: m.topPartner(top.name, pct(share), share > 0.6),
         href: "/partners",
       });
     }
@@ -862,34 +847,34 @@ function insights(
     if (up && up.diff > 0 && up.p >= 0.05) {
       add(60, {
         tone: "up",
-        text: `**${up.name}** grew the most: **${signedEur(up.diff)}** (${trend(up.p)}) on ${s.compare}.`,
+        text: m.partnerGrew(up.name, signedEur(up.diff), trend(up.p), s.compare),
         href: "/partners",
       });
     }
     const down = [...growth].sort((a, b) => a.p - b.p)[0];
     if (down && down.p <= -0.15 && down.id !== up?.id) {
-      add(66, { tone: "down", text: `Revenue from **${down.name}** fell **${pct(-down.p)}**, to ${eur(down.amount)}.`, href: "/partners" });
+      add(66, { tone: "down", text: m.partnerFell(down.name, pct(-down.p), eur(down.amount)), href: "/partners" });
     }
     if (stops.total > 0 && revenue.total > 0) {
       const per = revenue.total / stops.total;
       const prevPer = stops.prevTotal > 0 && revenue.prevTotal > 0 ? revenue.prevTotal / stops.prevTotal : null;
       add(40, {
         tone: prevPer === null ? "info" : tone((per - prevPer) / prevPer),
-        text: `Each delivered stop earned **${eur(per, 2)}** on average${prevPer === null ? "" : `, against ${eur(prevPer, 2)} in ${s.compare}`}.`,
+        text: m.perStop(eur(per, 2), prevPer === null ? null : eur(prevPer, 2), s.compare),
       });
     }
     const route = routes[0];
     if (route && route.amount > 0) {
       add(44, {
         tone: "info",
-        text: `Route **${route.route}**${route.partner ? ` (${route.partner})` : ""} earned the most: **${eur(route.amount)}** over ${plural(route.days, "day", "days")}.`,
+        text: m.topRoute(route.route, route.partner || null, eur(route.amount), route.days),
         href: "/partner-work",
       });
     }
     if (lastWork && daysBetween(lastWork, today) > 7) {
       add(86, {
         tone: "warn",
-        text: `Partner work is imported up to **${fmtDate(lastWork)}**, so the last ${plural(daysBetween(lastWork, today), "day is", "days are")} missing from these figures.`,
+        text: m.workStale(f.date(lastWork), daysBetween(lastWork, today)),
         href: "/partner-work",
       });
     }
@@ -902,28 +887,27 @@ function insights(
     if (hours.total > 0) {
       add(76, {
         tone: p === null ? "info" : tone(p),
-        text: `Drivers worked **${plural(hours.total, "hour", "hours")}**${p === null ? "" : `, ${against(p, s.compare)}`}.`,
+        text: m.hoursWorked(Math.round(hours.total), p === null ? null : trend(p), s.compare),
         href: "/hours",
       });
       const busiest = [...days].sort((a, b) => b.avg - a.avg)[0];
       if (busiest.avg > 0) {
-        const name = WEEKDAYS[busiest.day];
         add(50, {
           tone: "info",
-          text: `**${name}** is the busiest day, with **${plural(busiest.avg, "hour", "hours")}** worked on an average ${name}.`,
+          text: m.busiestDay(f.dayName(busiest.day), Math.round(busiest.avg)),
         });
       }
       if (approvedShare !== null && approvedShare < 0.995) {
         add(80, {
           tone: "warn",
-          text: `**${pct(1 - approvedShare)}** of the hours worked (${plural(hours.total * (1 - approvedShare), "hour", "hours")}) are not approved yet.`,
+          text: m.unapproved(pct(1 - approvedShare), Math.round(hours.total * (1 - approvedShare))),
           href: "/hours",
         });
       }
       if (drivers > 0) {
         add(36, {
           tone: "info",
-          text: `**${plural(drivers, "driver", "drivers")}** worked, **${int(hours.total / drivers)} hours** each on average.`,
+          text: m.perDriver(drivers, Math.round(hours.total / drivers)),
         });
       }
     }
@@ -935,83 +919,59 @@ function insights(
     const net = st - lv;
     add(72, {
       tone: st + lv === 0 ? "info" : net > 0 ? "up" : net < 0 ? "down" : "info",
-      text:
-        st + lv === 0
-          ? "No drivers started or left in this period."
-          : `**${plural(st, "driver", "drivers")}** started and **${int(lv)}** left: net **${signedInt(net)}**.`,
+      text: st + lv === 0 ? m.noFlow : m.flow(st, lv, signedInt(net)),
       href: "/drivers",
     });
   }
   if (r.flow && r.flow.placements + r.flow.prevPlacements > 0) {
     add(30, {
       tone: "info",
-      text: `**${plural(r.flow.placements, "new placement", "new placements")}** started, against ${int(r.flow.prevPlacements)} in ${s.compare}.`,
+      text: m.placements(r.flow.placements, r.flow.prevPlacements, s.compare),
       href: "/placements",
     });
   }
   const available = snap.workforce?.status.find((c) => c.key === "Available")?.count ?? 0;
   if (available > 0) {
-    add(54, {
-      tone: "info",
-      text: `**${plural(available, "driver is", "drivers are")}** available and could be placed.`,
-      href: "/drivers",
-    });
+    add(54, { tone: "info", text: m.available(available), href: "/drivers" });
   }
 
   // Documents and fleet
   if (snap.documents?.expired) {
-    add(95, {
-      tone: "crit",
-      text: `**${plural(snap.documents.expired, "document has", "documents have")}** expired for drivers in employment.`,
-      href: "/documents",
-    });
+    add(95, { tone: "crit", text: m.docsExpired(snap.documents.expired), href: "/documents" });
   }
   if (snap.documents?.missing) {
-    add(70, {
-      tone: "warn",
-      text: `**${plural(snap.documents.missing, "required document is", "required documents are")}** still missing.`,
-      href: "/documents",
-    });
+    add(70, { tone: "warn", text: m.docsMissing(snap.documents.missing), href: "/documents" });
   }
   if (snap.fleet?.apkExpired) {
-    add(92, {
-      tone: "crit",
-      text: `**${plural(snap.fleet.apkExpired, "active vehicle has", "active vehicles have")}** an expired APK.`,
-      href: "/fleet",
-    });
+    add(92, { tone: "crit", text: m.apkExpired(snap.fleet.apkExpired), href: "/fleet" });
   }
   if (snap.fleet?.apkSoon) {
-    add(78, { tone: "warn", text: `**${plural(snap.fleet.apkSoon, "APK expires", "APKs expire")}** within 30 days.`, href: "/fleet" });
+    add(78, { tone: "warn", text: m.apkSoon(snap.fleet.apkSoon), href: "/fleet" });
   }
   if (snap.fleet && snap.fleet.active > 0) {
     const idle = snap.fleet.active - snap.fleet.assigned;
-    if (idle > 0)
-      add(34, {
-        tone: "info",
-        text: `**${plural(idle, "active vehicle has", "active vehicles have")}** no driver or route assigned today.`,
-        href: "/fleet",
-      });
+    if (idle > 0) add(34, { tone: "info", text: m.idleVehicles(idle), href: "/fleet" });
   }
 
   // Money
   if (snap.openCharges && snap.openCharges.amount > 0) {
     add(68, {
       tone: "warn",
-      text: `**${eur(snap.openCharges.amount)}** in deductions is still open, across **${plural(snap.openCharges.drivers, "driver", "drivers")}**.`,
+      text: m.openCharges(eur(snap.openCharges.amount), snap.openCharges.drivers),
       href: "/deductions",
     });
   }
   if (r.charges && (r.charges.recorded > 0 || r.charges.collected > 0)) {
     add(42, {
       tone: "info",
-      text: `**${eur(r.charges.recorded)}** in new charges was recorded and **${eur(r.charges.collected)}** was collected through payroll.`,
+      text: m.charges(eur(r.charges.recorded), eur(r.charges.collected)),
       href: "/deductions",
     });
     const k = r.charges.kinds[0];
     if (k && r.charges.recorded > 0 && r.charges.kinds.length > 1) {
       add(26, {
         tone: "info",
-        text: `**${KIND_PLURAL[k.kind] ?? k.kind}** make up **${pct(k.amount / r.charges.recorded)}** of new charges.`,
+        text: m.topKind(k.kind, pct(k.amount / r.charges.recorded)),
         href: "/deductions",
       });
     }
@@ -1021,14 +981,14 @@ function insights(
       const net = r.bank.in - r.bank.out;
       add(58, {
         tone: net >= 0 ? "up" : "down",
-        text: `**${eur(r.bank.in)}** came in and **${eur(r.bank.out)}** went out: net **${signedEur(round(net))}**.`,
+        text: m.bankNet(eur(r.bank.in), eur(r.bank.out), signedEur(round(net))),
         href: "/bank",
       });
     }
     if (lastBank && daysBetween(lastBank, today) > 30) {
       add(88, {
         tone: "warn",
-        text: `Bank transactions run up to **${fmtDate(lastBank)}**, ${plural(daysBetween(lastBank, today), "day", "days")} ago. Import newer statements to see current cash flow.`,
+        text: m.bankStale(f.date(lastBank), daysBetween(lastBank, today)),
         href: "/bank",
       });
     }

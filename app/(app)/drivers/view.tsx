@@ -20,6 +20,7 @@ import { matches } from "@/lib/search";
 import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import type { FieldValue } from "@/lib/tables/types";
 import { resolveFlag } from "./actions";
 
@@ -27,7 +28,8 @@ import { resolveFlag } from "./actions";
 
 export type Status = "Working" | "Starting" | "Available" | "On leave";
 type TabId = "all" | Status;
-export type Expiry = { doc: string; left: string; level: "crit" | "warn" };
+/** The most urgent document. problem: expired or missing (else expiring soon). */
+export type Expiry = { doc: string; left: string; level: "crit" | "warn"; problem: boolean };
 export type DocLevel = "ok" | "crit" | "warn" | "expired" | "missing";
 export type DriverDoc = { type: string; note: string; level: DocLevel };
 /** One partner a driver works for (one open placement). */
@@ -69,20 +71,15 @@ export type DriversData = {
   canResolveFlags: boolean;
 };
 
-const ALL_PARTNERS = "All partners";
+/** The partner filter's value for "All partners". */
+const ALL_PARTNERS = "*all*";
 
 type DocFilter = "all" | "problem" | "expiring" | "complete";
-const DOC_FILTERS: { value: DocFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "problem", label: "Expired or missing" },
-  { value: "expiring", label: "Expiring within 30 days" },
-  { value: "complete", label: "Complete" },
-];
 
 /** Which documents group a driver falls in, from their most urgent document. */
 function docGroup(d: Driver): Exclude<DocFilter, "all"> {
   if (!d.exp) return "complete";
-  return d.exp.left === "expired" || d.exp.left === "missing" ? "problem" : "expiring";
+  return d.exp.problem ? "problem" : "expiring";
 }
 
 const ST: Record<Status, { bg: string; fg: string }> = {
@@ -92,13 +89,8 @@ const ST: Record<Status, { bg: string; fg: string }> = {
   "On leave": { bg: "var(--warn-bg)", fg: "var(--warn)" },
 };
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "Working", label: "Working" },
-  { id: "Starting", label: "Starting" },
-  { id: "Available", label: "Available" },
-  { id: "On leave", label: "On leave" },
-];
+/** The status tabs. Statuses are stored values, so they keep their English names. */
+const TABS: TabId[] = ["all", "Working", "Starting", "Available", "On leave"];
 
 const CUBE = (
   <svg viewBox="0 0 28 28" aria-hidden="true" style={{ width: 28, height: 28, flex: "none" }}>
@@ -168,6 +160,15 @@ const DOC_TONE: Record<DocLevel, { icon: string; bg: string; fg: string; noteFg:
 };
 
 export function DriversView({ drivers, counts, startingTomorrow, partnerNames, canResolveFlags }: DriversData) {
+  const t = useT("drivers");
+  const tc = useT("common");
+  const tp = useT("pages").app.drivers;
+  const docFilters: { value: DocFilter; label: string }[] = [
+    { value: "all", label: tc.all },
+    { value: "problem", label: t.docFilters.problem },
+    { value: "expiring", label: t.docFilters.expiring },
+    { value: "complete", label: t.docFilters.complete },
+  ];
   const [tab, setTab] = useState<TabId>("all");
   const [partner, setPartner] = useState(ALL_PARTNERS);
   const [selIdx, setSelIdx] = useState(0);
@@ -186,9 +187,9 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
     name: (d) => d.name,
     values: (d) => d.raw,
     actions: (d) => [
-      { label: "Open profile", icon: ICONS.user, onSelect: () => router.push(`/drivers/${d.id}`) },
+      { label: t.openProfile, icon: ICONS.user, onSelect: () => router.push(`/drivers/${d.id}`) },
       {
-        label: "Call",
+        label: t.call,
         disabled: d.phone === "—",
         onSelect: () => {
           if (d.phone !== "—") window.location.href = `tel:${d.phone.replace(/[^\d+]/g, "")}`;
@@ -211,7 +212,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
   };
 
   const tiles: { value: string; label: ReactNode }[] = [
-    { value: String(counts.all), label: "Drivers in total" },
+    { value: String(counts.all), label: t.tiles.total },
     { value: String(counts.Working), label: "Working" },
     {
       value: String(counts.Starting),
@@ -229,7 +230,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                 color: "#2E4304",
               }}
             >
-              {startingTomorrow} tomorrow
+              {t.tiles.tomorrow(startingTomorrow)}
             </span>
           )}
         </>
@@ -275,7 +276,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
 
   return (
     <>
-      <Topbar eyebrow="PEOPLE" heading="Drivers" />
+      <Topbar eyebrow={tp.eyebrow} heading={tp.heading} />
 
       <div
         className="tiles"
@@ -325,7 +326,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
       >
         <div
           role="tablist"
-          aria-label="Driver status"
+          aria-label={t.statusTabs}
           style={{
             display: "flex",
             gap: 4,
@@ -334,16 +335,16 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
             background: "var(--chip)",
           }}
         >
-          {TABS.map((tb) => {
-            const on = tab === tb.id;
+          {TABS.map((id) => {
+            const on = tab === id;
             return (
               <button
-                key={tb.id}
+                key={id}
                 type="button"
                 role="tab"
                 aria-selected={on}
                 onClick={() => {
-                  setTab(tb.id);
+                  setTab(id);
                   setSelIdx(0);
                 }}
                 style={{
@@ -358,15 +359,15 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                   boxShadow: on ? "0 1px 3px rgba(0,0,0,.1)" : "none",
                 }}
               >
-                {tb.label} <span style={{ color: "var(--muted)", fontWeight: 500 }}>{counts[tb.id]}</span>
+                {id === "all" ? tc.all : id} <span style={{ color: "var(--muted)", fontWeight: 500 }}>{counts[id]}</span>
               </button>
             );
           })}
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <SearchBox
-            label="Search drivers"
-            placeholder="Name, phone, partner, route…"
+            label={t.searchLabel}
+            placeholder={t.searchPlaceholder}
             value={q}
             onChange={(v) => {
               setQ(v);
@@ -375,20 +376,20 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
           />
           <Select
             variant="pill"
-            label="Documents"
+            label={t.documents}
             value={docFilter}
             onChange={(v) => {
               setDocFilter(v as DocFilter);
               setSelIdx(0);
             }}
-            options={DOC_FILTERS}
+            options={docFilters}
           />
           {(needsReview > 0 || review) && (
             <button
               type="button"
               className="btn2"
               aria-pressed={review}
-              title="Drivers with something from the spreadsheet import to check"
+              title={t.needsReviewTitle}
               onClick={() => {
                 setReview((v) => !v);
                 setSelIdx(0);
@@ -406,18 +407,18 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
               }}
             >
               <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--warn)" }} />
-              Needs review <span style={{ fontWeight: 500, opacity: 0.8 }}>{needsReview}</span>
+              {t.needsReview} <span style={{ fontWeight: 500, opacity: 0.8 }}>{needsReview}</span>
             </button>
           )}
           <Select
             variant="pill"
-            label="Partner"
+            label={t.partner}
             value={partner}
             onChange={(v) => {
               setPartner(v);
               setSelIdx(0);
             }}
-            options={[ALL_PARTNERS, ...partnerNames].map((p) => ({ value: p, label: p }))}
+            options={[{ value: ALL_PARTNERS, label: t.allPartners }, ...partnerNames.map((p) => ({ value: p, label: p }))]}
           />
           <button
             type="button"
@@ -434,7 +435,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
             }}
           >
             <Icon d="M12 3v12M7 10l5 5 5-5M5 21h14" size={16} />
-            Export
+            {t.export}
           </button>
         </div>
       </div>
@@ -459,13 +460,13 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                     background: "var(--head)",
                   }}
                 >
-                  <th style={{ fontWeight: 500, padding: "12px 16px" }}>Driver</th>
-                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>Partners</th>
-                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>Licence</th>
-                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>Documents</th>
-                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>Status</th>
+                  <th style={{ fontWeight: 500, padding: "12px 16px" }}>{t.cols.driver}</th>
+                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>{t.cols.partners}</th>
+                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>{t.cols.licence}</th>
+                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>{t.cols.documents}</th>
+                  <th style={{ fontWeight: 500, padding: "12px 8px" }}>{t.cols.status}</th>
                   <th style={{ width: 46 }}>
-                    <span className="sr-only-tc">Actions</span>
+                    <span className="sr-only-tc">{tc.actions}</span>
                   </th>
                 </tr>
               </thead>
@@ -476,28 +477,28 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                     icon={ICONS.drivers}
                     title={
                       q.trim()
-                        ? `No drivers match "${q.trim()}"`
+                        ? t.empty.noMatch(q.trim())
                         : docFilter !== "all"
-                          ? "No drivers in this document group"
+                          ? t.empty.noDocGroup
                           : review
-                            ? "All checked"
+                            ? t.empty.allChecked
                             : partner !== ALL_PARTNERS
-                              ? `No drivers working for ${partner}`
+                              ? t.empty.noPartner(partner)
                               : tab === "all"
-                                ? "No drivers yet"
-                                : `No drivers ${tab === "On leave" ? "on leave" : tab.toLowerCase()}`
+                                ? t.empty.noneYet
+                                : t.empty.noStatus(tab)
                     }
-                    action={filtering ? <EmptyAction onClick={clearAll}>Clear search and filters</EmptyAction> : undefined}
+                    action={filtering ? <EmptyAction onClick={clearAll}>{t.empty.clear}</EmptyAction> : undefined}
                   >
                     {q.trim() || docFilter !== "all"
-                      ? "Try another name, phone number, partner or route, or clear the filters."
+                      ? t.empty.noMatchBody
                       : review
-                        ? "Nothing left to check for these drivers."
+                        ? t.empty.allCheckedBody
                         : partner !== ALL_PARTNERS
-                          ? "No driver with this status has an open placement with this partner."
+                          ? t.empty.noPartnerBody
                           : tab === "all"
-                            ? "Drivers you add or hire from applications show up here."
-                            : "No driver has this status right now."}
+                            ? t.empty.noneYetBody
+                            : t.empty.noStatusBody}
                   </EmptyRow>
                 )}
                 {pageRows.map((r, n) => {
@@ -560,7 +561,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                             >
                               {r.phone}
                               {openFlags(r).length > 0 && (
-                                <span style={{ color: "var(--warn)", fontWeight: 600 }}> · {openFlags(r).length} to check</span>
+                                <span style={{ color: "var(--warn)", fontWeight: 600 }}> · {t.toCheck(openFlags(r).length)}</span>
                               )}
                             </span>
                           </span>
@@ -597,7 +598,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                           }}
                         >
                           <span aria-hidden="true">{r.exp ? "!" : "✓"}</span>
-                          {r.exp ? `${r.exp.doc} · ${r.exp.left}` : "Complete"}
+                          {r.exp ? `${r.exp.doc} · ${r.exp.left}` : t.docsComplete}
                         </span>
                       </td>
                       <td style={{ padding: "9px 8px" }}>
@@ -637,13 +638,13 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
               </tbody>
             </table>
           </div>
-          {list.length > 0 && <Pagination {...bar} noun="drivers" />}
+          {list.length > 0 && <Pagination {...bar} noun={t.noun} />}
           {kit.dialogs}
         </section>
 
         <aside
           className="panel"
-          aria-label="Driver preview"
+          aria-label={t.preview}
           style={{
             ...panelGlass,
             width: 330,
@@ -656,8 +657,8 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
         >
           {!p ? (
             <div style={{ margin: "auto" }}>
-              <EmptyState compact icon={ICONS.drivers} title="No driver selected">
-                Pick a driver from the list to see their details.
+              <EmptyState compact icon={ICONS.drivers} title={t.noneSelected}>
+                {t.noneSelectedBody}
               </EmptyState>
             </div>
           ) : (
@@ -725,10 +726,10 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                 }}
               >
                 {[
-                  ["Licence", p.lic],
-                  ["With us since", p.since],
-                  ["Phone", p.phone],
-                  ["Languages", p.lang],
+                  [t.facts.licence, p.lic],
+                  [t.facts.since, p.since],
+                  [t.facts.phone, p.phone],
+                  [t.facts.languages, p.lang],
                 ].map(([dt, dd]) => (
                   <div key={dt}>
                     <dt style={{ color: "var(--muted)" }}>{dt}</dt>
@@ -739,11 +740,12 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
 
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--faint)" }}>
-                  PARTNERS{p.partners.length > 0 ? ` · ${p.partners.length}` : ""}
+                  {t.partnersHeading}
+                  {p.partners.length > 0 ? ` · ${p.partners.length}` : ""}
                 </div>
                 {p.partners.length === 0 && (
                   <div style={{ fontSize: 13, color: "var(--muted)", padding: "8px 10px", borderRadius: 10, background: "var(--head)" }}>
-                    Not placed with a partner
+                    {t.notPlacedWithPartner}
                   </div>
                 )}
                 {p.partners.map((x, i) => (
@@ -764,7 +766,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                       <span style={{ fontWeight: 600 }}>{x.partner}</span>
                       <span style={{ color: "var(--muted)" }}> · {x.depot}</span>
                     </span>
-                    {x.startsOn && <span style={{ fontSize: 12, color: "var(--info)" }}>From {x.startsOn}</span>}
+                    {x.startsOn && <span style={{ fontSize: 12, color: "var(--info)" }}>{t.from(x.startsOn)}</span>}
                     {x.route && <RouteChip route={x.route} />}
                   </div>
                 ))}
@@ -772,9 +774,11 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
 
               {pFlags.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--warn)" }}>TO CHECK · {pFlags.length}</div>
+                  <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--warn)" }}>
+                    {t.toCheckHeading} · {pFlags.length}
+                  </div>
                   <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                    From the spreadsheet import: links and facts it was not sure about.
+                    {t.flagsIntro}
                   </div>
                   {flagError && (
                     <div role="alert" style={{ fontSize: 12, color: "var(--crit)" }}>
@@ -807,7 +811,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                               color: tone.fg,
                             }}
                           >
-                            {f.kind}
+                            {t.flagKinds[f.kind] ?? f.kind}
                           </span>
                           <span style={{ fontSize: 12, color: "var(--muted)", flex: 1, minWidth: 0 }}>{f.source}</span>
                         </div>
@@ -828,7 +832,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                               opacity: busyFlag === f.id ? 0.6 : 1,
                             }}
                           >
-                            {busyFlag === f.id ? "Saving…" : "Mark as checked"}
+                            {busyFlag === f.id ? tc.saving : t.markChecked}
                           </button>
                         )}
                       </div>
@@ -845,7 +849,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                     color: "var(--faint)",
                   }}
                 >
-                  DOCUMENTS
+                  {t.documentsHeading}
                 </div>
                 {docs.map((d) => (
                   <div
@@ -906,7 +910,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                     opacity: p.phone === "—" ? 0.5 : 1,
                   }}
                 >
-                  Call
+                  {t.call}
                 </a>
                 <Link
                   href={`/drivers/${p.id}`}
@@ -924,7 +928,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                     textDecoration: "none",
                   }}
                 >
-                  Open profile
+                  {t.openProfile}
                 </Link>
               </div>
             </>
@@ -936,9 +940,10 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
 }
 
 function RouteChip({ route }: { route: string }) {
+  const t = useT("drivers");
   return (
     <span
-      title="Route"
+      title={t.route}
       style={{ font: `500 11px ${F.mono}`, padding: "2px 6px", borderRadius: 6, background: "var(--chip)", color: "var(--text2)" }}
     >
       {route}
@@ -948,7 +953,8 @@ function RouteChip({ route }: { route: string }) {
 
 /** A driver's partners in the table: one line each, at most two, then "+N more". */
 function PartnerList({ partners }: { partners: DriverPartner[] }) {
-  if (partners.length === 0) return <span style={{ color: "var(--muted)" }}>Not placed</span>;
+  const t = useT("drivers");
+  if (partners.length === 0) return <span style={{ color: "var(--muted)" }}>{t.notPlaced}</span>;
   const shown = partners.slice(0, 2);
   const more = partners.length - shown.length;
   return (
@@ -959,7 +965,7 @@ function PartnerList({ partners }: { partners: DriverPartner[] }) {
             {x.partner} <span style={{ color: "var(--muted)" }}>· {x.depot}</span>
           </span>
           {x.route && <RouteChip route={x.route} />}
-          {x.startsOn && <span style={{ fontSize: 12, color: "var(--info)" }}>from {x.startsOn}</span>}
+          {x.startsOn && <span style={{ fontSize: 12, color: "var(--info)" }}>{t.fromLower(x.startsOn)}</span>}
         </span>
       ))}
       {more > 0 && (
@@ -970,7 +976,7 @@ function PartnerList({ partners }: { partners: DriverPartner[] }) {
             .join(", ")}
           style={{ fontSize: 12, color: "var(--muted)" }}
         >
-          +{more} more
+          {t.more(more)}
         </span>
       )}
     </span>

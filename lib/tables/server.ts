@@ -7,9 +7,9 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import type { CurrentUser } from "@/lib/supabase/server";
-import { tableDef } from "./registry";
-import { AREAS } from "@/lib/access";
-import { canEdit, canRemove, type FieldValue, type Related, type TableDef } from "./types";
+import { getT } from "@/lib/i18n/server";
+import { deleteNote, fieldDef, isTableKey, lowerLabel, nounOf, tableDef, type TableKey } from "./registry";
+import { canEdit, canRemove, type FieldValue, type Related, type TableDef, type TableTexts } from "./types";
 import { parseField } from "./validate";
 
 type Supabase = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>;
@@ -27,21 +27,21 @@ const TEXT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_DELETE = 200;
 
 const validId = (def: TableDef, id: unknown): id is string => typeof id === "string" && (def.idKind === "uuid" ? UUID : TEXT_ID).test(id);
-/** "people who can edit Fleet & equipment" / "people with full access". */
-const who = (def: TableDef, level: "edit" | "delete") => {
-  const area = def.area && AREAS.find((a) => a.key === def.area);
-  return area ? `people allowed to ${level === "edit" ? "edit" : "delete in"} ${area.label}` : "people with full access";
-};
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "Only people allowed to edit Fleet & equipment can change vehicles." / "… with full access …". */
+async function onlyWho(t: TableTexts, def: TableDef, level: "edit" | "delete") {
+  const area = def.area ? (await getT("access")).areas[def.area].label : null;
+  return level === "edit" ? t.onlyEdit(area, nounOf(t, def)) : t.onlyDelete(area, nounOf(t, def));
+}
 
 /** A database error as something the person can act on. */
-function friendly(def: TableDef, error: { code?: string; message: string }, field?: string): string {
-  const label = field ? (def.fields[field]?.label ?? field).toLowerCase() : "value";
-  if (error.code === "23505") return `Another ${def.one} already has this ${label}.`;
-  if (error.code === "23514") return `That ${label} is not allowed here.`;
-  if (error.code === "23503") return `This ${def.one} is still used elsewhere.`;
-  if (error.code === "42501") return `You cannot change this ${def.one}.`;
-  return `Could not save: ${error.message}`;
+function friendly(t: TableTexts, table: TableKey, def: TableDef, error: { code?: string; message: string }, field?: string): string {
+  const label = field ? lowerLabel(fieldDef(t, table, field)?.label ?? field) : null;
+  const noun = nounOf(t, def);
+  if (error.code === "23505") return t.duplicate(noun, label);
+  if (error.code === "23514") return t.notAllowedValue(label);
+  if (error.code === "23503") return t.stillUsed(noun);
+  if (error.code === "42501") return t.cannotChange(noun);
+  return t.couldNotSave(error.message);
 }
 
 /** Team members: nobody locks themselves out, and one active member with full access always stays. */
@@ -57,7 +57,7 @@ export async function teamGuard(
     r.full_access && r.active && (change === "delete" || change.fullAccess === false || change.active === false);
   const isMe = (r: { email: string | null }) => r.email?.toLowerCase() === user.email.toLowerCase();
   if (touched.some((r) => isMe(r) && (change === "delete" || losesFull(r) || change.active === false || change.access))) {
-    return "You cannot change your own access. Ask someone else with full access.";
+    return (await getT("table")).ownAccess;
   }
   const leaving = touched.filter(losesFull).length;
   if (leaving) {
@@ -66,29 +66,31 @@ export async function teamGuard(
       .select("id", { count: "exact", head: true })
       .eq("full_access", true)
       .eq("active", true);
-    if ((count ?? 0) - leaving < 1) return "At least one active team member needs full access.";
+    if ((count ?? 0) - leaving < 1) return (await getT("table")).lastFullAccess;
   }
   return null;
 }
 
 /** Saves one or more fields of one row, checked against the registry. */
 export async function updateRow(supabase: Supabase, user: CurrentUser, table: string, id: unknown, patch: unknown): Promise<RowResult> {
+  const t = await getT("table");
   const def = tableDef(table);
-  if (!def) return { ok: false, error: "This table cannot be edited." };
-  if (!validId(def, id)) return { ok: false, error: `Unknown ${def.one}.` };
-  if (!canEdit(user, def)) return { ok: false, error: `Only ${who(def, "edit")} can change ${def.one}s.` };
-  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return { ok: false, error: "Nothing to save." };
+  if (!def || !isTableKey(table)) return { ok: false, error: t.notEditable };
+  const noun = nounOf(t, def);
+  if (!validId(def, id)) return { ok: false, error: t.unknownRow(noun) };
+  if (!canEdit(user, def)) return { ok: false, error: await onlyWho(t, def, "edit") };
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return { ok: false, error: t.nothingToSave };
 
   const values: Record<string, FieldValue> = {};
   for (const [field, raw] of Object.entries(patch as Record<string, unknown>)) {
-    const fd = Object.hasOwn(def.fields, field) ? def.fields[field] : null;
-    if (!fd) return { ok: false, error: `${field} cannot be changed here.` };
-    const parsed = parseField(fd, raw);
+    const fd = fieldDef(t, table, field);
+    if (!fd) return { ok: false, error: t.fieldLocked(field) };
+    const parsed = parseField(fd, raw, t);
     if (!parsed.ok) return { ok: false, error: parsed.error, field };
     values[field] = parsed.value;
   }
   const fields = Object.keys(values);
-  if (!fields.length) return { ok: false, error: "Nothing to save." };
+  if (!fields.length) return { ok: false, error: t.nothingToSave };
 
   // Dates that may not come before another date of the same row, and name parts.
   const pairs = Object.entries(def.fields).filter(([f, fd]) => fd.notBefore && (f in values || fd.notBefore in values));
@@ -102,22 +104,23 @@ export async function updateRow(supabase: Supabase, user: CurrentUser, table: st
       .select(need.join(", "))
       .eq("id", id)
       .maybeSingle<Record<string, FieldValue>>();
-    if (error || !current) return { ok: false, error: `This ${def.one} no longer exists.` };
+    if (error || !current) return { ok: false, error: t.rowGone(noun) };
     const merged = { ...current, ...values };
     for (const [f, fd] of pairs) {
       const a = merged[f];
       const b = merged[fd.notBefore!];
       if (typeof a === "string" && typeof b === "string" && a < b) {
+        const other = fieldDef(t, table, fd.notBefore!);
         return {
           ok: false,
-          error: `${fd.label} cannot be before ${def.fields[fd.notBefore!]?.label.toLowerCase() ?? "the start"}.`,
+          error: t.notBefore(fieldDef(t, table, f)?.label ?? f, other ? lowerLabel(other.label) : t.theStart),
           field: f,
         };
       }
     }
     if (nameChange) {
       const full = [merged.first_name, merged.name_prefix, merged.last_name].filter((p) => typeof p === "string" && p).join(" ");
-      if (!full) return { ok: false, error: "A driver needs a name.", field: "last_name" };
+      if (!full) return { ok: false, error: t.needsName, field: "last_name" };
       (values as Record<string, FieldValue>).full_name = full;
     }
   }
@@ -128,8 +131,8 @@ export async function updateRow(supabase: Supabase, user: CurrentUser, table: st
   }
 
   const { data, error } = await supabase.from(table).update(values).eq("id", id).select("id");
-  if (error) return { ok: false, error: friendly(def, error, fields[0]), field: fields[0] };
-  if (!data?.length) return { ok: false, error: `This ${def.one} no longer exists, or you cannot change it.` };
+  if (error) return { ok: false, error: friendly(t, table, def, error, fields[0]), field: fields[0] };
+  if (!data?.length) return { ok: false, error: t.rowGoneOrNoEdit(noun) };
 
   revalidatePath("/", "layout");
   return { ok: true };
@@ -147,17 +150,18 @@ export async function deleteImpact(
   table: string,
   ids: unknown,
 ): Promise<{ ok: true; impact: Impact } | { ok: false; error: string }> {
+  const t = await getT("table");
   const def = tableDef(table);
-  if (!def) return { ok: false, error: "This table cannot be edited." };
+  if (!def || !isTableKey(table)) return { ok: false, error: t.notEditable };
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_DELETE || !ids.every((id) => validId(def, id)))
-    return { ok: false, error: "Invalid selection." };
-  if (!canRemove(user, def)) return { ok: false, error: `Only ${who(def, "delete")} can delete ${def.one}s.` };
+    return { ok: false, error: t.invalidSelection };
+  if (!canRemove(user, def)) return { ok: false, error: await onlyWho(t, def, "delete") };
   const list = async (rels: Related[] = []) =>
     (await Promise.all(rels.map(async (r) => ({ r, n: await count(supabase, r, ids) }))))
       .filter((x) => x.n > 0)
-      .map(({ r, n }) => ({ label: `${n.toLocaleString("en-US")} ${n === 1 ? r.one : r.many}`, count: n }));
+      .map(({ r, n }) => ({ label: t.rowCount(n, nounOf(t, r)), count: n }));
   const [cascades, unlinks, blockers] = await Promise.all([list(def.cascades), list(def.unlinks), list(def.blockers)]);
-  return { ok: true, impact: { cascades, unlinks, blockers, note: def.note ?? null } };
+  return { ok: true, impact: { cascades, unlinks, blockers, note: deleteNote(t, table) } };
 }
 
 /** Files in Storage that belong to the rows, removed after the rows are gone. */
@@ -186,16 +190,18 @@ async function filesOf(supabase: Supabase, table: string, ids: string[]): Promis
 
 /** Deletes rows (with what cascades in the database), then their files. */
 export async function deleteRows(supabase: Supabase, user: CurrentUser, table: string, ids: unknown): Promise<RowResult> {
+  const t = await getT("table");
   const def = tableDef(table);
-  if (!def) return { ok: false, error: "This table cannot be edited." };
+  if (!def || !isTableKey(table)) return { ok: false, error: t.notEditable };
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_DELETE || !ids.every((id) => validId(def, id)))
-    return { ok: false, error: "Invalid selection." };
-  if (!canRemove(user, def)) return { ok: false, error: `Only ${who(def, "delete")} can delete ${def.one}s.` };
+    return { ok: false, error: t.invalidSelection };
+  if (!canRemove(user, def)) return { ok: false, error: await onlyWho(t, def, "delete") };
   const list = [...new Set(ids as string[])];
+  const noun = nounOf(t, def);
 
   for (const b of def.blockers ?? []) {
     const n = await count(supabase, b, list);
-    if (n) return { ok: false, error: `${cap(def.one)} has ${n} ${n === 1 ? b.one : b.many}; delete or move those first.` };
+    if (n) return { ok: false, error: t.blockedBy(noun, t.rowCount(n, nounOf(t, b))) };
   }
   if (table === "team_members") {
     const stop = await teamGuard(supabase, user, list, "delete");
@@ -204,14 +210,9 @@ export async function deleteRows(supabase: Supabase, user: CurrentUser, table: s
 
   const files = await filesOf(supabase, table, list);
   const { data, error } = await supabase.from(table).delete().in("id", list).select("id");
-  if (error) return { ok: false, error: friendly(def, error) };
+  if (error) return { ok: false, error: friendly(t, table, def, error) };
   if ((data?.length ?? 0) !== list.length) {
-    return {
-      ok: false,
-      error: data?.length
-        ? `Only ${data.length} of ${list.length} could be deleted.`
-        : `This ${def.one} no longer exists, or you cannot delete it.`,
-    };
+    return { ok: false, error: data?.length ? t.partlyDeleted(data.length, list.length) : t.rowGoneOrNoDelete(noun) };
   }
   for (const f of files) {
     for (let i = 0; i < f.paths.length; i += 100) await supabase.storage.from(f.bucket).remove(f.paths.slice(i, i + 100));

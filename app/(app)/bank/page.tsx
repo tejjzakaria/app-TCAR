@@ -7,15 +7,18 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { parseMonth } from "@/lib/months";
 import { loadBank } from "./data";
 import { BankView } from "./view";
 
-export const metadata: Metadata = { title: "Bank" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.bank.heading };
+}
 
 export default function BankPage({ searchParams }: PageProps<"/bank">) {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="ADMIN" heading="Bank" tiles={4} />}>
+    <Suspense fallback={<PageSkeleton page="bank" tiles={4} />}>
       <BankLoader searchParams={searchParams} />
     </Suspense>
   );

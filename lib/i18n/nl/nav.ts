@@ -1,0 +1,76 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import type en from "../en/nav";
+
+/** Dutch: the app frame (sidebar, top bar, profile and notification menus, language switch). Same keys as ../en/nav.ts. */
+const nl: typeof en = {
+  managementPortal: "BEHEERPORTAAL",
+  homeLink: "Team Cargo-dashboard",
+  mainNav: "Hoofdmenu",
+  groups: { OVERVIEW: "OVERZICHT", PEOPLE: "MENSEN", OPERATIONS: "OPERATIE", FINANCE: "FINANCIËN", SYSTEM: "SYSTEEM" },
+  links: {
+    "/dashboard": "Dashboard",
+    "/drivers": "Chauffeurs",
+    "/applications": "Sollicitaties",
+    "/documents": "Documenten",
+    "/leave": "Verlof",
+    "/planning": "Planning",
+    "/placements": "Plaatsingen",
+    "/partners": "Partners",
+    "/fleet": "Wagenpark",
+    "/hours": "Uren",
+    "/partner-work": "Partnerwerk",
+    "/invoicing": "Facturatie",
+    "/deductions": "Inhoudingen",
+    "/bank": "Bank",
+    "/logs": "Logboek",
+    "/settings": "Instellingen",
+  },
+  search: "Zoeken",
+  searchPlaceholder: "Zoek of ga naar…",
+  quickAdd: "Snel toevoegen",
+  quickAddCaps: "SNEL TOEVOEGEN",
+  closeMenu: "Menu sluiten",
+  addDriver: "Chauffeur toevoegen",
+  addDriverHint: "Zelf invullen of vanaf een rijbewijs of ID",
+  uploadDocument: "Document uploaden",
+  uploadDocumentHint: "Scans van een of meer chauffeurs, automatisch gekoppeld",
+  account: "Account",
+  accountOf: (name) => `Account: ${name}`,
+  settings: "Instellingen",
+  notificationSettings: "Meldingsinstellingen",
+  activityLog: "Activiteitenlog",
+  themeCaps: "THEMA",
+  theme: "Thema",
+  light: "Licht",
+  dark: "Donker",
+  system: "Systeem",
+  languageCaps: "TAAL",
+  language: "Taal",
+  signOut: "Uitloggen",
+  signingOut: "Uitloggen…",
+  notifications: "Meldingen",
+  notificationsUnread: (n) => `Meldingen, ${n} ongelezen`,
+  markAllRead: "Alles als gelezen markeren",
+  show: "Toon",
+  allCount: (n) => (n ? `Alle (${n})` : "Alle"),
+  unreadCount: (n) => (n ? `Ongelezen (${n})` : "Ongelezen"),
+  caughtUp: "Je bent helemaal bij",
+  nothingUnread: "Niets ongelezen.",
+  nothingNeeded: "Er vraagt nu niets je aandacht.",
+  unread: "Ongelezen",
+  markRead: "Markeren als gelezen",
+  markUnread: "Markeren als ongelezen",
+  markReadOf: (title) => `Markeren als gelezen: ${title}`,
+  markUnreadOf: (title) => `Markeren als ongelezen: ${title}`,
+  cantSaveRead: "Gelezen en ongelezen kunnen nog niet worden opgeslagen.",
+  updatesEvery: "Wordt elke twee minuten bijgewerkt.",
+  kinds: { doc: "Documenten", application: "Sollicitaties", shift: "Diensten", invoice: "Facturen", flags: "Controlemeldingen" },
+  dismiss: "Sluiten",
+};
+
+export default nl;

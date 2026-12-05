@@ -10,9 +10,10 @@ import { createPortal } from "react-dom";
 import { floatingHost, liftAboveDialog, placeBelow, popoverReset, type FloatPos } from "@/components/floating";
 import { Icon, ICONS } from "@/components/Icon";
 import { F } from "@/lib/fonts";
+import { useFormat, useT } from "@/lib/i18n/client";
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const DOW = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+/** Calendar columns, Monday first (as Date#getUTCDay numbers). */
+const DOW = [1, 2, 3, 4, 5, 6, 0];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
@@ -58,11 +59,12 @@ type Props = {
 };
 
 /**
- * A date field in the app's own style: type DD-MM-YYYY, or pick from a
+ * A date field in the app's own style: type DD-MM-YYYY (DD-MM-JJJJ in Dutch), or pick from a
  * calendar. The title of the calendar switches to months and years, so a date
  * of birth is a few clicks away.
  */
 export function DateField({ value, onChange, ariaLabel, min, max, disabled, pickYearFirst, height = 42, autoOpen }: Props) {
+  const t = useT("ui").date;
   const [text, setText] = useState(toText(value));
   const [shownValue, setShownValue] = useState(value);
   const [bad, setBad] = useState(false);
@@ -144,7 +146,7 @@ export function DateField({ value, onChange, ariaLabel, min, max, disabled, pick
         className="fld"
         inputMode="numeric"
         autoComplete="off"
-        placeholder="DD-MM-YYYY"
+        placeholder={t.placeholder}
         aria-label={ariaLabel}
         aria-invalid={bad || undefined}
         aria-describedby={bad ? `${id}-bad` : undefined}
@@ -174,7 +176,7 @@ export function DateField({ value, onChange, ariaLabel, min, max, disabled, pick
       <button
         ref={btnRef}
         type="button"
-        aria-label={open ? "Close calendar" : "Open calendar"}
+        aria-label={open ? t.closeCalendar : t.openCalendar}
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={disabled}
@@ -199,7 +201,7 @@ export function DateField({ value, onChange, ariaLabel, min, max, disabled, pick
       </button>
       {bad && (
         <span id={`${id}-bad`} role="alert" style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--crit)" }}>
-          {parseText(text) ? "This date is out of range." : "Use day-month-year, e.g. 14-03-1991."}
+          {parseText(text) ? t.outOfRange : t.badFormat}
         </span>
       )}
 
@@ -214,7 +216,7 @@ export function DateField({ value, onChange, ariaLabel, min, max, disabled, pick
             }}
             popover={host === document.body ? undefined : "manual"}
             role="dialog"
-            aria-label="Choose a date"
+            aria-label={t.choose}
             className="menu"
             style={{
               ...popoverReset,
@@ -276,6 +278,9 @@ function Calendar({
   onPick: (v: string) => void;
   onClose: () => void;
 }) {
+  const t = useT("ui").date;
+  const tc = useT("common");
+  const f = useFormat();
   const start = value || initial || (max && max < todayIso() ? max : todayIso());
   const [view, setView] = useState<View>(startView);
   const [year, setYear] = useState(+start.slice(0, 4));
@@ -346,7 +351,7 @@ function Calendar({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 8 }}>
-        {navBtn(view === "days" ? "Previous month" : view === "months" ? "Previous year" : "Earlier years", ICONS.chevronLeft, () =>
+        {navBtn(view === "days" ? t.prevMonth : view === "months" ? t.prevYear : t.earlierYears, ICONS.chevronLeft, () =>
           view === "days" ? goMonth(-1) : setYear((y) => y - (view === "months" ? 1 : 12)),
         )}
         <button
@@ -369,10 +374,10 @@ function Calendar({
             cursor: "pointer",
           }}
         >
-          {view === "days" ? `${MONTHS[month]} ${year}` : view === "months" ? year : `${decadeStart} – ${decadeStart + 11}`}
+          {view === "days" ? f.month(`${year}-${pad(month + 1)}`) : view === "months" ? year : `${decadeStart} – ${decadeStart + 11}`}
           <Icon d={ICONS.chevronDown} size={13} strokeWidth={2.4} style={{ color: "var(--muted)" }} />
         </button>
-        {navBtn(view === "days" ? "Next month" : view === "months" ? "Next year" : "Later years", ICONS.chevronRight, () =>
+        {navBtn(view === "days" ? t.nextMonth : view === "months" ? t.nextYear : t.laterYears, ICONS.chevronRight, () =>
           view === "days" ? goMonth(1) : setYear((y) => y + (view === "months" ? 1 : 12)),
         )}
       </div>
@@ -380,7 +385,7 @@ function Calendar({
       {/* Same height in every view, so the title stays put when the calendar opens upwards. */}
       <div ref={gridRef} style={{ minHeight: 240 }}>
         {view === "days" && (
-          <div role="grid" aria-label={`${MONTHS[month]} ${year}`} onKeyDown={onDayKey}>
+          <div role="grid" aria-label={f.month(`${year}-${pad(month + 1)}`)} onKeyDown={onDayKey}>
             <div role="row" style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginBottom: 2 }}>
               {DOW.map((d) => (
                 <span
@@ -388,7 +393,7 @@ function Calendar({
                   role="columnheader"
                   style={{ textAlign: "center", font: `500 10px ${F.mono}`, letterSpacing: ".08em", color: "var(--faint)", padding: 4 }}
                 >
-                  {d}
+                  {f.dayShort(d)}
                 </span>
               ))}
             </div>
@@ -406,7 +411,7 @@ function Calendar({
                         data-on={sel || undefined}
                         tabIndex={day === focus ? 0 : -1}
                         disabled={off}
-                        aria-label={`${+day.slice(8, 10)} ${MONTHS[+day.slice(5, 7) - 1]} ${day.slice(0, 4)}`}
+                        aria-label={f.longDate(day)}
                         aria-current={day === today ? "date" : undefined}
                         onClick={() => onPick(day)}
                         className="cal-day"
@@ -435,11 +440,11 @@ function Calendar({
 
         {view === "months" && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
-            {MONTHS.map((m, i) => {
+            {Array.from({ length: 12 }, (_, i) => {
               const on = i === month;
               return (
                 <button
-                  key={m}
+                  key={i}
                   type="button"
                   data-on={on || undefined}
                   onClick={() => {
@@ -450,7 +455,7 @@ function Calendar({
                   className="cal-day"
                   style={cellStyle(on)}
                 >
-                  {m.slice(0, 3)}
+                  {f.monthShort(i)}
                 </button>
               );
             })}
@@ -487,10 +492,10 @@ function Calendar({
         style={{ display: "flex", justifyContent: "space-between", marginTop: 10, paddingTop: 8, borderTop: "1px solid var(--row-line)" }}
       >
         <button type="button" onClick={() => !outside(today) && onPick(today)} disabled={!!outside(today)} style={linkBtn}>
-          Today
+          {tc.today}
         </button>
         <button type="button" onClick={onClose} style={{ ...linkBtn, color: "var(--muted)" }}>
-          Close
+          {tc.close}
         </button>
       </div>
     </div>

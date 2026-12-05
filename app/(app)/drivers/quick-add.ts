@@ -23,6 +23,8 @@ import {
   type PrivateInput,
   type SavedDocKind,
 } from "@/lib/new-driver";
+import { getT } from "@/lib/i18n/server";
+import type { Messages } from "@/lib/i18n/messages";
 import { fold } from "@/lib/search";
 import { may } from "@/lib/access";
 import { requireUser } from "@/lib/supabase/server";
@@ -42,6 +44,7 @@ export type QuickAddContext = { canAdd: boolean; canSavePrivate: boolean; depots
 /** What the signed-in user may do in the New driver dialog, and the depots a driver can be placed at. */
 export async function quickAddContext(): Promise<QuickAddContext> {
   const { supabase, user } = await requireUser();
+  const t = await getT("newDriver");
   const { data } = await supabase.from("depots").select("id, city, district, sort, partner:partners(name, sort)").order("sort");
   const depots = (
     (data ?? []) as unknown as { id: string; city: string; district: string; partner: { name: string; sort: number } | null }[]
@@ -49,7 +52,7 @@ export async function quickAddContext(): Promise<QuickAddContext> {
     .map((d) => ({
       id: d.id,
       label: [d.city, d.district].filter(Boolean).join(" · "),
-      partner: d.partner?.name ?? "Other",
+      partner: d.partner?.name ?? t.server.otherPartner,
       ps: d.partner?.sort ?? 99,
     }))
     .sort((a, b) => a.ps - b.ps || a.partner.localeCompare(b.partner))
@@ -104,14 +107,15 @@ const validPaths = (paths: unknown): paths is string[] =>
  */
 export async function readDriverDocuments(paths: string[]): Promise<ReadResult> {
   const { supabase, user } = await requireUser();
-  if (!may(user, "drivers", 2)) return { ok: false, error: "You are not allowed to add drivers." };
-  if (!validPaths(paths)) return { ok: false, error: "Invalid upload." };
+  const [t, tu] = await Promise.all([getT("newDriver"), getT("upload")]);
+  if (!may(user, "drivers", 2)) return { ok: false, error: t.notAllowed };
+  if (!validPaths(paths)) return { ok: false, error: tu.files.invalid };
 
   const files: IdFile[] = [];
   for (const path of paths) {
     // Storage only lets people who can edit Documents read this bucket.
     const { data, error } = await supabase.storage.from(BUCKET).download(path);
-    if (error || !data) return { ok: false, error: "An uploaded file could not be found. Upload it again." };
+    if (error || !data) return { ok: false, error: tu.files.notFound };
     const ext = path.slice(path.lastIndexOf(".") + 1) as keyof typeof MIME;
     files.push({ mime: MIME[ext], data: Buffer.from(await data.arrayBuffer()), name: path.slice(path.lastIndexOf("/") + 1) });
   }
@@ -122,7 +126,7 @@ export async function readDriverDocuments(paths: string[]): Promise<ReadResult> 
   } catch (error) {
     if (error instanceof IdExtractionError) return { ok: false, error: error.message };
     console.error("Document extraction failed", error);
-    return { ok: false, error: "The documents could not be read. Try again." };
+    return { ok: false, error: tu.files.unreadable };
   }
 
   // Each file belongs to one document; the first document that claims it keeps it.
@@ -221,100 +225,101 @@ const day = z
   .or(z.literal(""))
   .transform((v) => v || null);
 
-const Schema = z.object({
-  id: z.string().regex(UUID),
-  firstName: z.string().trim().min(1, "Fill in the first name.").max(80),
-  prefix: txt(30),
-  lastName: z.string().trim().min(1, "Fill in the last name.").max(80),
-  phone: txt(30),
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .max(200)
-    .refine((v) => v === "" || isEmail(v), "The work email address does not look right.")
-    .transform((v) => v || null),
-  languages: txt(160),
-  licences: z.array(z.enum(LICENCE_CATEGORIES)).max(LICENCE_CATEGORIES.length),
-  automaticOnly: z.boolean(),
-  status: z.enum(["Available", "Starting"]),
-  startedOn: day,
-  availableDays: z.array(z.number().int().min(1).max(7)).max(7),
-  placements: z
-    .array(
-      z.object({
-        depotId: z.string().min(1, "Choose a depot for each placement.").max(60),
-        contractType: z.enum(PLACEMENT_TYPES),
-        startsOn: day,
-        route: txt(30),
-        partnerRef: txt(60),
-      }),
-    )
-    .max(10),
-  externalIds: z.partialRecord(z.enum(SYSTEMS), z.string().trim().max(40)),
-  documents: z
-    .array(
-      z.object({
-        kind: z.enum(SAVED_DOC_KINDS),
-        number: txt(40),
-        issuedOn: day,
-        expiresOn: day,
-        scans: z.array(z.string().regex(SCAN_PATH)).max(MAX_FILES),
-      }),
-    )
-    .max(SAVED_DOC_KINDS.length),
-  contract: z
-    .object({
-      employer: z.string().trim().min(1, "Fill in the employer of the contract.").max(80),
-      type: z.enum(CONTRACT_TYPES),
-      hoursPerWeek: z
-        .string()
-        .trim()
-        .refine((v) => v === "" || (/^\d{1,2}([.,]\d)?$/.test(v) && parseFloat(v.replace(",", ".")) <= 60), "Hours per week: 0 to 60.")
-        .transform((v) => (v ? parseFloat(v.replace(",", ".")) : null)),
-      startsOn: z.string().regex(ISO, "Fill in when the contract starts."),
-      endsOn: day,
-    })
-    .nullable(),
-  private: z
-    .object({
-      dateOfBirth: day,
-      nationality: txt(60),
-      euCitizen: z.enum(["", "yes", "no"]),
-      street: txt(120),
-      postcode: txt(12),
-      city: txt(60),
-      country: txt(60),
-      privateEmail: z
-        .string()
-        .trim()
-        .toLowerCase()
-        .max(200)
-        .refine((v) => v === "" || isEmail(v), "The private email address does not look right.")
-        .transform((v) => v || null),
-      bsn: z
-        .string()
-        .trim()
-        .refine((v) => v === "" || isBsn(v), "The BSN does not pass the check. Look at it again.")
-        .transform((v) => (v ? v.replace(/\D/g, "").padStart(9, "0") : null)),
-      iban: z
-        .string()
-        .trim()
-        .refine((v) => v === "" || isIban(v), "The IBAN does not pass the check. Look at it again.")
-        .transform((v) => (v ? normalizePii(v) : null)),
-      workPermit: txt(120),
-      workPermitUntil: day,
-      payrollTaxCredit: z.boolean(),
-      payrollTaxCreditFrom: day,
-      rniRegisteredOn: day,
-      rniEndsOn: day,
-      emergencyName: txt(80),
-      emergencyPhone: txt(30),
-      emergencyRelation: txt(40),
-    })
-    .nullable(),
-  uploaded: z.array(z.string().regex(SCAN_PATH)).max(MAX_FILES),
-});
+const schema = (t: Messages<"newDriver">["server"]) =>
+  z.object({
+    id: z.string().regex(UUID),
+    firstName: z.string().trim().min(1, t.firstName).max(80),
+    prefix: txt(30),
+    lastName: z.string().trim().min(1, t.lastName).max(80),
+    phone: txt(30),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .max(200)
+      .refine((v) => v === "" || isEmail(v), t.workEmail)
+      .transform((v) => v || null),
+    languages: txt(160),
+    licences: z.array(z.enum(LICENCE_CATEGORIES)).max(LICENCE_CATEGORIES.length),
+    automaticOnly: z.boolean(),
+    status: z.enum(["Available", "Starting"]),
+    startedOn: day,
+    availableDays: z.array(z.number().int().min(1).max(7)).max(7),
+    placements: z
+      .array(
+        z.object({
+          depotId: z.string().min(1, t.depotEach).max(60),
+          contractType: z.enum(PLACEMENT_TYPES),
+          startsOn: day,
+          route: txt(30),
+          partnerRef: txt(60),
+        }),
+      )
+      .max(10),
+    externalIds: z.partialRecord(z.enum(SYSTEMS), z.string().trim().max(40)),
+    documents: z
+      .array(
+        z.object({
+          kind: z.enum(SAVED_DOC_KINDS),
+          number: txt(40),
+          issuedOn: day,
+          expiresOn: day,
+          scans: z.array(z.string().regex(SCAN_PATH)).max(MAX_FILES),
+        }),
+      )
+      .max(SAVED_DOC_KINDS.length),
+    contract: z
+      .object({
+        employer: z.string().trim().min(1, t.employer).max(80),
+        type: z.enum(CONTRACT_TYPES),
+        hoursPerWeek: z
+          .string()
+          .trim()
+          .refine((v) => v === "" || (/^\d{1,2}([.,]\d)?$/.test(v) && parseFloat(v.replace(",", ".")) <= 60), t.hours)
+          .transform((v) => (v ? parseFloat(v.replace(",", ".")) : null)),
+        startsOn: z.string().regex(ISO, t.contractStart),
+        endsOn: day,
+      })
+      .nullable(),
+    private: z
+      .object({
+        dateOfBirth: day,
+        nationality: txt(60),
+        euCitizen: z.enum(["", "yes", "no"]),
+        street: txt(120),
+        postcode: txt(12),
+        city: txt(60),
+        country: txt(60),
+        privateEmail: z
+          .string()
+          .trim()
+          .toLowerCase()
+          .max(200)
+          .refine((v) => v === "" || isEmail(v), t.privateEmail)
+          .transform((v) => v || null),
+        bsn: z
+          .string()
+          .trim()
+          .refine((v) => v === "" || isBsn(v), t.bsn)
+          .transform((v) => (v ? v.replace(/\D/g, "").padStart(9, "0") : null)),
+        iban: z
+          .string()
+          .trim()
+          .refine((v) => v === "" || isIban(v), t.iban)
+          .transform((v) => (v ? normalizePii(v) : null)),
+        workPermit: txt(120),
+        workPermitUntil: day,
+        payrollTaxCredit: z.boolean(),
+        payrollTaxCreditFrom: day,
+        rniRegisteredOn: day,
+        rniEndsOn: day,
+        emergencyName: txt(80),
+        emergencyPhone: txt(30),
+        emergencyRelation: txt(40),
+      })
+      .nullable(),
+    uploaded: z.array(z.string().regex(SCAN_PATH)).max(MAX_FILES),
+  });
 
 export type CreateResult = { ok: true; id: string; name: string; warnings: string[] } | { ok: false; error: string; field?: string };
 
@@ -325,24 +330,26 @@ export type CreateResult = { ok: true; id: string; name: string; warnings: strin
  */
 export async function createDriver(input: NewDriverInput): Promise<CreateResult> {
   const { supabase, user } = await requireUser();
-  if (!may(user, "drivers", 2)) return { ok: false, error: "You are not allowed to add drivers." };
-  const parsed = Schema.safeParse(input);
+  const [tn, tu] = await Promise.all([getT("newDriver"), getT("upload")]);
+  const t = tn.server;
+  if (!may(user, "drivers", 2)) return { ok: false, error: tn.notAllowed };
+  const parsed = schema(t).safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return { ok: false, error: issue?.message ?? "Check the form.", field: issue?.path.join(".") };
+    return { ok: false, error: issue?.message ?? t.checkForm, field: issue?.path.join(".") };
   }
   const v = parsed.data;
   const isHr = may(user, "private", 2);
   const canContract = may(user, "contracts", 2);
   const ownScan = (p: string) => p.startsWith(`${v.id}/`);
   if (!v.uploaded.every(ownScan) || !v.documents.every((d) => d.scans.every((s) => v.uploaded.includes(s)))) {
-    return { ok: false, error: "Invalid upload." };
+    return { ok: false, error: tu.files.invalid };
   }
   const dates = (a: string | null, b: string | null, what: string) => (a && b && b < a ? what : null);
   const dateError =
-    dates(v.contract?.startsOn ?? null, v.contract?.endsOn ?? null, "The contract ends before it starts.") ??
-    dates(v.private?.rniRegisteredOn ?? null, v.private?.rniEndsOn ?? null, "The RNI registration ends before it starts.") ??
-    v.documents.map((d) => dates(d.issuedOn, d.expiresOn, `The ${d.kind.toLowerCase()} expires before it was issued.`)).find(Boolean);
+    dates(v.contract?.startsOn ?? null, v.contract?.endsOn ?? null, t.contractEndsBefore) ??
+    dates(v.private?.rniRegisteredOn ?? null, v.private?.rniEndsOn ?? null, t.rniEndsBefore) ??
+    v.documents.map((d) => dates(d.issuedOn, d.expiresOn, t.docExpiresBefore(d.kind))).find(Boolean);
   if (dateError) return { ok: false, error: dateError };
 
   const fullName = [v.firstName, v.prefix, v.lastName].filter(Boolean).join(" ");
@@ -363,9 +370,9 @@ export async function createDriver(input: NewDriverInput): Promise<CreateResult>
     employment: "Onboarding",
   });
   if (error) {
-    if (error.code === "42501") return { ok: false, error: "You are not allowed to add drivers." };
-    if (error.code === "23505") return { ok: false, error: "This driver was already saved. Close the dialog and open the Drivers page." };
-    return { ok: false, error: `Could not save the driver: ${error.message}` };
+    if (error.code === "42501") return { ok: false, error: tn.notAllowed };
+    if (error.code === "23505") return { ok: false, error: t.alreadySaved };
+    return { ok: false, error: t.couldNotSave(error.message) };
   }
 
   // The driver is saved: what follows can fail on its own and becomes a warning.
@@ -383,16 +390,13 @@ export async function createDriver(input: NewDriverInput): Promise<CreateResult>
         partner_ref: p.partnerRef,
       })),
     );
-    if (e) warnings.push(`The placements were not saved: ${e.message}`);
+    if (e) warnings.push(t.placementsNotSaved(e.message));
   }
 
   const ids = Object.entries(v.externalIds).filter(([, id]) => id);
   for (const [system, externalId] of ids) {
     const { error: e } = await supabase.from("driver_external_ids").insert({ driver_id: v.id, system, external_id: externalId });
-    if (e)
-      warnings.push(
-        e.code === "23505" ? `${system} number ${externalId} already belongs to another driver.` : `${system} number: ${e.message}`,
-      );
+    if (e) warnings.push(e.code === "23505" ? t.externalTaken(system, externalId) : t.externalError(system, e.message));
   }
 
   // One row per stored type: an ID card and a passport would both be the "ID card".
@@ -401,7 +405,7 @@ export async function createDriver(input: NewDriverInput): Promise<CreateResult>
   for (const d of v.documents) {
     const k = storedDocType(d.kind);
     if (keptKinds.has(k)) {
-      warnings.push(`Only one ID document is kept: the ${d.kind.toLowerCase()} was left out.`);
+      warnings.push(t.oneIdKept(d.kind));
       continue;
     }
     keptKinds.add(k);
@@ -419,7 +423,7 @@ export async function createDriver(input: NewDriverInput): Promise<CreateResult>
       uploaded: d.scans.length > 0,
       file_path: d.scans[0] ?? null,
     });
-    if (e) warnings.push(`The ${d.kind.toLowerCase()} was not saved: ${e.message}`);
+    if (e) warnings.push(t.docNotSaved(d.kind, e.message));
   }
 
   if (v.contract && canContract) {
@@ -433,9 +437,9 @@ export async function createDriver(input: NewDriverInput): Promise<CreateResult>
       starts_on: c.startsOn,
       ends_on: c.endsOn,
     });
-    if (e) warnings.push(`The contract was not saved: ${e.message}`);
+    if (e) warnings.push(t.contractNotSaved(e.message));
   } else if (v.contract) {
-    warnings.push("The contract was not saved: you are not allowed to edit contracts.");
+    warnings.push(t.contractNotAllowed);
   }
 
   // The ID document whose full number HR keeps encrypted.
@@ -474,12 +478,12 @@ export async function createDriver(input: NewDriverInput): Promise<CreateResult>
         emergency_relation: pv?.emergencyRelation ?? null,
       };
       const { error: e } = await supabase.from("driver_private").upsert(row);
-      if (e) warnings.push(`The private details were not saved: ${e.message}`);
+      if (e) warnings.push(t.privateNotSaved(e.message));
     } catch {
-      warnings.push("BSN, IBAN and ID number could not be encrypted, so the private details were not saved. Check PII_ENCRYPTION_KEY.");
+      warnings.push(t.encryptFailed);
     }
   } else if (hasPrivate) {
-    warnings.push("Private details were not saved: you are not allowed to edit them.");
+    warnings.push(t.privateNotAllowed);
   }
 
   // Scans not kept with a document (a bank card, a duplicate) are removed.

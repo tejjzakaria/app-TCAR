@@ -1,0 +1,31 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import { count } from "@/lib/i18n/count";
+import type en from "../en/notify";
+
+/** Dutch: notifications built on the server (app/(app)/shell.ts). Same keys as ../en/notify.ts. */
+const nl: typeof en = {
+  badge: (partner) => `${partner}-pas`,
+  docExpired: (type) => `${type} verlopen`,
+  docExpiresToday: (type) => `${type} verloopt vandaag`,
+  docExpiresIn: (type, days) => `${type} verloopt over ${count(days, "dag", "dagen")}`,
+  docBody: (driver, expired, date) => `${driver} · ${expired ? "verlopen op" : "geldig tot"} ${date}`,
+  newApplication: "Nieuwe sollicitatie",
+  via: (name, source) => `${name} · via ${source}`,
+  aDepot: "een depot",
+  shiftsOpen: (open, where) => `${count(open, "dienst", "diensten")} nog open bij ${where}`,
+  shiftsBody: (day, filled, needed) => `${day} · ${filled} van ${needed} ingevuld`,
+  driversNeeded: (where, open) => `${where} heeft nog ${count(open, "chauffeur", "chauffeurs")} nodig`,
+  requestBody: (day, filled, needed) => `Start ${day} · ${filled} van ${needed} geplaatst`,
+  invoiceOverdue: (number) => `Factuur ${number} is te laat`,
+  partner: "Partner",
+  invoiceBody: (partner, amount, due) => `${partner} · ${amount} · vervaldatum ${due}`,
+  flags: (n) => `${count(n, "controlemelding", "controlemeldingen")} te bekijken`,
+  flagsBody: "Punten waar de spreadsheet-import niet zeker van was",
+};
+
+export default nl;

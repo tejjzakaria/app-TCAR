@@ -9,15 +9,18 @@ import { Suspense } from "react";
 import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadPartners } from "./data";
 import { PartnersView } from "./view";
 
-export const metadata: Metadata = { title: "Partners" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.partners.heading };
+}
 
 export default function PartnersPage() {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="WORK" heading="Partners" tiles={4} />}>
-      <AreaGate area="partners" eyebrow="WORK" heading="Partners" icon={ICONS.partners}>
+    <Suspense fallback={<PageSkeleton page="partners" tiles={4} />}>
+      <AreaGate area="partners" page="partners" icon={ICONS.partners}>
         <PartnersLoader />
       </AreaGate>
     </Suspense>

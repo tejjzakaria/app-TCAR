@@ -21,6 +21,7 @@ import { NewDriverDialog } from "@/components/NewDriverDialog";
 import { DocCard, type ScanFile } from "@/components/upload-docs/DocCard";
 import { chosenChanges, proposedChanges, readyToSave, type Card } from "@/components/upload-docs/state";
 import { F } from "@/lib/fonts";
+import { useFormat, useT } from "@/lib/i18n/client";
 import { fold } from "@/lib/search";
 import { createClient } from "@/lib/supabase/client";
 import { MAX_UPLOAD_FILES, type DriverDocContext } from "@/lib/upload-documents";
@@ -53,6 +54,10 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
   const ref = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
+  const t = useT("upload");
+  const tf = t.files;
+  const tc = useT("common");
+  const fmt = useFormat();
 
   const [ctx, setCtx] = useState<UploadContext | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
@@ -144,10 +149,10 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
     const bad = picked.find(
       (f) => !/^(image\/(jpeg|png|heic|heif|webp)|application\/pdf)$/.test(f.type) && !/\.(heic|heif)$/i.test(f.name),
     );
-    if (bad) return setError(`${bad.name} is not a photo or PDF. Use JPG, PNG or PDF.`);
+    if (bad) return setError(tf.notPhotoOrPdf(bad.name));
     const big = picked.find((f) => f.size > MAX_BYTES);
-    if (big) return setError(`${big.name} is larger than 10 MB.`);
-    if (list.length > MAX_UPLOAD_FILES) setError(`Only the first ${MAX_UPLOAD_FILES} files are read. Upload the rest afterwards.`);
+    if (big) return setError(tf.tooBig(big.name));
+    if (list.length > MAX_UPLOAD_FILES) setError(t.firstOnly(MAX_UPLOAD_FILES));
     else setError(null);
 
     const batch = crypto.randomUUID();
@@ -156,14 +161,14 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
     const shown: Record<string, ScanFile> = {};
     const kept: Record<string, File> = {};
     for (const [i, f] of picked.entries()) {
-      setPhase({ kind: "busy", msg: `Uploading ${i + 1} of ${picked.length}…` });
+      setPhase({ kind: "busy", msg: t.uploadingOf(i + 1, picked.length) });
       const pdf = f.type === "application/pdf";
       let body: Blob = f;
       if (!pdf) {
         try {
           body = await toJpeg(f);
         } catch {
-          setError(`${f.name} could not be opened in this browser. Save it as JPG or PDF and try again.`);
+          setError(tf.cannotOpen(f.name));
           break;
         }
       }
@@ -171,7 +176,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
       const { error: upError } = await storage.upload(path, body, { contentType: pdf ? "application/pdf" : "image/jpeg" });
       if (upError) {
         const denied = /row-level security|unauthori[sz]ed|403/i.test(upError.message);
-        setError(denied ? "You are not allowed to upload driver documents." : "The upload failed. Try again.");
+        setError(denied ? tf.notAllowed : tf.failed);
         break;
       }
       paths.push(path);
@@ -186,8 +191,8 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
       return setPhase({ kind: "pick" });
     }
 
-    setPhase({ kind: "busy", msg: `Reading ${paths.length} file${paths.length === 1 ? "" : "s"} and looking up the drivers…` });
-    const res = await readUploads(paths).catch((): ReadUploadsResult => ({ ok: false, error: "Could not reach the server. Try again." }));
+    setPhase({ kind: "busy", msg: t.reading(paths.length) });
+    const res = await readUploads(paths).catch((): ReadUploadsResult => ({ ok: false, error: tf.offline }));
     if (!res.ok) {
       void discardUploads(paths);
       setError(res.error);
@@ -208,7 +213,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
       return true;
     }
     patch(card.key, { status: "saving" });
-    const { changes } = proposedChanges(card, dc, ctx.canSavePrivate);
+    const { changes } = proposedChanges(card, dc, ctx.canSavePrivate, { t: t.changes, yes: tc.yes, no: tc.no, f: fmt });
     const res = await saveUploadedDocument({
       driverId: dc.id,
       kind: card.kind,
@@ -219,7 +224,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
       scans: card.scans,
       replace: card.replace === true,
       changes: chosenChanges(card, changes),
-    }).catch(() => ({ ok: false as const, error: "Could not reach the server. Try again.", exists: false }));
+    }).catch(() => ({ ok: false as const, error: tf.offline, exists: false }));
     if (!res.ok) {
       patch(card.key, { status: "open", error: res.error });
       return false;
@@ -286,17 +291,15 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
         >
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 id={titleId} style={{ margin: 0, font: `700 19px ${F.display}`, letterSpacing: "-.015em" }}>
-              Upload documents
+              {t.title}
             </h2>
             <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-              {phase.kind === "review"
-                ? `${cards.length} document${cards.length === 1 ? "" : "s"} found · ${matched} matched to a driver · ${saved} saved`
-                : "Scans of one or several drivers. Each document is matched to its driver; you confirm before anything is saved."}
+              {phase.kind === "review" ? t.summary(cards.length, matched, saved) : t.intro}
             </div>
           </div>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={tc.close}
             onClick={() => close()}
             disabled={busy}
             style={{
@@ -323,11 +326,11 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
               style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--muted)", padding: "40px 0" }}
             >
               <span className="spin" aria-hidden="true" style={spinner} />
-              Loading…
+              {tc.loadingDots}
             </div>
           ) : phase.kind !== "review" ? (
             <>
-              {!ctx.canUpload && <Notice tone="warn">You are not allowed to upload driver documents.</Notice>}
+              {!ctx.canUpload && <Notice tone="warn">{tf.notAllowed}</Notice>}
               {error && <Notice tone="crit">{error}</Notice>}
               <div
                 onDragOver={(e) => {
@@ -374,16 +377,12 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
                   {phase.kind === "busy" ? (
                     <>
                       <div style={{ font: `700 16px ${F.display}` }}>{phase.msg}</div>
-                      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>Many files can take a minute.</div>
+                      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>{t.takesAMinute}</div>
                     </>
                   ) : (
                     <>
-                      <div style={{ font: `700 16px ${F.display}` }}>Drop the scans here</div>
-                      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
-                        Driving licences, ID cards, passports, residence permits, BSN letters, VOG, KIWA, NIWO and ADR certificates, partner
-                        badges. Photos or PDFs, of one or several drivers; front and back may be separate files. Up to {MAX_UPLOAD_FILES}{" "}
-                        files, 10 MB each.
-                      </div>
+                      <div style={{ font: `700 16px ${F.display}` }}>{t.drop}</div>
+                      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>{t.accepted(MAX_UPLOAD_FILES)}</div>
                     </>
                   )}
                 </div>
@@ -405,19 +404,14 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
                   style={{ ...secondaryBtn, opacity: ctx.canUpload && !busy ? 1 : 0.55 }}
                 >
                   <Icon d={ICONS.plus} size={15} strokeWidth={2.4} />
-                  Choose files
+                  {tf.chooseFiles}
                 </button>
               </div>
             </>
           ) : (
             <>
-              {named && <Notice tone="info">{unusedSaid ? `${named} Files that are not a driver document are not saved.` : named}</Notice>}
-              {unused.length > 0 && !unusedSaid && (
-                <Notice tone="info">
-                  {unused.length === 1 ? "1 file was" : `${unused.length} files were`} not recognised as a driver document (
-                  {unusedNames.join(", ")}). {unused.length === 1 ? "It is" : "They are"} not saved.
-                </Notice>
-              )}
+              {named && <Notice tone="info">{unusedSaid ? `${named} ${t.notSavedSuffix}` : named}</Notice>}
+              {unused.length > 0 && !unusedSaid && <Notice tone="info">{t.unused(unused.length, unusedNames.join(", "))}</Notice>}
               {cards.map((c, i) => (
                 <DocCard
                   key={c.key}
@@ -444,20 +438,19 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
           {confirmClose ? (
             <>
               <div role="alert" style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>
-                {openCards.length} document{openCards.length === 1 ? " is" : "s are"} not confirmed. Close anyway? Their uploads are thrown
-                away.
+                {t.confirmClose(openCards.length)}
               </div>
               <button type="button" onClick={() => setConfirmClose(false)} style={secondaryBtn}>
-                Keep checking
+                {t.keepChecking}
               </button>
               <button type="button" onClick={() => close(true)} style={{ ...primaryBtn, background: "var(--crit)" }}>
-                Close
+                {tc.close}
               </button>
             </>
           ) : phase.kind === "review" ? (
             <>
               <div style={{ flex: 1, fontSize: 13, color: "var(--muted)" }}>
-                {openCards.length === 0 ? "All documents are handled." : `${openCards.length} to check · ${ready.length} ready to confirm`}
+                {openCards.length === 0 ? t.allHandled : t.toCheck(openCards.length, ready.length)}
               </div>
               {openCards.length === 0 ? (
                 <>
@@ -470,16 +463,16 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
                     }}
                     style={secondaryBtn}
                   >
-                    Upload more
+                    {t.uploadMore}
                   </button>
                   <button type="button" onClick={() => close(true)} style={primaryBtn}>
-                    Done
+                    {tc.done}
                   </button>
                 </>
               ) : (
                 <>
                   <button type="button" onClick={() => close()} disabled={busy} style={secondaryBtn}>
-                    Close
+                    {tc.close}
                   </button>
                   <button
                     type="button"
@@ -488,7 +481,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
                     style={{ ...primaryBtn, opacity: !busy && ready.length ? 1 : 0.5 }}
                   >
                     {bulk && <span className="spin" aria-hidden="true" style={{ ...spinner, borderTopColor: "#fff" }} />}
-                    {bulk ? "Saving…" : `Confirm all ready (${ready.length})`}
+                    {bulk ? tc.saving : t.confirmAll(ready.length)}
                   </button>
                 </>
               )}
@@ -497,7 +490,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
             <>
               <div style={{ flex: 1 }} />
               <button type="button" onClick={() => close()} disabled={busy} style={secondaryBtn}>
-                Cancel
+                {tc.cancel}
               </button>
             </>
           )}

@@ -7,14 +7,17 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadLeave } from "./data";
 import { LeaveView } from "./view";
 
-export const metadata: Metadata = { title: "Leave" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.leave.heading };
+}
 
 export default function LeavePage() {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="PEOPLE" heading="Leave" tiles={4} />}>
+    <Suspense fallback={<PageSkeleton page="leave" tiles={4} />}>
       <LeaveLoader />
     </Suspense>
   );

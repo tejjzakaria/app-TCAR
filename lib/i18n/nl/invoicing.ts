@@ -1,0 +1,202 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import { capFirst, num } from "@/lib/dates";
+import { count, plural } from "@/lib/i18n/count";
+import type en from "../en/invoicing";
+
+/** Group words with a plural other than "+s". */
+const PLURALS: Record<string, string> = { rit: "ritten", week: "weken", dag: "dagen", wijk: "wijken", regio: "regio’s" };
+
+/** Dutch: Invoicing and partner statements. Same keys as ../en/invoicing.ts. */
+const nl: typeof en = {
+  // Built on the server (data.ts)
+  notSent: "Niet verstuurd",
+  paid: "Betaald",
+  paidOn: (date) => `Betaald op ${date}`,
+  overdueLabel: (names, upTo, days) => `Te laat · ${names}, ${upTo ? "tot " : ""}${count(days, "dag", "dagen")} over tijd`,
+  nothingOverdue: "Niets te laat",
+  barTip: (name, amount, month) => `${name}: ${amount} gefactureerd in ${month}`,
+  couldNotLoadInvoices: (msg) => `Facturen konden niet worden geladen: ${msg}`,
+  couldNotLoadStatements: (msg) => `Partneroverzichten konden niet worden geladen: ${msg}`,
+  couldNotLoadDrivers: (msg) => `Chauffeurs konden niet worden geladen: ${msg}`,
+  couldNotLoadStatement: (msg) => `Het partneroverzicht kon niet worden geladen: ${msg}`,
+
+  // Server actions (actions.ts)
+  actions: {
+    invalidUpload: "Ongeldige upload.",
+    fileNotFound: "Het geüploade bestand is niet gevonden. Upload het opnieuw.",
+    unreadable: "Het document kon niet worden gelezen. Probeer het opnieuw.",
+    notSaved: "Het overzicht is gelezen, maar kon niet worden opgeslagen. Probeer het opnieuw.",
+    invalidStatement: "Ongeldig overzicht.",
+    nothingToSave: "Niets om op te slaan.",
+    invalidRoute: "Ongeldige route.",
+    invalidDriver: "Ongeldige chauffeur.",
+    payPositive: "Het loon moet een positief bedrag zijn.",
+    couldNotSavePay: "Chauffeursloon kon niet worden opgeslagen. Probeer het opnieuw.",
+    couldNotDelete: "Het overzicht kon niet worden verwijderd. Probeer het opnieuw.",
+    notFound: "Overzicht niet gevonden.",
+  },
+
+  // Issued invoices (view.tsx)
+  sectionsLabel: "Onderdelen van facturatie",
+  issuedInvoices: "Uitgaande facturen",
+  partnerStatements: "Partneroverzichten",
+  overdue: "Te laat",
+  outstanding: "Openstaand",
+  billedIn: (month) => `Gefactureerd in ${month}`,
+  nothingBilled: "Nog niets gefactureerd",
+  statusLabel: "Factuurstatus",
+  searchInvoices: "Facturen zoeken",
+  searchInvoicesPlaceholder: "Nummer, partner, periode…",
+  partner: "Partner",
+  allPartners: "Alle partners",
+  downloadAll: "Alles als pdf downloaden",
+  colInvoice: "Factuur",
+  colPeriod: "Periode",
+  colAmount: "Bedrag",
+  colDue: "Vervalt",
+  colStatus: "Status",
+  noInvoicesMatch: (q) => `Geen facturen gevonden voor "${q}"`,
+  noInvoicesYet: "Nog geen facturen",
+  noInvoicesFiltered: (status, partner) =>
+    status
+      ? `Geen facturen met status ${status}${partner ? ` voor ${partner}` : ""}`
+      : `Geen facturen${partner ? ` voor ${partner}` : ""}`,
+  clearSearchFilters: "Zoekopdracht en filters wissen",
+  showAllInvoices: "Alle facturen tonen",
+  tryAnotherInvoice: "Probeer een ander nummer of een andere partner, of wis de filters.",
+  invoicesShowUp: "Facturen die je naar partners stuurt, verschijnen hier.",
+  noInvoiceWithStatus: "Er is nu geen factuur met deze status.",
+  invoicesNoun: { one: "factuur", many: "facturen" },
+  billedPerPartner: "Gefactureerd per partner",
+  noInvoicesIssued: "Nog geen facturen verstuurd",
+  weekInvoices: (week) => `Facturen van week ${week}`,
+  weekInvoicesRest: (range) => `kun je maken zodra de uren van ${range} zijn goedgekeurd op de pagina Uren.`,
+
+  // Partner statements (statements.tsx)
+  statements: {
+    defaultGroup: "Route",
+    unitPlural: (w) => PLURALS[w] ?? (w.endsWith("s") ? w : `${w}s`),
+
+    // Upload
+    onlyPdf: "Je kunt alleen pdf-bestanden importeren.",
+    tooLarge: "De pdf is groter dan 20 MB.",
+    uploadFailed: "Het uploaden is mislukt. Controleer je verbinding en probeer het opnieuw.",
+    connectionLost: "De verbinding is verbroken. Probeer het opnieuw.",
+    imported: "Partneroverzicht geïmporteerd. Vul per route het chauffeursloon in.",
+    importTitle: "Partneroverzicht importeren",
+    importIntro: "Upload een factuur van DPD, GLS, FedEx of een andere partner. Elke route en elke regel wordt in een tabel gezet.",
+    chooseLabel: "Kies een pdf om te importeren",
+    uploading: (name) => `${name} uploaden…`,
+    storing: "De pdf wordt veilig opgeslagen.",
+    reading: (name, secs) => `${name} lezen… ${secs}s`,
+    readingNote: "Elke route en regel wordt gelezen. Dit duurt meestal minder dan een minuut.",
+    dropOr: "Sleep een pdf hierheen of",
+    chooseFile: "kies een bestand",
+    dropHint: "Pdf, maximaal 20 MB. Het bestand wordt bij het overzicht bewaard.",
+
+    // History
+    openStatement: "Overzicht openen",
+    importedTitle: "Geïmporteerde overzichten",
+    statementCount: (n) => count(n, "overzicht", "overzichten"),
+    searchStatements: "Overzichten zoeken",
+    searchStatementsPlaceholder: "Factuur, partner, periode…",
+    colTotalExcl: "Totaal excl. btw",
+    colDriverPay: "Chauffeursloon",
+    colMargin: "Marge",
+    colImported: "Geïmporteerd",
+    noneImported: "Nog geen overzichten geïmporteerd",
+    noneImportedText: "Upload hierboven een partnerfactuur. Elke route en regel komt in een tabel waarin je het chauffeursloon invult.",
+    noStatementsMatch: (q) => `Geen overzichten gevonden voor "${q}"`,
+    noStatementsForPartner: "Geen overzichten voor deze partner",
+    tryAnotherStatement: "Probeer een ander factuurnummer of een andere periode, of wis de filters.",
+    openLabel: (partner, number) => `Overzicht ${number} van ${partner} openen`,
+    routesAssigned: (assigned, total) => `${assigned}/${total} ${plural(total, "route", "routes")}`,
+    statementsNoun: { one: "overzicht", many: "overzichten" },
+
+    // Review
+    paySaved: (n) => `Chauffeursloon opgeslagen voor ${count(n, "route", "routes")}.`,
+    deleted: "Overzicht verwijderd.",
+    pdfFailed: "De pdf kon niet worden geopend.",
+    billedExcl: "Gefactureerd excl. btw",
+    linesMatchTitle: "De regels tellen op tot het gedrukte totaal",
+    linesMatch: "✓ Regels kloppen met totaal",
+    linesAddUpTo: (amount) => `De regels tellen op tot ${amount}`,
+    linesDiffer: (amount) => `! Regels wijken ${amount} af`,
+    driverPay: "Chauffeursloon",
+    unitsDone: (done, total, units) => `${done}/${total} ${units}`,
+    margin: "Marge",
+    fillInPay: "Vul loon in",
+    backLabel: "Terug naar alle overzichten",
+    allStatements: "← Alle overzichten",
+    noNumber: "Geen nummer",
+    printedAs: (name) => `Gedrukt als "${name}"`,
+    unknownPartner: "Onbekende partner",
+    meta: (period, date, imported) => `${period}${date ? ` · gedateerd ${date}` : ""} · geïmporteerd ${imported}`,
+    viewPdf: "Pdf bekijken",
+    checkBeforePaying: "Controleer dit voordat je uitbetaalt.",
+    subtotalIssues: (n, unit, units, codes) =>
+      `${capFirst(n === 1 ? unit : units)} ${codes}: de regels tellen niet op tot het gedrukte subtotaal.`,
+    vatMismatch: "Het btw-bedrag en de totalen op het document kloppen niet.",
+    readerNote: (note) => `Opmerking bij het inlezen: ${note}`,
+    unitsAndPay: (units) => `${capFirst(units)} en chauffeursloon`,
+    unitsSub: (n, unit, units) => `${num(n)} ${plural(n, unit, units)} · open er een om de regels te zien`,
+    searchUnits: (units) => `${capFirst(units)} zoeken`,
+    unitsPlaceholder: (unit) => `${capFirst(unit)}, chauffeur, omschrijving…`,
+    show: "Tonen",
+    allUnits: (units) => `Alle ${units}`,
+    noDriverYet: "Nog geen chauffeur",
+    driverSet: "Chauffeur gekozen",
+    notSavedYet: "Nog niet opgeslagen",
+    subtotalDiffers: "Subtotaal wijkt af",
+    collapseAll: "Alles inklappen",
+    expandAll: "Alles uitklappen",
+    colDetails: "Details",
+    colServices: "Regels",
+    colBilled: "Gefactureerd",
+    colDriver: "Chauffeur",
+    noUnitsMatch: (units, q) => `Geen ${units} gevonden voor "${q}"`,
+    noUnitsWithFilter: (units) => `Geen ${units} met dit filter`,
+    tryAnotherUnit: (unit, units) => `Probeer een andere ${unit}, chauffeur of omschrijving, of toon alle ${units}.`,
+    toggleLines: (open, unit, code) => `Regels van ${unit} ${code} ${open ? "verbergen" : "tonen"}`,
+    lineCount: (n) => count(n, "regel", "regels"),
+    stops: (n) => `${n} stops`,
+    printedSubtotal: (amount) => `Gedrukt subtotaal ${amount}`,
+    subtotalMismatch: "Subtotaal wijkt af",
+    driverFor: (unit, code) => `Chauffeur voor ${unit} ${code}`,
+    chooseDriver: "Kies chauffeur…",
+    noDriver: "Geen chauffeur",
+    partnerDrivers: (partner) => `Chauffeurs van ${partner}`,
+    otherDrivers: "Andere chauffeurs",
+    drivers: "Chauffeurs",
+    payFor: (unit, code) => `Chauffeursloon voor ${unit} ${code}`,
+    total: "Totaal",
+    assigned: (done, total) => `${done}/${total} toegewezen`,
+    vatLine: (rate) => `Btw${rate ? ` ${rate}%` : ""} · totaal incl. btw`,
+    unsavedLabel: "Niet-opgeslagen wijzigingen",
+    unsaved: (n) => count(n, "niet-opgeslagen wijziging", "niet-opgeslagen wijzigingen"),
+    fixAmounts: "pas de gemarkeerde bedragen aan",
+    discard: "Verwerpen",
+    savePay: "Chauffeursloon opslaan",
+    confirmDelete: (partner, number) => `Overzicht${number ? ` ${number}` : ""} van ${partner} verwijderen?`,
+    deleteStatement: "Overzicht verwijderen",
+    deleteBody: "De pdf, alle routes en regels en het ingevulde chauffeursloon worden verwijderd. Dit kun je niet ongedaan maken.",
+
+    // Lines of one route
+    colDate: "Datum",
+    colService: "Omschrijving",
+    colQty: "Aantal",
+    colUnitPrice: "Stukprijs",
+    colAmount: "Bedrag",
+    colRemark: "Opmerking",
+    unitTotal: (unit) => `Totaal ${unit}`,
+    printed: (amount) => `gedrukt ${amount}`,
+    matchesPrinted: "✓ klopt met gedrukt subtotaal",
+  },
+};
+
+export default nl;

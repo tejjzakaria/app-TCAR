@@ -17,7 +17,17 @@ import { toast } from "@/lib/toast";
 
 const WAIT_MS = 10_000;
 
-type Job = { key: number; table: string; ids: string[]; label: string; timer: ReturnType<typeof setTimeout> };
+/** The toasts' texts, in the current language (made by the caller). */
+export type DeleteTexts = {
+  /** "Vehicle 12ABC3 deleted" */
+  deleted: string;
+  /** "Vehicle 12ABC3 was not deleted: …" */
+  notDeleted: (error: string) => string;
+  undo: string;
+  couldNotReach: string;
+};
+
+type Job = { key: number; table: string; ids: string[]; texts: DeleteTexts; timer: ReturnType<typeof setTimeout> };
 
 let jobs: Job[] = [];
 let hidden: ReadonlyMap<string, ReadonlySet<string>> = new Map();
@@ -38,22 +48,22 @@ function recompute() {
 async function commit(key: number) {
   const job = jobs.find((j) => j.key === key);
   if (!job) return;
-  const res = await deleteTableRows(job.table, job.ids).catch(() => ({ ok: false as const, error: "Could not reach the server." }));
+  const res = await deleteTableRows(job.table, job.ids).catch(() => ({ ok: false as const, error: job.texts.couldNotReach }));
   jobs = jobs.filter((j) => j.key !== key);
   recompute();
-  if (!res.ok) toast({ tone: "crit", text: `${job.label} was not deleted: ${res.error}` });
+  if (!res.ok) toast({ tone: "crit", text: job.texts.notDeleted(res.error) });
 }
 
 /** Hides the rows now and deletes them in 10 seconds unless Undo is pressed. */
-export function scheduleDelete(table: string, ids: string[], label: string) {
+export function scheduleDelete(table: string, ids: string[], texts: DeleteTexts) {
   const key = nextKey++;
-  jobs = [...jobs, { key, table, ids, label, timer: setTimeout(() => void commit(key), WAIT_MS) }];
+  jobs = [...jobs, { key, table, ids, texts, timer: setTimeout(() => void commit(key), WAIT_MS) }];
   recompute();
   toast({
-    text: `${label} deleted`,
+    text: texts.deleted,
     ms: WAIT_MS,
     action: {
-      label: "Undo",
+      label: texts.undo,
       run: () => {
         const job = jobs.find((j) => j.key === key);
         if (!job) return;

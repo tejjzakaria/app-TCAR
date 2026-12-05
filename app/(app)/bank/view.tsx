@@ -25,8 +25,8 @@ import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
-import { eur, fmtDate } from "@/lib/dates";
-import { monthLabel } from "@/lib/months";
+import { eur } from "@/lib/dates";
+import { useFormat, useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import type { FieldValue } from "@/lib/tables/types";
 
@@ -87,20 +87,22 @@ const money = (v: number) => eur(v, 2);
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function BankView({ allowed, month, months, transactions, closing }: BankData) {
+  const t = useT("bank");
+  const page = useT("pages").app.bank;
   if (!allowed) {
     return (
-      <NoAccess eyebrow="ADMIN" heading="Bank" icon={ICONS.bank} title="You have no access to the bank">
-        Bank transactions are financial data. Someone with full access can give you access in Settings → Team.
+      <NoAccess eyebrow={page.eyebrow} heading={page.heading} icon={ICONS.bank} title={t.noAccess}>
+        {t.noAccessBody}
       </NoAccess>
     );
   }
   if (!month) {
     return (
       <>
-        <Topbar eyebrow="ADMIN" heading="Bank" />
+        <Topbar eyebrow={page.eyebrow} heading={page.heading} />
         <section style={panelGlass}>
-          <EmptyState icon={ICONS.bank} title="No bank transactions yet">
-            Transactions from the bank export show up here after the spreadsheet import.
+          <EmptyState icon={ICONS.bank} title={t.emptyTitle}>
+            {t.emptyText}
           </EmptyState>
         </section>
       </>
@@ -120,6 +122,12 @@ function BankBody({
   transactions: Transaction[];
   closing: BankData["closing"];
 }) {
+  const t = useT("bank");
+  const tc = useT("common");
+  const page = useT("pages").app.bank;
+  const f = useFormat();
+  // "November 2026" / "november 2026", for use inside a sentence.
+  const monthText = `${f.monthName(+month.slice(5, 7) - 1)} ${month.slice(0, 4)}`;
   const [q, setQ] = useState("");
   const [direction, setDirection] = useState<"all" | "in" | "out">("all");
   const [account, setAccount] = useState(ALL);
@@ -151,28 +159,28 @@ function BankBody({
   const kit = useRowKit<Transaction>({
     table: "bank_transactions",
     id: (t) => t.id,
-    name: (t) => `${fmtDate(t.date)} · ${t.amount > 0 ? "+" : ""}${money(t.amount)}`,
+    name: (x) => `${f.date(x.date)} · ${x.amount > 0 ? "+" : ""}${money(x.amount)}`,
     values: (t) => t.raw,
   });
 
   const columns: Column<Transaction>[] = [
     {
-      label: "Date",
+      label: t.colDate,
       nowrap: true,
-      render: (t) => (
-        <span title={t.valueOn && t.valueOn !== t.date ? `Value date ${fmtDate(t.valueOn)}` : undefined}>{dateCell(t.date)}</span>
+      render: (x) => (
+        <span title={x.valueOn && x.valueOn !== x.date ? t.valueDate(f.date(x.valueOn)) : undefined}>{dateCell(x.date)}</span>
       ),
     },
     ...(accounts.length > 1
-      ? [{ label: "Account", muted: true, nowrap: true, render: (t: Transaction) => t.account } as Column<Transaction>]
+      ? [{ label: t.colAccount, muted: true, nowrap: true, render: (x: Transaction) => x.account } as Column<Transaction>]
       : []),
     {
-      label: "Description",
+      label: t.colDescription,
       field: "description",
-      render: (t) => {
-        const d = readSepa(t.description);
+      render: (x) => {
+        const d = readSepa(x.description);
         return (
-          <span title={t.description ?? undefined} style={{ display: "flex", flexDirection: "column", gap: 2, maxWidth: 520 }}>
+          <span title={x.description ?? undefined} style={{ display: "flex", flexDirection: "column", gap: 2, maxWidth: 520 }}>
             {d.name && (
               <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.name}</span>
             )}
@@ -192,14 +200,14 @@ function BankBody({
       },
     },
     {
-      label: "Partner",
-      render: (t) =>
-        t.partner ? (
+      label: t.colPartner,
+      render: (x) =>
+        x.partner ? (
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontWeight: 600 }}>{t.partner}</span>
-            {(t.periodEnd || t.invoice) && (
+            <span style={{ fontWeight: 600 }}>{x.partner}</span>
+            {(x.periodEnd || x.invoice) && (
               <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                {[t.periodEnd && `week to ${fmtDate(t.periodEnd)}`, t.invoice && `invoice ${t.invoice}`].filter(Boolean).join(" · ")}
+                {[x.periodEnd && t.weekTo(f.date(x.periodEnd)), x.invoice && t.invoice(x.invoice)].filter(Boolean).join(" · ")}
               </span>
             )}
           </span>
@@ -208,43 +216,43 @@ function BankBody({
         ),
     },
     {
-      label: "Amount",
+      label: t.colAmount,
       align: "right",
       nowrap: true,
-      render: (t) => (
-        <b style={{ color: t.amount > 0 ? "var(--ok)" : undefined }}>{t.amount > 0 ? `+${money(t.amount)}` : money(t.amount)}</b>
+      render: (x) => (
+        <b style={{ color: x.amount > 0 ? "var(--ok)" : undefined }}>{x.amount > 0 ? `+${money(x.amount)}` : money(x.amount)}</b>
       ),
     },
     {
-      label: "Balance after",
+      label: t.colBalanceAfter,
       align: "right",
       muted: true,
       nowrap: true,
-      render: (t) => (t.balanceAfter === null ? "—" : money(t.balanceAfter)),
+      render: (x) => (x.balanceAfter === null ? "—" : money(x.balanceAfter)),
     },
   ];
 
   return (
     <>
-      <Topbar eyebrow="ADMIN" heading="Bank" />
+      <Topbar eyebrow={page.eyebrow} heading={page.heading} />
       <StatTiles
         tiles={[
           {
-            label: `Money in, ${monthLabel(month)}`,
+            label: t.moneyInMonth(monthText),
             value: eur(moneyIn),
             tone: "ok",
             onClick: () => setDirection((d) => (d === "in" ? "all" : "in")),
             active: direction === "in",
           },
           {
-            label: "Money out",
+            label: t.moneyOut,
             value: eur(moneyOut),
             onClick: () => setDirection((d) => (d === "out" ? "all" : "out")),
             active: direction === "out",
           },
-          { label: "Net", value: eur(moneyIn + moneyOut), tone: moneyIn + moneyOut < 0 ? "crit" : undefined },
+          { label: t.net, value: eur(moneyIn + moneyOut), tone: moneyIn + moneyOut < 0 ? "crit" : undefined },
           {
-            label: closing.length > 1 ? `Balance at month end (${closing.length} accounts)` : "Balance at month end",
+            label: t.balanceAtEnd(closing.length),
             value: closing.length ? eur(closingTotal) : "—",
           },
         ]}
@@ -252,8 +260,8 @@ function BankBody({
       <Toolbar>
         <MonthPicker month={month} months={months} path="/bank" />
         <SearchBox
-          label="Search transactions"
-          placeholder="Description, amount, invoice…"
+          label={t.search}
+          placeholder={t.searchPlaceholder}
           height={40}
           width={250}
           value={q}
@@ -261,39 +269,39 @@ function BankBody({
         />
         <Select
           variant="pill"
-          label="Show"
+          label={t.show}
           height={40}
           value={direction}
           onChange={(v) => setDirection(v as typeof direction)}
           options={[
-            { value: "all", label: "In and out" },
-            { value: "in", label: "Money in" },
-            { value: "out", label: "Money out" },
+            { value: "all", label: t.inAndOut },
+            { value: "in", label: t.moneyIn },
+            { value: "out", label: t.moneyOut },
           ]}
         />
         <Select
           variant="pill"
-          label="Partner"
+          label={t.colPartner}
           height={40}
           value={partner}
           onChange={setPartner}
           options={[
-            { value: ALL, label: "All" },
-            { value: "none", label: "Not matched" },
+            { value: ALL, label: tc.all },
+            { value: "none", label: t.notMatched },
             ...partners.map((p) => ({ value: p, label: p })),
           ]}
         />
         {accounts.length > 1 && (
           <Select
             variant="pill"
-            label="Account"
+            label={t.colAccount}
             height={40}
             value={account}
             onChange={setAccount}
-            options={[{ value: ALL, label: "All" }, ...accounts.map((a) => ({ value: a, label: a }))]}
+            options={[{ value: ALL, label: tc.all }, ...accounts.map((a) => ({ value: a, label: a }))]}
           />
         )}
-        {narrowed && <ClearButton onClick={clear} />}
+        {narrowed && <ClearButton onClick={clear}>{tc.clearFilters}</ClearButton>}
       </Toolbar>
       <DataTable
         minWidth={1020}
@@ -303,9 +311,9 @@ function BankBody({
         rowKey={(t) => t.id}
         empty={{
           icon: ICONS.bank,
-          title: transactions.length === 0 ? `No transactions in ${monthLabel(month)}` : "Nothing matches",
-          text: transactions.length === 0 ? "Pick another month." : "Try another description or amount, or clear the filters.",
-          action: narrowed ? <EmptyAction onClick={clear}>Clear search and filters</EmptyAction> : undefined,
+          title: transactions.length === 0 ? t.noneInMonth(monthText) : t.nothingMatches,
+          text: transactions.length === 0 ? t.pickAnother : t.tryAnother,
+          action: narrowed ? <EmptyAction onClick={clear}>{t.clearSearchFilters}</EmptyAction> : undefined,
         }}
         foot={
           <tr
@@ -317,7 +325,7 @@ function BankBody({
             }}
           >
             <td colSpan={columns.length - 2} style={{ padding: "10px 16px" }}>
-              Total{narrowed ? " for these filters" : ""}
+              {t.total(narrowed)}
             </td>
             <td style={{ padding: "10px 8px", textAlign: "right" }}>{money(shownSum)}</td>
             <td colSpan={2} />
@@ -326,7 +334,7 @@ function BankBody({
         footer={
           <Pagination
             {...bar}
-            noun="transactions"
+            noun={t.noun}
             note={
               closing.length > 1 ? (
                 <>

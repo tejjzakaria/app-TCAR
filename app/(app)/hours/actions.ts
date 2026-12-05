@@ -6,6 +6,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -27,9 +28,10 @@ const validIds = (ids: unknown, max: number): ids is string[] =>
  */
 export async function setHoursApproved(timesheetIds: string[], shiftIds: string[], approved: boolean): Promise<ActionResult> {
   const { supabase } = await requireUser();
-  if (typeof approved !== "boolean") return { ok: false, error: "Invalid approval state." };
+  const t = await getT("hours");
+  if (typeof approved !== "boolean") return { ok: false, error: t.errors.invalidState };
   if (!validIds(timesheetIds, MAX_IDS) || !validIds(shiftIds, MAX_SHIFTS) || timesheetIds.length + shiftIds.length === 0) {
-    return { ok: false, error: "Invalid selection." };
+    return { ok: false, error: t.errors.invalidSelection };
   }
 
   const sheets = [...new Set(timesheetIds)];
@@ -39,17 +41,17 @@ export async function setHoursApproved(timesheetIds: string[], shiftIds: string[
       .update({ approved, approved_at: approved ? new Date().toISOString() : null })
       .in("id", sheets)
       .select("id");
-    if (error) return { ok: false, error: `Could not save the approval: ${error.message}` };
-    if ((data?.length ?? 0) !== sheets.length) return { ok: false, error: "Some timesheets could not be found." };
+    if (error) return { ok: false, error: t.errors.save(error.message) };
+    if ((data?.length ?? 0) !== sheets.length) return { ok: false, error: t.errors.notFound };
   }
 
   const shifts = [...new Set(shiftIds)];
   for (let i = 0; i < shifts.length; i += CHUNK) {
     const part = shifts.slice(i, i + CHUNK);
     const { data, error } = await supabase.from("shifts").update({ approved }).in("id", part).select("id");
-    if (error) return { ok: false, error: `Could not save the approval: ${error.message}` };
+    if (error) return { ok: false, error: t.errors.save(error.message) };
     // Row Level Security hides the rows from roles that may not change shifts.
-    if ((data?.length ?? 0) !== part.length) return { ok: false, error: "You are not allowed to approve imported shifts." };
+    if ((data?.length ?? 0) !== part.length) return { ok: false, error: t.errors.notAllowedShifts };
   }
 
   revalidatePath("/hours");

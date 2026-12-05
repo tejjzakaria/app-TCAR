@@ -13,23 +13,19 @@ import { EmptyState } from "@/components/EmptyState";
 import { Icon, ICONS } from "@/components/Icon";
 import { PartnerLogo } from "@/components/PartnerLogo";
 import { Topbar } from "@/components/Topbar";
-import { eur } from "@/lib/dates";
+import { eur, num } from "@/lib/dates";
 import { F } from "@/lib/fonts";
-import { Bar, Donut, Legend, PeriodColumns, Spark, SplitColumns, StackBar, WeekdayColumns, fmt, headline } from "./charts";
+import { useT } from "@/lib/i18n/client";
+import { Bar, Donut, Legend, PeriodColumns, Spark, SplitColumns, StackBar, WeekdayColumns, useUnits } from "./charts";
 import { ExpiringDocuments } from "./expiring";
 import type { DashboardData, Insight, Kpi, RangeKey, RangeStats, Snapshot, Unit } from "./types";
 
 export type { DashboardData } from "./types";
 
-const RANGES = [
-  { value: "30d", label: "30 days" },
-  { value: "90d", label: "90 days" },
-  { value: "12m", label: "12 months" },
-];
+const RANGE_KEYS: RangeKey[] = ["30d", "90d", "12m"];
 const C = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
 const STATUS_COLOR: Record<string, string> = { Working: C[0], Starting: C[1], Available: C[2], "On leave": C[3] };
 const CLASS_COLOR: Record<string, string> = { Van: C[0], "Box truck": C[1], Car: C[2], Other: C[3] };
-const int = (v: number) => Math.round(v).toLocaleString("en-US");
 
 // ── Small pieces ──────────────────────────────────────────────────────────
 
@@ -55,6 +51,7 @@ function Card({
   children: ReactNode;
   style?: CSSProperties;
 }) {
+  const t = useT("dashboard").view;
   return (
     <section
       className="glass"
@@ -77,7 +74,7 @@ function Card({
         {action}
         {href && !action && (
           <Link href={href} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, whiteSpace: "nowrap" }}>
-            Open <Icon d={ICONS.arrowRight} size={14} strokeWidth={2.2} />
+            {t.open} <Icon d={ICONS.arrowRight} size={14} strokeWidth={2.2} />
           </Link>
         )}
       </div>
@@ -88,15 +85,17 @@ function Card({
 
 /** The change against the previous period, as a small chip. */
 function Delta({ cur, prev, unit }: { cur: number; prev: number | null; unit: Unit }) {
-  if (prev === null) return <span style={{ fontSize: 12, color: "var(--faint)" }}>nothing to compare</span>;
+  const t = useT("dashboard").view;
+  const { fmt } = useUnits();
+  if (prev === null) return <span style={{ fontSize: 12, color: "var(--faint)" }}>{t.nothingToCompare}</span>;
   const diff = cur - prev;
   const p = prev > 0 ? diff / prev : null;
   const flat = p !== null ? Math.abs(p) < 0.005 : Math.abs(diff) < 0.5;
   const up = diff > 0;
-  const text = flat ? "Level" : p !== null ? `${Math.round(Math.abs(p) * 100)}%` : `${up ? "+" : ""}${fmt(diff, unit)}`;
+  const text = flat ? t.level : p !== null ? `${num(Math.round(Math.abs(p) * 100))}%` : `${up ? "+" : ""}${fmt(diff, unit)}`;
   return (
     <span
-      title={`Period before: ${fmt(prev, unit)}`}
+      title={t.periodBeforeTitle(fmt(prev, unit))}
       style={{
         display: "inline-flex",
         alignItems: "center",
@@ -111,7 +110,7 @@ function Delta({ cur, prev, unit }: { cur: number; prev: number | null; unit: Un
       }}
     >
       {!flat && <span aria-hidden="true">{up ? "↑" : "↓"}</span>}
-      <span className="sr-only-tc">{flat ? "" : up ? "up " : "down "}</span>
+      <span className="sr-only-tc">{flat ? "" : up ? t.srUp : t.srDown}</span>
       {text}
     </span>
   );
@@ -127,12 +126,12 @@ function Stat({ title, value, children }: { title: string; value: ReactNode; chi
   );
 }
 
-const TONE: Record<Insight["tone"], { icon: string; bg: string; fg: string; word: string }> = {
-  up: { icon: "↑", bg: "var(--ok-bg)", fg: "var(--ok)", word: "Up" },
-  down: { icon: "↓", bg: "var(--crit-bg)", fg: "var(--crit)", word: "Down" },
-  warn: { icon: "!", bg: "var(--warn-bg)", fg: "var(--warn)", word: "Needs attention" },
-  crit: { icon: "!", bg: "var(--crit-bg)", fg: "var(--crit)", word: "Urgent" },
-  info: { icon: "i", bg: "var(--info-bg)", fg: "var(--info)", word: "Note" },
+const TONE: Record<Insight["tone"], { icon: string; bg: string; fg: string }> = {
+  up: { icon: "↑", bg: "var(--ok-bg)", fg: "var(--ok)" },
+  down: { icon: "↓", bg: "var(--crit-bg)", fg: "var(--crit)" },
+  warn: { icon: "!", bg: "var(--warn-bg)", fg: "var(--warn)" },
+  crit: { icon: "!", bg: "var(--crit-bg)", fg: "var(--crit)" },
+  info: { icon: "i", bg: "var(--info-bg)", fg: "var(--info)" },
 };
 
 /** "Text with **bold** parts" → nodes. */
@@ -143,6 +142,7 @@ function rich(text: string) {
 // ── Tiles ─────────────────────────────────────────────────────────────────
 
 function KpiTile({ k, i }: { k: Kpi; i: number }) {
+  const { fmt, headline } = useUnits();
   return (
     <Link
       href={k.href}
@@ -179,13 +179,14 @@ function KpiTile({ k, i }: { k: Kpi; i: number }) {
 
 function Insights({ items }: { items: Insight[] }) {
   const [all, setAll] = useState(false);
+  const tr = useT("dashboard").view;
   const SHOWN = 7;
   const list = all ? items : items.slice(0, SHOWN);
   return (
-    <Card span={4} title="Insights" note="Worked out from your data for this period">
+    <Card span={4} title={tr.insights} note={tr.insightsNote}>
       {items.length === 0 ? (
-        <EmptyState compact icon={ICONS.check} title="Nothing stands out">
-          Insights appear here once there is data for this period.
+        <EmptyState compact icon={ICONS.check} title={tr.insightsEmptyTitle}>
+          {tr.insightsEmptyBody}
         </EmptyState>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 2, margin: "-6px -8px 0" }}>
@@ -209,7 +210,7 @@ function Insights({ items }: { items: Insight[] }) {
                 >
                   {t.icon}
                 </span>
-                <span className="sr-only-tc">{t.word}: </span>
+                <span className="sr-only-tc">{tr.tone[it.tone]}: </span>
                 <span style={{ flex: 1, fontSize: 13, lineHeight: 1.45, color: "var(--text2)" }}>{rich(it.text)}</span>
               </>
             );
@@ -247,7 +248,7 @@ function Insights({ items }: { items: Insight[] }) {
                 cursor: "pointer",
               }}
             >
-              {all ? "Show fewer" : `Show ${items.length - SHOWN} more`}
+              {all ? tr.showFewer : tr.showMore(items.length - SHOWN)}
             </button>
           )}
         </div>
@@ -258,33 +259,33 @@ function Insights({ items }: { items: Insight[] }) {
 
 function WorkCard({ r }: { r: RangeStats }) {
   const [metric, setMetric] = useState<"revenue" | "stops">("revenue");
+  const t = useT("dashboard").view;
+  const { fmt } = useUnits();
   const w = r.work!;
   const s = w[metric];
   const unit: Unit = metric === "revenue" ? "eur" : "num";
-  const name = metric === "revenue" ? "Partner revenue" : "Stops delivered";
+  const name = metric === "revenue" ? t.partnerRevenue : t.stopsDelivered;
   return (
     <Card
       span={8}
-      title={metric === "revenue" ? "Partner revenue" : "Delivered stops"}
+      title={metric === "revenue" ? t.partnerRevenue : t.deliveredStops}
       note={
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <strong style={{ color: "var(--text)", fontSize: 13 }}>{fmt(s.total, unit)}</strong>
           <Delta cur={s.total} prev={s.prevTotal || null} unit={unit} />
-          <span>
-            vs {fmt(s.prevTotal, unit)} in {r.compare}
-          </span>
+          <span>{t.versus(fmt(s.prevTotal, unit), r.compare)}</span>
         </span>
       }
       action={
         <div style={{ width: 200, flex: "none" }}>
           <Segmented
-            label="Measure"
+            label={t.measure}
             height={34}
             value={metric}
             onChange={(v) => setMetric(v as "revenue" | "stops")}
             options={[
-              { value: "revenue", label: "Revenue" },
-              { value: "stops", label: "Stops" },
+              { value: "revenue", label: t.revenue },
+              { value: "stops", label: t.stops },
             ]}
           />
         </div>
@@ -293,7 +294,7 @@ function WorkCard({ r }: { r: RangeStats }) {
       <Legend
         items={[
           { label: r.label, color: "var(--c1)" },
-          { label: "Period before", color: "var(--c-prev)", dashed: true },
+          { label: t.periodBefore, color: "var(--c-prev)", dashed: true },
         ]}
       />
       <PeriodColumns key={`${r.key}-${metric}`} buckets={r.buckets} cur={s.cur} prev={s.prev} unit={unit} name={name} height={230} />
@@ -303,11 +304,12 @@ function WorkCard({ r }: { r: RangeStats }) {
 
 function PartnersCard({ r }: { r: RangeStats }) {
   const { partners, revenue } = r.work!;
+  const t = useT("dashboard").view;
   const max = Math.max(...partners.map((p) => p.amount), 0);
   return (
-    <Card span={4} title="Revenue by partner" note={`Share of ${eur(revenue.total)}`} href="/partners">
+    <Card span={4} title={t.byPartner} note={t.shareOf(eur(revenue.total))} href="/partners">
       {partners.length === 0 ? (
-        <EmptyState compact icon={ICONS.partners} title="No partner work in this period" />
+        <EmptyState compact icon={ICONS.partners} title={t.noPartnerWork} />
       ) : (
         <div key={r.key} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {partners.map((p, i) => (
@@ -333,7 +335,7 @@ function PartnersCard({ r }: { r: RangeStats }) {
                 <Bar value={p.amount} max={max} color={C[p.slot]} index={i} />
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--muted)" }}>
                   <span style={{ flex: 1 }}>
-                    {revenue.total > 0 ? `${Math.round((p.amount / revenue.total) * 100)}% of revenue` : "—"} · {int(p.stops)} stops
+                    {revenue.total > 0 ? t.ofRevenue(`${num(Math.round((p.amount / revenue.total) * 100))}%`) : "—"} · {t.stopsCount(p.stops)}
                   </span>
                   <Delta cur={p.amount} prev={p.prev || null} unit="eur" />
                 </div>
@@ -348,11 +350,12 @@ function PartnersCard({ r }: { r: RangeStats }) {
 
 function RoutesCard({ r }: { r: RangeStats }) {
   const { routes } = r.work!;
+  const t = useT("dashboard").view;
   const max = Math.max(...routes.map((x) => x.amount), 0);
   return (
-    <Card span={5} title="Top routes" note="By revenue in this period" href="/partner-work">
+    <Card span={5} title={t.topRoutes} note={t.topRoutesNote} href="/partner-work">
       {routes.length === 0 ? (
-        <EmptyState compact icon={ICONS.route} title="No routes in this period" />
+        <EmptyState compact icon={ICONS.route} title={t.noRoutes} />
       ) : (
         <div key={r.key} style={{ display: "flex", flexDirection: "column", gap: 2, margin: "-4px -8px 0" }}>
           {routes.map((x, i) => (
@@ -376,7 +379,7 @@ function RoutesCard({ r }: { r: RangeStats }) {
                     {x.route}
                   </span>
                   <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>
-                    {x.days} {x.days === 1 ? "day" : "days"} · {int(x.stops)} stops
+                    {t.daysCount(x.days)} · {t.stopsCount(x.stops)}
                   </span>
                 </div>
                 <Bar value={x.amount} max={max} height={6} index={i} />
@@ -392,23 +395,25 @@ function RoutesCard({ r }: { r: RangeStats }) {
 
 function HoursCard({ r }: { r: RangeStats }) {
   const h = r.hours!;
+  const t = useT("dashboard").view;
+  const { fmt } = useUnits();
   return (
     <Card
       span={7}
-      title="Hours worked"
+      title={t.hoursWorked}
       href="/hours"
       note={
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <strong style={{ color: "var(--text)", fontSize: 13 }}>{fmt(h.hours.total, "hours")}</strong>
           <Delta cur={h.hours.total} prev={h.hours.prevTotal || null} unit="hours" />
-          <span>by {int(h.drivers)} drivers</span>
+          <span>{t.byDrivers(h.drivers)}</span>
         </span>
       }
     >
       <Legend
         items={[
           { label: r.label, color: "var(--c2)" },
-          { label: "Period before", color: "var(--c-prev)", dashed: true },
+          { label: t.periodBefore, color: "var(--c-prev)", dashed: true },
         ]}
       />
       <PeriodColumns
@@ -417,7 +422,7 @@ function HoursCard({ r }: { r: RangeStats }) {
         cur={h.hours.cur}
         prev={h.hours.prev}
         unit="hours"
-        name="Hours worked"
+        name={t.hoursWorked}
         color="var(--c2)"
         height={190}
       />
@@ -427,14 +432,15 @@ function HoursCard({ r }: { r: RangeStats }) {
 
 function WeekdayCard({ r }: { r: RangeStats }) {
   const h = r.hours!;
+  const t = useT("dashboard").view;
   return (
-    <Card span={4} title="Busiest days" note="Average hours worked per weekday">
+    <Card span={4} title={t.busiestDays} note={t.busiestDaysNote}>
       <WeekdayColumns key={r.key} days={h.weekday} />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, paddingTop: 4, borderTop: "1px solid var(--row-line)" }}>
-        <Stat title="Approved" value={h.approvedShare === null ? "—" : `${Math.round(h.approvedShare * 100)}%`}>
+        <Stat title={t.approved} value={h.approvedShare === null ? "—" : `${num(Math.round(h.approvedShare * 100))}%`}>
           <Bar value={h.approvedShare ?? 0} max={1} height={6} />
         </Stat>
-        <Stat title="Hours per driver" value={h.drivers ? int(h.hours.total / h.drivers) : "—"} />
+        <Stat title={t.hoursPerDriver} value={h.drivers ? num(h.hours.total / h.drivers) : "—"} />
       </div>
     </Card>
   );
@@ -444,34 +450,36 @@ function WorkforceCard({ s }: { s: Snapshot }) {
   const w = s.workforce!;
   const parts = w.status.map((c) => ({ label: c.key, value: c.count, color: STATUS_COLOR[c.key] ?? C[4] }));
   const emp = Object.fromEntries(w.employment.map((c) => [c.key, c.count]));
+  const t = useT("dashboard").view;
   return (
-    <Card span={4} title="Drivers today" note={`${int(w.employed)} in employment`} href="/drivers">
+    <Card span={4} title={t.driversToday} note={t.inEmployment(w.employed)} href="/drivers">
       <div style={{ display: "flex", gap: 18, alignItems: "center" }}>
-        <Donut parts={parts} centerLabel="in employment" size={136} />
+        <Donut parts={parts} centerLabel={t.inEmploymentCenter} size={136} />
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           {parts.map((p) => (
             <div key={p.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
               <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 3, background: p.color, flex: "none" }} />
               <span style={{ flex: 1, color: "var(--text2)" }}>{p.label}</span>
-              <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{int(p.value)}</span>
+              <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{num(p.value)}</span>
             </div>
           ))}
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, paddingTop: 12, borderTop: "1px solid var(--row-line)" }}>
-        <Stat title="Onboarding" value={int(emp.Onboarding ?? 0)} />
-        <Stat title="Offboarded" value={int(emp.Offboarded ?? 0)} />
+        {/* Employment values are stored as they are, in English. */}
+        <Stat title="Onboarding" value={num(emp.Onboarding ?? 0)} />
+        <Stat title="Offboarded" value={num(emp.Offboarded ?? 0)} />
       </div>
       {w.licences.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <span style={label}>Licences held</span>
+          <span style={label}>{t.licencesHeld}</span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {w.licences.map((l) => (
               <span
                 key={l.key}
                 style={{ fontSize: 12, padding: "3px 9px", borderRadius: 99, background: "var(--chip)", color: "var(--text2)" }}
               >
-                <strong style={{ fontFamily: F.mono }}>{l.key}</strong> {int(l.count)}
+                <strong style={{ fontFamily: F.mono }}>{l.key}</strong> {num(l.count)}
               </span>
             ))}
           </div>
@@ -483,18 +491,19 @@ function WorkforceCard({ s }: { s: Snapshot }) {
 }
 
 function DocumentHealth({ d }: { d: NonNullable<Snapshot["documents"]> }) {
+  const t = useT("dashboard").view;
   const parts = [
-    { label: "Valid", value: d.valid, color: "var(--c1)" },
-    { label: "Expiring in 30 days", value: d.soon, color: "var(--c5)" },
-    { label: "Expired", value: d.expired, color: "var(--c3)" },
-    { label: "Missing", value: d.missing, color: "var(--c4)" },
+    { label: t.valid, value: d.valid, color: "var(--c1)" },
+    { label: t.expiringIn30, value: d.soon, color: "var(--c5)" },
+    { label: t.expired, value: d.expired, color: "var(--c3)" },
+    { label: t.missing, value: d.missing, color: "var(--c4)" },
   ];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between" }}>
-        <span style={label}>Document health</span>
+        <span style={label}>{t.docHealth}</span>
         <Link href="/documents" style={{ fontSize: 12 }}>
-          Documents
+          {t.documents}
         </Link>
       </div>
       <StackBar parts={parts} height={10} />
@@ -502,7 +511,7 @@ function DocumentHealth({ d }: { d: NonNullable<Snapshot["documents"]> }) {
         {parts.map((p) => (
           <span key={p.label} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
             <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: p.color }} />
-            {p.label} <strong style={{ color: "var(--text)" }}>{int(p.value)}</strong>
+            {p.label} <strong style={{ color: "var(--text)" }}>{num(p.value)}</strong>
           </span>
         ))}
       </div>
@@ -512,20 +521,21 @@ function DocumentHealth({ d }: { d: NonNullable<Snapshot["documents"]> }) {
 
 function FlowCard({ r }: { r: RangeStats }) {
   const f = r.flow!;
+  const t = useT("dashboard").view;
   const net = f.startsTotal - f.leaversTotal;
   return (
-    <Card span={4} title="Drivers coming and going" note="Started and left, per period" href="/drivers">
+    <Card span={4} title={t.flow} note={t.flowNote} href="/drivers">
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
-        <Stat title="Started" value={int(f.startsTotal)}>
+        <Stat title={t.started} value={num(f.startsTotal)}>
           <Delta cur={f.startsTotal} prev={f.prevStarts || null} unit="num" />
         </Stat>
-        <Stat title="Left" value={int(f.leaversTotal)} />
-        <Stat title="Net" value={`${net > 0 ? "+" : net < 0 ? "−" : ""}${int(Math.abs(net))}`} />
+        <Stat title={t.left} value={num(f.leaversTotal)} />
+        <Stat title={t.net} value={`${net > 0 ? "+" : ""}${num(net)}`} />
       </div>
       <Legend
         items={[
-          { label: "Started", color: "var(--c1)" },
-          { label: "Left", color: "var(--c3)" },
+          { label: t.started, color: "var(--c1)" },
+          { label: t.left, color: "var(--c3)" },
         ]}
       />
       <SplitColumns
@@ -534,9 +544,9 @@ function FlowCard({ r }: { r: RangeStats }) {
         up={f.starts}
         down={f.leavers}
         unit="num"
-        upLabel="Started"
-        downLabel="Left"
-        netLabel="Net change"
+        upLabel={t.started}
+        downLabel={t.left}
+        netLabel={t.netChange}
         labels={5}
         height={150}
       />
@@ -546,26 +556,27 @@ function FlowCard({ r }: { r: RangeStats }) {
 
 function ChargesCard({ r, s }: { r: RangeStats; s: Snapshot }) {
   const c = r.charges!;
+  const t = useT("dashboard").view;
   const max = Math.max(...c.kinds.map((k) => k.amount), 0);
   return (
-    <Card span={4} title="Deductions" note="Charges to drivers and what payroll collected" href="/deductions">
+    <Card span={4} title={t.deductions} note={t.deductionsNote} href="/deductions">
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <Stat title="New charges" value={eur(c.recorded)}>
+        <Stat title={t.newCharges} value={eur(c.recorded)}>
           <Delta cur={c.recorded} prev={c.prevRecorded || null} unit="eur" />
         </Stat>
-        <Stat title="Collected" value={eur(c.collected)}>
+        <Stat title={t.collected} value={eur(c.collected)}>
           <Delta cur={c.collected} prev={c.prevCollected || null} unit="eur" />
         </Stat>
       </div>
       {c.kinds.length === 0 ? (
-        <div style={{ fontSize: 13, color: "var(--muted)" }}>No new charges in this period.</div>
+        <div style={{ fontSize: 13, color: "var(--muted)" }}>{t.noNewCharges}</div>
       ) : (
         <div key={r.key} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {c.kinds.map((k, i) => (
             <div key={k.kind} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
               <div style={{ display: "flex", fontSize: 13, gap: 8 }}>
                 <span style={{ flex: 1, color: "var(--text2)" }}>
-                  {k.kind} <span style={{ color: "var(--muted)" }}>· {k.count}</span>
+                  {k.kind} <span style={{ color: "var(--muted)" }}>· {num(k.count)}</span>
                 </span>
                 <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{eur(k.amount)}</span>
               </div>
@@ -591,9 +602,7 @@ function ChargesCard({ r, s }: { r: RangeStats; s: Snapshot }) {
           <span aria-hidden="true" style={{ fontWeight: 700 }}>
             !
           </span>
-          <span style={{ flex: 1 }}>
-            <strong>{eur(s.openCharges.amount)}</strong> still open across {int(s.openCharges.drivers)} drivers
-          </span>
+          <span style={{ flex: 1 }}>{rich(t.stillOpen(eur(s.openCharges.amount), s.openCharges.drivers))}</span>
         </div>
       )}
     </Card>
@@ -602,26 +611,27 @@ function ChargesCard({ r, s }: { r: RangeStats; s: Snapshot }) {
 
 function FleetCard({ s }: { s: Snapshot }) {
   const f = s.fleet!;
+  const t = useT("dashboard").view;
   const parts = f.byClass.map((c) => ({ label: c.key, value: c.count, color: CLASS_COLOR[c.key] ?? C[4] }));
   return (
-    <Card span={4} title="Fleet" note={`${int(f.active)} active vehicles`} href="/fleet">
+    <Card span={4} title={t.fleet} note={t.activeVehicles(f.active)} href="/fleet">
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <span style={label}>By type</span>
+        <span style={label}>{t.byType}</span>
         <StackBar parts={parts} />
-        <Legend items={parts.map((p) => ({ label: `${p.label} ${int(p.value)}`, color: p.color }))} />
+        <Legend items={parts.map((p) => ({ label: `${p.label} ${num(p.value)}`, color: p.color }))} />
       </div>
-      <Stat title="Assigned today" value={`${int(f.assigned)} of ${int(f.active)}`}>
+      <Stat title={t.assignedToday} value={t.nOfM(f.assigned, f.active)}>
         <Bar value={f.assigned} max={f.active} height={6} />
       </Stat>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <span style={label}>APK</span>
+        <span style={label}>{t.apk}</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {[
-            { n: f.apkExpired, text: "expired", bg: "var(--crit-bg)", fg: "var(--crit)", icon: "!" },
-            { n: f.apkSoon, text: "due within 30 days", bg: "var(--warn-bg)", fg: "var(--warn)", icon: "◷" },
+            { key: "expired", n: f.apkExpired, text: t.apkExpired(f.apkExpired), bg: "var(--crit-bg)", fg: "var(--crit)", icon: "!" },
+            { key: "soon", n: f.apkSoon, text: t.apkDue(f.apkSoon), bg: "var(--warn-bg)", fg: "var(--warn)", icon: "◷" },
           ].map((x) => (
             <span
-              key={x.text}
+              key={x.key}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -635,7 +645,7 @@ function FleetCard({ s }: { s: Snapshot }) {
               }}
             >
               <span aria-hidden="true">{x.n ? x.icon : "✓"}</span>
-              {int(x.n)} {x.text}
+              {x.text}
             </span>
           ))}
         </div>
@@ -647,7 +657,7 @@ function FleetCard({ s }: { s: Snapshot }) {
               key={o.key}
               style={{ fontSize: 12, padding: "3px 9px", borderRadius: 99, background: "var(--chip)", color: "var(--text2)" }}
             >
-              {o.key} <strong>{int(o.count)}</strong>
+              {o.key} <strong>{num(o.count)}</strong>
             </span>
           ))}
         </div>
@@ -658,38 +668,37 @@ function FleetCard({ s }: { s: Snapshot }) {
 
 function CashCard({ r, s }: { r: RangeStats; s: Snapshot }) {
   const b = r.bank!;
+  const t = useT("dashboard").view;
   const net = b.in - b.out;
   const empty = b.in === 0 && b.out === 0;
   return (
     <Card
       span={7}
-      title="Cash flow"
-      note={s.freshness.bank ? `Bank transactions up to ${s.freshness.bank}` : "Bank transactions"}
+      title={t.cashFlow}
+      note={s.freshness.bank ? t.bankUpTo(s.freshness.bank) : t.bankTransactions}
       href="/bank"
     >
       {!empty && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
-          <Stat title="Money in" value={eur(b.in)}>
+          <Stat title={t.moneyIn} value={eur(b.in)}>
             <Delta cur={b.in} prev={b.prevIn || null} unit="eur" />
           </Stat>
-          <Stat title="Money out" value={eur(b.out)}>
+          <Stat title={t.moneyOut} value={eur(b.out)}>
             <Delta cur={b.out} prev={b.prevOut || null} unit="eur" />
           </Stat>
-          <Stat title="Net" value={`${net > 0 ? "+" : ""}${eur(net)}`} />
+          <Stat title={t.net} value={`${net > 0 ? "+" : ""}${eur(net)}`} />
         </div>
       )}
       {empty ? (
-        <EmptyState compact icon={ICONS.bank} title="No bank transactions in this period">
-          {s.freshness.bank
-            ? `The latest import runs to ${s.freshness.bank}. Pick 12 months, or import newer statements.`
-            : "Import a bank statement to see cash flow."}
+        <EmptyState compact icon={ICONS.bank} title={t.noBankTitle}>
+          {s.freshness.bank ? t.noBankLatest(s.freshness.bank) : t.noBankNever}
         </EmptyState>
       ) : (
         <>
           <Legend
             items={[
-              { label: "Money in", color: "var(--c1)" },
-              { label: "Money out", color: "var(--c3)" },
+              { label: t.moneyIn, color: "var(--c1)" },
+              { label: t.moneyOut, color: "var(--c3)" },
             ]}
           />
           <SplitColumns
@@ -698,8 +707,8 @@ function CashCard({ r, s }: { r: RangeStats; s: Snapshot }) {
             up={b.inflow}
             down={b.outflow}
             unit="eur"
-            upLabel="Money in"
-            downLabel="Money out"
+            upLabel={t.moneyIn}
+            downLabel={t.moneyOut}
             height={190}
           />
         </>
@@ -712,6 +721,7 @@ function CashCard({ r, s }: { r: RangeStats; s: Snapshot }) {
 
 export function DashboardView({ eyebrow, heading, ranges, snapshot, expiring }: DashboardData) {
   const [range, setRange] = useState<RangeKey>("90d");
+  const t = useT("dashboard");
   const r = ranges[range];
   const s = snapshot;
   const nothing = !r.work && !r.hours && !r.flow && !r.charges && !r.bank && !s.workforce && !s.fleet && !expiring;
@@ -723,12 +733,16 @@ export function DashboardView({ eyebrow, heading, ranges, snapshot, expiring }: 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", padding: "0 4px" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ font: `500 11px ${F.mono}`, letterSpacing: ".16em", color: "var(--green)" }}>{r.label.toUpperCase()}</span>
-          <span style={{ fontSize: 13, color: "var(--muted)" }}>
-            {r.span} · compared with {r.compare}
-          </span>
+          <span style={{ fontSize: 13, color: "var(--muted)" }}>{t.view.compared(r.span, r.compare)}</span>
         </div>
         <div style={{ width: 320, maxWidth: "100%" }}>
-          <Segmented label="Period" value={range} onChange={(v) => setRange(v as RangeKey)} options={RANGES} height={38} />
+          <Segmented
+            label={t.view.period}
+            value={range}
+            onChange={(v) => setRange(v as RangeKey)}
+            options={RANGE_KEYS.map((k) => ({ value: k, label: t.range[k].tab }))}
+            height={38}
+          />
         </div>
       </div>
 
@@ -742,8 +756,8 @@ export function DashboardView({ eyebrow, heading, ranges, snapshot, expiring }: 
 
       {nothing ? (
         <section className="glass" style={{ borderRadius: 28, padding: 28 }}>
-          <EmptyState icon={ICONS.lock} title="Nothing to show yet">
-            Your dashboard fills with the areas you have access to. Someone with full access can give you access in Settings → Team.
+          <EmptyState icon={ICONS.lock} title={t.view.nothingTitle}>
+            {t.view.nothingBody}
           </EmptyState>
         </section>
       ) : (

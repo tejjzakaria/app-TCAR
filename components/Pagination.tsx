@@ -8,6 +8,8 @@
 import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Select } from "@/components/Select";
 import { F } from "@/lib/fonts";
+import { num } from "@/lib/dates";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, pageSizeFrom } from "@/lib/pagination";
 
 const STORAGE_PREFIX = "tc:page-size:";
@@ -24,8 +26,13 @@ export type PaginationProps = {
   note?: ReactNode;
   /** Something on the far right after the page buttons, e.g. an Export link. */
   extra?: ReactNode;
-  /** "drivers", "documents"…: used in "Showing 1–25 of 335 drivers". */
-  noun?: string;
+  /**
+   * What the rows are, for "Showing 1–25 of 335 drivers": the word for a count
+   * (`(n) => t.drivers(n)`), or `{ one, many }` (`{ one: "driver", many: "drivers" }`),
+   * already in the current language. A plain string is the plural; in English
+   * its singular is guessed, in Dutch it is used as it is.
+   */
+  noun?: string | { one: string; many: string } | ((count: number) => string);
 };
 
 const btn: CSSProperties = {
@@ -49,7 +56,21 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
   const current = Math.min(Math.max(1, page), pages);
   const from = total === 0 ? 0 : (current - 1) * pageSize + 1;
   const to = Math.min(total, current * pageSize);
-  const fmt = (n: number) => n.toLocaleString("en-US");
+  const t = useT("ui").pagination;
+  const tc = useT("common");
+  const locale = useLocale();
+  const word =
+    noun === undefined
+      ? ""
+      : typeof noun === "function"
+        ? noun(total)
+        : typeof noun === "string"
+          ? total === 1 && locale === "en"
+            ? singular(noun)
+            : noun
+          : total === 1
+            ? noun.one
+            : noun.many;
 
   return (
     <div
@@ -66,15 +87,13 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
       }}
     >
       <span aria-live="polite">
-        {total === 0
-          ? "Nothing to show"
-          : `Showing ${fmt(from)}–${fmt(to)} of ${fmt(total)}${noun ? ` ${total === 1 ? singular(noun) : noun}` : ""}`}
+        {total === 0 ? t.nothing : t.showing(num(from), num(to), num(total), word)}
         {note}
       </span>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <Select
           variant="pill"
-          label="Rows per page"
+          label={t.rowsPerPage}
           height={36}
           value={String(pageSize)}
           onChange={(v) => onPageSizeChange(Number(v))}
@@ -87,10 +106,10 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
           disabled={current <= 1}
           onClick={() => onPageChange(current - 1)}
         >
-          Previous
+          {tc.previous}
         </button>
         <span style={{ minWidth: 86, textAlign: "center", color: "var(--text2)", fontWeight: 500 }}>
-          Page {fmt(current)} of {fmt(pages)}
+          {t.pageOf(num(current), num(pages))}
         </span>
         <button
           type="button"
@@ -99,7 +118,7 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
           disabled={current >= pages}
           onClick={() => onPageChange(current + 1)}
         >
-          Next
+          {tc.next}
         </button>
         {extra}
       </div>
@@ -113,7 +132,7 @@ function subscribeToSizes(onChange: () => void): () => void {
   return () => window.removeEventListener("storage", onChange);
 }
 
-/** "drivers" → "driver", "entries" → "entry", "team members" → "team member". */
+/** English only: "drivers" → "driver", "entries" → "entry", "team members" → "team member". */
 function singular(noun: string): string {
   if (noun.endsWith("ies")) return `${noun.slice(0, -3)}y`;
   return noun.endsWith("s") ? noun.slice(0, -1) : noun;

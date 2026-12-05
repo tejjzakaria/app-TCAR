@@ -12,101 +12,9 @@ import { Backdrop } from "@/components/Backdrop";
 import { F } from "@/lib/fonts";
 import { createClient } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
+import { useLocale, useSetLocale, useT } from "@/lib/i18n/client";
 import { useTheme } from "@/lib/theme";
 import { useAmsClock } from "./Topbar";
-
-type Locale = "en" | "nl";
-
-const STRINGS = {
-  en: {
-    portal: "MANAGEMENT PORTAL",
-    eyebrow: "1 TEAM · 1 MISSION · AMSTERDAM",
-    line1: "One team.",
-    line2: "One mission.",
-    sub: "Drivers, placements and paperwork for every route out of Poortland, together in one system.",
-    stat1: "drivers placed",
-    stat2: "years active",
-    stat3: "reachable",
-    kicker: "SIGN IN",
-    title: "Welcome back",
-    lead: "Sign in to keep Team Cargo moving.",
-    email: "Work email",
-    password: "Password",
-    show: "Show password",
-    hide: "Hide password",
-    caps: "Caps Lock is on",
-    remember: "Keep me signed in",
-    forgot: "Forgot password?",
-    signin: "Sign in",
-    signing: "Signing in…",
-    or: "OR",
-    passkey: "Passkey",
-    link: "Email link",
-    help: "Trouble signing in?",
-    wa: "WhatsApp us",
-    errEmail: "Enter a valid email address.",
-    errPw: "Enter your password.",
-    doneTitle: "You’re in",
-    doneSub: "Opening your dashboard…",
-    back: "Back to sign in",
-    partners: "PARTNERS",
-    langLabel: "Language",
-    toDark: "Switch to dark mode",
-    toLight: "Switch to light mode",
-    sent: (e: string) => `If an account exists for ${e}, a sign-in link is on its way.`,
-    reset: (e: string) => `If an account exists for ${e}, we sent reset instructions.`,
-    pk: "Passkeys aren’t set up for Team Cargo yet. Use your password or an email link.",
-    bad: "That email and password don’t match. Try again or use an email link.",
-    failed: "Something went wrong. Check your connection and try again.",
-    setup: "Supabase isn’t connected yet. Add the project URL and key to .env.local.",
-    linkErr: "That link has expired or was already used. Request a new one.",
-    ended: "Your session ended, for example because you signed out in another window. Sign in again.",
-  },
-  nl: {
-    portal: "BEHEERPORTAAL",
-    eyebrow: "1 TEAM · 1 MISSIE · AMSTERDAM",
-    line1: "Eén team.",
-    line2: "Eén missie.",
-    sub: "Chauffeurs, plaatsingen en papierwerk voor elke route vanuit Poortland, samen in één systeem.",
-    stat1: "chauffeurs geplaatst",
-    stat2: "jaar actief",
-    stat3: "bereikbaar",
-    kicker: "INLOGGEN",
-    title: "Welkom terug",
-    lead: "Log in en houd Team Cargo in beweging.",
-    email: "Zakelijk e-mailadres",
-    password: "Wachtwoord",
-    show: "Wachtwoord tonen",
-    hide: "Wachtwoord verbergen",
-    caps: "Caps Lock staat aan",
-    remember: "Ingelogd blijven",
-    forgot: "Wachtwoord vergeten?",
-    signin: "Inloggen",
-    signing: "Bezig met inloggen…",
-    or: "OF",
-    passkey: "Passkey",
-    link: "Inloglink",
-    help: "Problemen met inloggen?",
-    wa: "Stuur ons een WhatsApp",
-    errEmail: "Voer een geldig e-mailadres in.",
-    errPw: "Voer je wachtwoord in.",
-    doneTitle: "Je bent binnen",
-    doneSub: "Je dashboard wordt geopend…",
-    back: "Terug naar inloggen",
-    partners: "PARTNERS",
-    langLabel: "Taal",
-    toDark: "Schakel naar donkere modus",
-    toLight: "Schakel naar lichte modus",
-    sent: (e: string) => `Als er een account bestaat voor ${e}, is er een inloglink onderweg.`,
-    reset: (e: string) => `Als er een account bestaat voor ${e}, hebben we herstelinstructies gestuurd.`,
-    pk: "Passkeys zijn nog niet ingesteld voor Team Cargo. Gebruik je wachtwoord of een inloglink.",
-    bad: "Dit e-mailadres en wachtwoord horen niet bij elkaar. Probeer het opnieuw of gebruik een inloglink.",
-    failed: "Er ging iets mis. Controleer je verbinding en probeer het opnieuw.",
-    setup: "Supabase is nog niet gekoppeld. Zet de project-URL en sleutel in .env.local.",
-    linkErr: "Deze link is verlopen of al gebruikt. Vraag een nieuwe aan.",
-    ended: "Je sessie is beëindigd, bijvoorbeeld omdat je in een ander venster bent uitgelogd. Log opnieuw in.",
-  },
-};
 
 /**
  * The partner strip: official logos (transparent, from /public/partners); a name
@@ -152,7 +60,9 @@ export function SignIn({ initialNotice = null }: { initialNotice?: "setup" | "li
   const clock = useAmsClock();
   const { isDark, toggle } = useTheme();
 
-  const [locale, setLocale] = useState<Locale>("en");
+  const locale = useLocale();
+  const setLocale = useSetLocale();
+  const t = useT("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -166,7 +76,6 @@ export function SignIn({ initialNotice = null }: { initialNotice?: "setup" | "li
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const t = STRINGS[locale];
   const isEn = locale === "en";
   const em = email.trim();
   const noticeText = notice === "sent" ? t.sent(em) : notice === "reset" ? t.reset(em) : notice ? t[notice] : null;
@@ -305,7 +214,7 @@ export function SignIn({ initialNotice = null }: { initialNotice?: "setup" | "li
         >
           <a
             href="https://teamcargoweb.vercel.app"
-            aria-label="Team Cargo website"
+            aria-label={t.site}
             style={{ display: "flex", alignItems: "center", gap: 12, color: "var(--text)", textDecoration: "none" }}
           >
             <Image src="/brand/mark.png" alt="" width={38} height={38} style={{ height: 38, width: "auto" }} priority />
@@ -371,7 +280,7 @@ export function SignIn({ initialNotice = null }: { initialNotice?: "setup" | "li
                 <button
                   key={l}
                   type="button"
-                  onClick={() => setLocale(l)}
+                  onClick={() => l !== locale && setLocale(l)}
                   aria-pressed={locale === l}
                   style={{
                     position: "relative",

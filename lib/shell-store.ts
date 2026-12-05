@@ -79,3 +79,8 @@ export async function markRead(keys: string[], read = true) {
     emit();
   }
 }
+
+/** Loads again now, e.g. after the language changed (notifications are written on the server). */
+export function reloadShell() {
+  return load(true);
+}

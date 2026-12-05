@@ -5,7 +5,8 @@
  */
 
 import "server-only";
-import { timeAgo, todayIso } from "@/lib/dates";
+import { todayIso } from "@/lib/dates";
+import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import type { Application, ApplicationsData, AppState } from "./view";
@@ -30,6 +31,7 @@ const STATES: readonly AppState[] = ["new", "invited", "declined"];
 /** Everything the Applications page shows, read as the signed-in user. */
 export async function loadApplications(): Promise<ApplicationsData> {
   const { supabase } = await requireUser();
+  const [t, f] = await Promise.all([getT("applications"), getFormat()]);
   const today = todayIso();
   const now = new Date();
 
@@ -37,14 +39,14 @@ export async function loadApplications(): Promise<ApplicationsData> {
     .from("applications")
     .select("id, full_name, source, licences, experience, languages, area, note, state, created_at")
     .order("created_at", { ascending: false });
-  if (error) throw new Error(`Could not load applications: ${error.message}`);
+  if (error) throw new Error(t.errors.loadFailed(error.message));
 
   const rows = (data ?? []) as Row[];
   const weekAgo = now.getTime() - RECENT_DAYS * 86_400_000;
   const apps: Application[] = rows.map((r) => ({
     id: r.id,
     name: r.full_name,
-    when: timeAgo(r.created_at, now),
+    when: f.ago(r.created_at, now),
     source: r.source,
     lic: r.licences,
     exp: r.experience,

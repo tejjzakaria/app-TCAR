@@ -5,8 +5,9 @@
  */
 
 import "server-only";
-import { fmtDate, fmtDayMonth, todayIso } from "@/lib/dates";
+import { num, todayIso } from "@/lib/dates";
 import { docLabel } from "@/lib/documents";
+import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import { docState } from "../drivers/data";
@@ -36,11 +37,10 @@ type Row = {
   partner: { name: string } | null;
 };
 
-const group = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-
 /** Everything the Documents page shows, read as the signed-in user. */
 export async function loadDocuments(): Promise<DocumentsData> {
   const { supabase } = await requireUser();
+  const [t, tc, f] = await Promise.all([getT("documents"), getT("common"), getFormat()]);
   const today = todayIso();
 
   const { data, error } = await supabase
@@ -48,7 +48,7 @@ export async function loadDocuments(): Promise<DocumentsData> {
     .select(
       "id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, renewal_requested_at, driver:drivers(full_name), partner:partners(name)",
     );
-  if (error) throw new Error(`Could not load documents: ${error.message}`);
+  if (error) throw new Error(t.errors.loadFailed(error.message));
 
   const all = ((data ?? []) as unknown as Row[]).map((r) => {
     const s = docState(r, today);
@@ -57,20 +57,20 @@ export async function loadDocuments(): Promise<DocumentsData> {
     let requested: string | null = null;
     if (r.renewal_requested_at && k !== "valid") {
       const day = todayIso(new Date(r.renewal_requested_at));
-      requested = day === today ? "Requested today" : `Requested · ${fmtDayMonth(day)}`;
+      requested = day === today ? t.requestedToday : t.requestedOn(f.dayMonth(day));
     }
     const row: DocRow = {
       id: r.id,
-      name: r.driver?.full_name ?? "Unknown driver",
-      doc: docLabel(r.doc_type, r.partner),
+      name: r.driver?.full_name ?? tc.unknownDriver,
+      doc: docLabel(r.doc_type, r.partner, t.badge),
       type: r.doc_type,
       num: r.number_last4 ? `•••• ${r.number_last4}` : "—",
       exp:
         k === "missing" || !r.expires_on
           ? "—"
           : expiring
-            ? `${fmtDate(r.expires_on)} · ${s.left} day${s.left === 1 ? "" : "s"}`
-            : fmtDate(r.expires_on),
+            ? t.expiresIn(f.date(r.expires_on), s.left ?? 0)
+            : f.date(r.expires_on),
       k,
       requested,
       raw: pickRaw(r, ["number_last4", "reference", "issued_on", "expires_on", "uploaded"]),
@@ -105,10 +105,10 @@ export async function loadDocuments(): Promise<DocumentsData> {
   return {
     docs,
     stats: {
-      valid: group(counts.valid),
-      expiring: group(counts.crit + counts.warn),
-      expired: group(counts.expired),
-      missing: group(counts.missing),
+      valid: num(counts.valid),
+      expiring: num(counts.crit + counts.warn),
+      expired: num(counts.expired),
+      missing: num(counts.missing),
     },
   };
 }

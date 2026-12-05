@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { Icon, ICONS } from "@/components/Icon";
 import { floatingHost, liftAboveDialog, placeBelow, popoverReset, type FloatPos } from "@/components/floating";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 
 export type SelectOption = {
   value: string;
@@ -59,13 +60,14 @@ export function Select({
   variant = "field",
   label,
   ariaLabel,
-  placeholder = "Choose…",
+  placeholder,
   height,
   width,
   disabled,
   style,
   autoOpen,
 }: Props) {
+  const t = useT("ui");
   const [inner, setInner] = useState(defaultValue ?? options[0]?.value ?? "");
   const current = value ?? inner;
   const selectedIdx = options.findIndex((o) => o.value === current);
@@ -255,7 +257,7 @@ export function Select({
             color: shown ? "var(--text)" : "var(--muted)",
           }}
         >
-          {shown ? shown.label : placeholder}
+          {shown ? shown.label : (placeholder ?? t.choose)}
         </span>
         <Icon
           d={ICONS.chevronDown}

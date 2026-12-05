@@ -6,7 +6,8 @@
  */
 
 import { NOTIFS, type NotifKey } from "@/app/(app)/settings/config";
-import { addDays, eur, fmtDate, fmtWeekdayDay, todayIso } from "@/lib/dates";
+import { addDays, eur, todayIso } from "@/lib/dates";
+import { getFormat, getT } from "@/lib/i18n/server";
 import type { AppNotification, NotificationKind, ShellData } from "@/lib/notifications";
 import { may, type AreaKey, type Level } from "@/lib/access";
 import { requireUser } from "@/lib/supabase/server";
@@ -37,7 +38,7 @@ const one = <T>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? nul
 
 /** The signed-in person and their notifications, built from live data. */
 export async function shellContext(): Promise<ShellData> {
-  const { supabase, user } = await requireUser();
+  const [{ supabase, user }, t, f, common] = await Promise.all([requireUser(), getT("notify"), getFormat(), getT("common")]);
   const today = todayIso();
   const now = new Date().toISOString();
 
@@ -114,12 +115,12 @@ export async function shellContext(): Promise<ShellData> {
     partner: { name: string } | null;
   }[]) {
     const days = Math.round((Date.parse(d.expires_on) - Date.parse(today)) / 86_400_000);
-    const type = d.partner ? `${d.partner.name} badge` : d.doc_type;
+    const type = d.partner ? t.badge(d.partner.name) : d.doc_type;
     list.push({
       key: `doc:${d.id}:${d.expires_on}`,
       kind: "doc",
-      title: days < 0 ? `${type} expired` : days === 0 ? `${type} expires today` : `${type} expires in ${days} day${days === 1 ? "" : "s"}`,
-      body: `${one(d.driver)?.full_name ?? "A driver"} · ${days < 0 ? "expired" : "valid until"} ${fmtDate(d.expires_on)}`,
+      title: days < 0 ? t.docExpired(type) : days === 0 ? t.docExpiresToday(type) : t.docExpiresIn(type, days),
+      body: t.docBody(one(d.driver)?.full_name ?? common.aDriver, days < 0, f.date(d.expires_on)),
       href: `/drivers/${d.driver_id}`,
       at: at(days < 0 ? d.expires_on : addDays(d.expires_on, -EXPIRY_WINDOW)),
       tone: days < 0 ? "crit" : days <= 7 ? "warn" : "info",
@@ -130,8 +131,8 @@ export async function shellContext(): Promise<ShellData> {
     list.push({
       key: `app:${a.id}`,
       kind: "application",
-      title: "New application",
-      body: `${a.full_name} · via ${a.source}`,
+      title: t.newApplication,
+      body: t.via(a.full_name, a.source),
       href: "/applications",
       at: a.created_at,
       tone: "info",
@@ -141,7 +142,7 @@ export async function shellContext(): Promise<ShellData> {
   type DepotRef = { city: string; partner: { name: string } | null } | null;
   const where = (dep: DepotRef | DepotRef[]) => {
     const d = one(dep);
-    return d ? `${one(d.partner)?.name ?? ""} ${d.city}`.trim() : "a depot";
+    return d ? `${one(d.partner)?.name ?? ""} ${d.city}`.trim() : t.aDepot;
   };
   for (const r of (roster.data ?? []) as unknown as { depot_id: string; day: string; needed: number; filled: number; depot: DepotRef }[]) {
     const open = r.needed - r.filled;
@@ -149,8 +150,8 @@ export async function shellContext(): Promise<ShellData> {
     list.push({
       key: `shift:${r.depot_id}:${r.day}`,
       kind: "shift",
-      title: `${open} shift${open === 1 ? "" : "s"} still open at ${where(r.depot)}`,
-      body: `${fmtWeekdayDay(r.day)} · ${r.filled} of ${r.needed} filled`,
+      title: t.shiftsOpen(open, where(r.depot)),
+      body: t.shiftsBody(f.weekdayDay(r.day), r.filled, r.needed),
       href: "/planning",
       at: at(addDays(r.day, -2)),
       tone: r.day === today ? "crit" : "warn",
@@ -168,8 +169,8 @@ export async function shellContext(): Promise<ShellData> {
     list.push({
       key: `req:${r.id}`,
       kind: "shift",
-      title: `${where(r.depot)} still needs ${open} driver${open === 1 ? "" : "s"}`,
-      body: `Starting ${fmtWeekdayDay(r.starts_on)} · ${r.filled} of ${r.needed} placed`,
+      title: t.driversNeeded(where(r.depot), open),
+      body: t.requestBody(f.weekdayDay(r.starts_on), r.filled, r.needed),
       href: "/placements",
       at: at(addDays(r.starts_on, -7)),
       tone: "warn",
@@ -186,8 +187,8 @@ export async function shellContext(): Promise<ShellData> {
     list.push({
       key: `inv:${i.id}`,
       kind: "invoice",
-      title: `Invoice ${i.number} is overdue`,
-      body: `${one(i.partner)?.name ?? "Partner"} · ${eur(Number(i.amount))} · due ${fmtDate(i.due_on)}`,
+      title: t.invoiceOverdue(i.number),
+      body: t.invoiceBody(one(i.partner)?.name ?? t.partner, eur(Number(i.amount)), f.date(i.due_on)),
       href: "/invoicing",
       at: at(addDays(i.due_on, 1)),
       tone: "crit",
@@ -199,8 +200,8 @@ export async function shellContext(): Promise<ShellData> {
     list.push({
       key: `flags:${latestFlag}`,
       kind: "flags",
-      title: `${flags.count.toLocaleString("en-US")} review flag${flags.count === 1 ? "" : "s"} to check`,
-      body: "Things the spreadsheet import was not sure about",
+      title: t.flags(flags.count),
+      body: t.flagsBody,
       href: "/drivers",
       at: latestFlag,
       tone: "warn",

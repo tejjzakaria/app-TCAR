@@ -6,6 +6,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/lib/i18n/server";
 import { ExtractionError, extractStatement, type ExtractedStatement } from "@/lib/statements/extract";
 import { requireUser } from "@/lib/supabase/server";
 
@@ -51,14 +52,15 @@ function mergeRoutes(routes: ExtractedStatement["routes"]) {
  */
 export async function importStatement(path: string, fileName: string): Promise<ImportResult> {
   const { supabase } = await requireUser();
-  if (typeof path !== "string" || !PATH.test(path)) return { ok: false, error: "Invalid upload." };
+  const t = (await getT("invoicing")).actions;
+  if (typeof path !== "string" || !PATH.test(path)) return { ok: false, error: t.invalidUpload };
   const name = typeof fileName === "string" && fileName.trim() ? fileName.trim().slice(0, 200) : "statement.pdf";
 
   const storage = supabase.storage.from(BUCKET);
   const discard = () => storage.remove([path]);
 
   const { data: file, error: dlError } = await storage.download(path);
-  if (dlError || !file) return { ok: false, error: "The uploaded file could not be found. Upload it again." };
+  if (dlError || !file) return { ok: false, error: t.fileNotFound };
 
   let extracted: ExtractedStatement;
   let model: string;
@@ -68,7 +70,7 @@ export async function importStatement(path: string, fileName: string): Promise<I
     await discard();
     if (error instanceof ExtractionError) return { ok: false, error: error.message };
     console.error("Statement extraction failed", error);
-    return { ok: false, error: "The document could not be read. Try again." };
+    return { ok: false, error: t.unreadable };
   }
 
   const { data: partners } = await supabase.from("partners").select("id, name");
@@ -102,7 +104,7 @@ export async function importStatement(path: string, fileName: string): Promise<I
   if (error || typeof id !== "string") {
     await discard();
     console.error("Saving statement failed", error);
-    return { ok: false, error: "The statement was read but could not be saved. Try again." };
+    return { ok: false, error: t.notSaved };
   }
 
   revalidatePath("/invoicing");
@@ -112,21 +114,22 @@ export async function importStatement(path: string, fileName: string): Promise<I
 /** Saves the driver and pay for some routes of a statement. */
 export async function saveStatementPay(statementId: string, assignments: PayAssignment[]): Promise<ActionResult> {
   const { supabase } = await requireUser();
-  if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: "Invalid statement." };
-  if (!Array.isArray(assignments) || assignments.length === 0 || assignments.length > 500) return { ok: false, error: "Nothing to save." };
+  const t = (await getT("invoicing")).actions;
+  if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: t.invalidStatement };
+  if (!Array.isArray(assignments) || assignments.length === 0 || assignments.length > 500) return { ok: false, error: t.nothingToSave };
 
   const rows = [];
   for (const a of assignments) {
-    if (!a || typeof a.routeId !== "string" || !UUID.test(a.routeId)) return { ok: false, error: "Invalid route." };
-    if (a.driverId !== null && (typeof a.driverId !== "string" || !UUID.test(a.driverId))) return { ok: false, error: "Invalid driver." };
+    if (!a || typeof a.routeId !== "string" || !UUID.test(a.routeId)) return { ok: false, error: t.invalidRoute };
+    if (a.driverId !== null && (typeof a.driverId !== "string" || !UUID.test(a.driverId))) return { ok: false, error: t.invalidDriver };
     if (a.pay !== null && (typeof a.pay !== "number" || !Number.isFinite(a.pay) || a.pay < 0 || a.pay > 1_000_000)) {
-      return { ok: false, error: "Pay must be a positive amount." };
+      return { ok: false, error: t.payPositive };
     }
     rows.push({ route_id: a.routeId, driver_id: a.driverId, driver_pay: a.pay === null ? null : cents(a.pay) });
   }
 
   const { error } = await supabase.rpc("save_partner_statement_pay", { statement: statementId, assignments: rows });
-  if (error) return { ok: false, error: "Could not save driver pay. Try again." };
+  if (error) return { ok: false, error: t.couldNotSavePay };
 
   revalidatePath("/invoicing");
   return { ok: true };
@@ -135,11 +138,12 @@ export async function saveStatementPay(statementId: string, assignments: PayAssi
 /** Deletes a statement, its routes and lines, and the stored PDF. */
 export async function deleteStatement(statementId: string): Promise<ActionResult> {
   const { supabase } = await requireUser();
-  if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: "Invalid statement." };
+  const t = (await getT("invoicing")).actions;
+  if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: t.invalidStatement };
 
   const { data, error } = await supabase.from("partner_statements").delete().eq("id", statementId).select("file_path");
-  if (error) return { ok: false, error: "Could not delete the statement. Try again." };
-  if (!data || data.length === 0) return { ok: false, error: "Statement not found." };
+  if (error) return { ok: false, error: t.couldNotDelete };
+  if (!data || data.length === 0) return { ok: false, error: t.notFound };
   await supabase.storage.from(BUCKET).remove([data[0].file_path as string]);
 
   revalidatePath("/invoicing");

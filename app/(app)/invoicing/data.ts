@@ -5,26 +5,13 @@
  */
 
 import "server-only";
-import { addDays, daysBetween, eur, fmtDate, fmtDayMonth, mondayOf, todayIso } from "@/lib/dates";
+import { addDays, daysBetween, eur, mondayOf, todayIso } from "@/lib/dates";
+import { getFormat, getT } from "@/lib/i18n/server";
+import type { Formatters } from "@/lib/i18n/format";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import type { StatementDetail, StatementDriver, StatementsData, StatementSummary } from "./statements";
 import type { BilledBar, Invoice, InvoicingData, StatusKey } from "./view";
-
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 type Row = {
   id: string;
@@ -53,13 +40,14 @@ function prevMonth(ym: string) {
 /** Everything the Invoicing page shows, read as the signed-in user. */
 export async function loadInvoicing(): Promise<InvoicingData> {
   const { supabase } = await requireUser();
+  const [t, f] = await Promise.all([getT("invoicing"), getFormat()]);
   const today = todayIso();
 
   const { data, error } = await supabase
     .from("invoices")
     .select("id, number, period, amount, issued_on, due_on, paid_on, status, partner:partners(id, name)")
     .order("number", { ascending: false });
-  if (error) throw new Error(`Could not load invoices: ${error.message}`);
+  if (error) throw new Error(t.couldNotLoadInvoices(error.message));
 
   const rows = (data ?? []).map((r) => {
     const row = r as unknown as Row & { partner: { id: string; name: string } | null };
@@ -78,13 +66,13 @@ export async function loadInvoicing(): Promise<InvoicingData> {
     amount: eur(amount),
     due:
       row.status === "draft"
-        ? "Not sent"
+        ? t.notSent
         : row.status === "paid"
           ? row.paid_on
-            ? `Paid ${fmtDayMonth(row.paid_on)}`
-            : "Paid"
+            ? t.paidOn(f.dayMonth(row.paid_on))
+            : t.paid
           : row.due_on
-            ? fmtDate(row.due_on)
+            ? f.date(row.due_on)
             : "—",
     k,
     raw: pickRaw({ ...row, amount }, ["number", "period", "amount", "issued_on", "due_on", "paid_on", "status"]),
@@ -101,12 +89,9 @@ export async function loadInvoicing(): Promise<InvoicingData> {
     .sort((a, b) => b.days - a.days);
   const lateNames = Array.from(new Set(late.map((x) => x.partner)));
   const maxLate = late[0]?.days ?? 0;
-  const dayWord = `${maxLate} day${maxLate === 1 ? "" : "s"} late`;
   const overdue = {
-    value: eur(late.reduce((t, x) => t + x.amount, 0)),
-    label: late.length
-      ? `Overdue · ${lateNames.join(", ")}, ${lateNames.length > 1 || late.length > 1 ? "up to " : ""}${dayWord}`
-      : "Nothing overdue",
+    value: eur(late.reduce((sum, x) => sum + x.amount, 0)),
+    label: late.length ? t.overdueLabel(lateNames.join(", "), lateNames.length > 1 || late.length > 1, maxLate) : t.nothingOverdue,
   };
 
   // Billed: non-draft invoices issued in the latest month that has any.
@@ -124,7 +109,7 @@ export async function loadInvoicing(): Promise<InvoicingData> {
     const before = prevMonth(latestMonth);
     const prevTotal = issued.filter((x) => (x.row.issued_on as string).startsWith(before)).reduce((t, x) => t + x.amount, 0);
     const change = prevTotal > 0 ? Math.round(((total - prevTotal) / prevTotal) * 100) : null;
-    const month = MONTH_NAMES[+latestMonth.slice(5, 7) - 1];
+    const month = f.monthName(+latestMonth.slice(5, 7) - 1);
 
     const perPartner = new Map<string, number>();
     for (const x of inMonth) perPartner.set(x.partner, (perPartner.get(x.partner) ?? 0) + x.amount);
@@ -134,13 +119,13 @@ export async function loadInvoicing(): Promise<InvoicingData> {
       name,
       v: eur(v),
       w: (max > 0 ? (v / max) * 100 : 0).toFixed(1) + "%",
-      tip: `${name}: ${eur(v)} billed in ${month}`,
+      tip: t.barTip(name, eur(v), month),
     }));
 
     billed = {
       value: eur(total),
       month,
-      sub: `${month} ${latestMonth.slice(0, 4)} · ${eur(total)}`,
+      sub: `${f.month(latestMonth)} · ${eur(total)}`,
       badge: change === null ? null : `${change >= 0 ? "+" : "−"}${Math.abs(change)}%`,
     };
   }
@@ -148,7 +133,7 @@ export async function loadInvoicing(): Promise<InvoicingData> {
   const monday = mondayOf(today);
   const week = {
     no: isoWeek(today),
-    range: `${fmtDayMonth(monday)} – ${fmtDayMonth(addDays(monday, 6))}`,
+    range: `${f.dayMonth(monday)} – ${f.dayMonth(addDays(monday, 6))}`,
   };
 
   return {
@@ -182,17 +167,18 @@ type StatementRow = {
 };
 
 /** "1 Nov – 30 Nov 2026", or the one date that is known. */
-function periodLabel(start: string | null, end: string | null) {
+function periodLabel(f: Formatters, start: string | null, end: string | null) {
   if (start && end)
     return start.slice(0, 7) === end.slice(0, 7) || start.slice(0, 4) === end.slice(0, 4)
-      ? `${fmtDayMonth(start)} – ${fmtDate(end)}`
-      : `${fmtDate(start)} – ${fmtDate(end)}`;
-  return start ? fmtDate(start) : end ? fmtDate(end) : "—";
+      ? `${f.dayMonth(start)} – ${f.date(end)}`
+      : `${f.date(start)} – ${f.date(end)}`;
+  return start ? f.date(start) : end ? f.date(end) : "—";
 }
 
 /** Imported partner statements, the one opened (if any), and the drivers to pick from. */
 export async function loadStatements(selectedId: string | null): Promise<StatementsData> {
   const { supabase } = await requireUser();
+  const [t, f] = await Promise.all([getT("invoicing"), getFormat()]);
 
   const [listRes, driverRes] = await Promise.all([
     supabase
@@ -203,8 +189,8 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
       .order("created_at", { ascending: false }),
     supabase.from("drivers").select("id, full_name, status, placements(ends_on, depot:depots(partner_id))").order("full_name"),
   ]);
-  if (listRes.error) throw new Error(`Could not load partner statements: ${listRes.error.message}`);
-  if (driverRes.error) throw new Error(`Could not load drivers: ${driverRes.error.message}`);
+  if (listRes.error) throw new Error(t.couldNotLoadStatements(listRes.error.message));
+  if (driverRes.error) throw new Error(t.couldNotLoadDrivers(driverRes.error.message));
 
   const list: StatementSummary[] = (listRes.data ?? []).map((r) => {
     const row = r as unknown as StatementRow;
@@ -216,12 +202,12 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
       partner: row.partner?.name ?? row.partner_name,
       partnerId: row.partner_id,
       number: row.invoice_number ?? "—",
-      period: periodLabel(row.period_start, row.period_end),
+      period: periodLabel(f, row.period_start, row.period_end),
       total: eur(num(row.total_excl_vat) ?? revenue, 2),
       routes: row.routes.length,
       assigned: paid.length,
       margin: paid.length ? eur(revenue - pay, 2) : null,
-      imported: fmtDate(row.created_at.slice(0, 10)),
+      imported: f.date(row.created_at.slice(0, 10)),
       raw: pickRaw(row, ["invoice_number", "invoice_date", "period_start", "period_end", "notes"]),
     };
   });
@@ -245,7 +231,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
       )
       .eq("id", selectedId)
       .maybeSingle();
-    if (error) throw new Error(`Could not load the statement: ${error.message}`);
+    if (error) throw new Error(t.couldNotLoadStatement(error.message));
     if (data) {
       const partner = data.partner as unknown as { name: string } | null;
       type LineRow = {
@@ -275,10 +261,10 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         partnerId: data.partner_id,
         printedPartner: data.partner_name,
         number: data.invoice_number,
-        date: data.invoice_date ? fmtDate(data.invoice_date) : null,
-        period: periodLabel(data.period_start, data.period_end),
+        date: data.invoice_date ? f.date(data.invoice_date) : null,
+        period: periodLabel(f, data.period_start, data.period_end),
         currency: data.currency,
-        groupLabel: data.group_label ?? "Route",
+        groupLabel: data.group_label ?? t.statements.defaultGroup,
         totalExcl: num(data.total_excl_vat),
         vatRate: num(data.vat_rate),
         vat: num(data.vat_amount),
@@ -286,7 +272,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         notes: data.notes,
         filePath: data.file_path,
         fileName: data.file_name,
-        imported: fmtDate((data.created_at as string).slice(0, 10)),
+        imported: f.date((data.created_at as string).slice(0, 10)),
         routes: routes.map((r) => ({
           id: r.id,
           code: r.code,
@@ -300,7 +286,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
             .sort((a, b) => a.position - b.position)
             .map((l) => ({
               description: l.description,
-              date: l.line_date ? fmtDayMonth(l.line_date) : null,
+              date: l.line_date ? f.dayMonth(l.line_date) : null,
               quantity: num(l.quantity),
               unitPrice: num(l.unit_price),
               amount: Number(l.amount),

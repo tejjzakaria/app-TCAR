@@ -12,11 +12,18 @@
  */
 
 import { may, type AreaKey, type Permissions } from "@/lib/access";
+import type { Messages } from "@/lib/i18n/messages";
+
+/** The `table` texts (lib/i18n/en/table.ts) in one language: labels, nouns, messages. */
+export type TableTexts = Messages<"table">;
+/** A kind of row, with its words in TableTexts["nouns"]. */
+export type NounKey = keyof TableTexts["nouns"];
+export type Noun = TableTexts["nouns"][NounKey];
 
 export type FieldKind = "text" | "textarea" | "number" | "money" | "date" | "select" | "bool";
 
-export type FieldDef = {
-  label: string;
+/** A field as the registry describes it; its label lives in TableTexts["fields"]. */
+export type FieldSpec = {
   kind: FieldKind;
   /** Cannot be emptied. */
   required?: boolean;
@@ -32,24 +39,25 @@ export type FieldDef = {
   upper?: boolean;
   /** Text: stored in lower case (email addresses). */
   lower?: boolean;
-  /** Text: must match, e.g. "^[0-9]{4}$"; with the message to show. */
-  pattern?: { re: string; message: string };
+  /** Text: must match, e.g. "^[0-9]{4}$"; with the message to show (a key of TableTexts["patterns"]). */
+  pattern?: { re: string; message: keyof TableTexts["patterns"] };
   /** Date: may not be before this other field of the row. */
   notBefore?: string;
 };
 
+/** A field with its label in the current language (see fieldDef in registry.ts). */
+export type FieldDef = FieldSpec & { label: string };
+
 /** Rows elsewhere that go (cascade) or lose their link (set null) when a row is deleted. */
-export type Related = { table: string; column: string; one: string; many: string };
+export type Related = { table: string; column: string; noun: NounKey };
 
 export type TableDef = {
-  /** "vehicle", for "Delete vehicle?" and "Vehicle saved". */
-  one: string;
+  /** "vehicle", for "Delete vehicle?" and "Vehicle saved". The delete confirmation's note is in TableTexts["notes"]. */
+  noun: NounKey;
   idKind: "uuid" | "text";
-  /** Said in the delete confirmation, after the counts. */
-  note?: string;
   /** The permission area (lib/access.ts) that decides who edits ("Edit") and deletes ("Edit + delete"). null = full access only. Mirrors the database rules. */
   area: AreaKey | null;
-  fields: Record<string, FieldDef>;
+  fields: Record<string, FieldSpec>;
   /** Deleted along with the row. */
   cascades?: Related[];
   /** Kept, but no longer linked to the row. */

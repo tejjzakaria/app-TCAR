@@ -5,10 +5,19 @@
  */
 
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { getT } from "@/lib/i18n/server";
 import { ResetPassword } from "./form";
 
-export const metadata: Metadata = { title: "New password" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).resetPassword };
+}
 
 export default function ResetPasswordPage() {
-  return <ResetPassword />;
+  // Rendered per request, in the visitor's language (the cookie).
+  return (
+    <Suspense fallback={null}>
+      <ResetPassword />
+    </Suspense>
+  );
 }

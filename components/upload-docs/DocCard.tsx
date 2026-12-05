@@ -10,9 +10,11 @@ import { DateField } from "@/components/DateField";
 import { Icon, ICONS } from "@/components/Icon";
 import { Field, Grid, Notice, TextInput, card as cardStyle, primaryBtn, secondaryBtn, spinner } from "@/components/new-driver/ui";
 import { Select } from "@/components/Select";
-import { fmtDate, todayIso } from "@/lib/dates";
-import { docLabel } from "@/lib/documents";
+import { todayIso } from "@/lib/dates";
+import { docLabel, storedDocType } from "@/lib/documents";
 import { F } from "@/lib/fonts";
+import { useFormat, useT } from "@/lib/i18n/client";
+import type { Messages } from "@/lib/i18n/messages";
 import { UPLOAD_DOC_KINDS, type DriverDocContext, type UploadDocKind } from "@/lib/upload-documents";
 import { DriverPicker } from "./DriverPicker";
 import { existingDoc, isOn, proposedChanges, readyToSave, type Card } from "./state";
@@ -51,12 +53,17 @@ export function DocCard({
   onUndo: () => void;
   onAddNew: () => void;
 }) {
+  const tu = useT("upload");
+  const t = tu.card;
+  const tc = useT("common");
+  const f = useFormat();
   const title = card.kind
     ? docLabel(
         card.kind === "Partner badge" ? "Partner badge" : card.kind,
         partners.find((p) => p.id === card.partnerId),
+        t.badge,
       )
-    : "Unknown document";
+    : t.unknownDoc;
   const thumbs = (
     <span style={{ display: "flex", gap: 6, flex: "none" }}>
       {card.scans.map((p) => {
@@ -84,10 +91,10 @@ export function DocCard({
             <span style={{ display: "block", fontWeight: 600 }}>{title}</span>
             <span style={{ display: "block", fontSize: 12, color: done ? "var(--ok)" : "var(--muted)" }}>
               {card.status === "saved"
-                ? `Saved to ${card.savedTo}`
+                ? t.savedTo(card.savedTo ?? "")
                 : card.status === "newDriver"
-                  ? `Added with the new driver ${card.savedTo}`
-                  : "Skipped: not saved"}
+                  ? t.addedWithNew(card.savedTo ?? "")
+                  : t.skipped}
             </span>
           </span>
           {done ? (
@@ -106,7 +113,7 @@ export function DocCard({
             </span>
           ) : (
             <button type="button" onClick={onUndo} style={{ ...secondaryBtn, height: 32 }}>
-              Undo
+              {tc.undo}
             </button>
           )}
         </div>
@@ -121,24 +128,26 @@ export function DocCard({
 
   const ctx = driverCtx && driverCtx.id === card.driverId ? driverCtx : undefined;
   const old = existingDoc(card, ctx);
-  const { changes, warnings } = ctx ? proposedChanges(card, ctx, canPrivate) : { changes: [], warnings: [] };
+  const { changes, warnings } = ctx
+    ? proposedChanges(card, ctx, canPrivate, { t: tu.changes, yes: tc.yes, no: tc.no, f })
+    : { changes: [], warnings: [] };
   const ready = readyToSave(card, ctx);
   const saving = card.status === "saving";
   const lock = disabled || saving;
   const today = todayIso();
   const oldState = old
     ? !old.uploaded
-      ? "marked missing"
+      ? t.markedMissing
       : old.expiresOn
-        ? `${old.expiresOn < today ? "expired" : "valid until"} ${fmtDate(old.expiresOn)}`
-        : "on file"
+        ? (old.expiresOn < today ? t.expiredOn : t.validUntil)(f.date(old.expiresOn))
+        : t.onFile
     : "";
   const isIdentity = card.kind ? IDENTITY.includes(card.kind) : false;
   const nameMismatch = ctx && card.holder.name && !card.candidates.some((c) => c.id === ctx.id);
 
   return (
     <section
-      aria-label={`Document ${index + 1}: ${title}`}
+      aria-label={t.aria(index + 1, title)}
       style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: 14, borderColor: card.error ? "var(--crit-line)" : undefined }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -146,9 +155,13 @@ export function DocCard({
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: "block", font: `700 15px ${F.display}` }}>{title}</span>
           <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>
-            {card.holder.name ? `Name on it: ${card.holder.name}` : "No name read"}
-            {card.holder.dateOfBirth && ` · born ${fmtDate(card.holder.dateOfBirth)}`}
-            {` · ${card.scans.length} file${card.scans.length === 1 ? "" : "s"}`}
+            {[
+              card.holder.name ? t.nameOn(card.holder.name) : t.noName,
+              card.holder.dateOfBirth && t.born(f.date(card.holder.dateOfBirth)),
+              t.files(card.scans.length),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         </span>
       </div>
@@ -158,12 +171,12 @@ export function DocCard({
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 18 }}>
         {/* What the document is */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <span style={colTitle}>DOCUMENT</span>
+          <span style={colTitle}>{t.document}</span>
           <Grid>
-            <Field label="Type" span={card.kind === "Partner badge" ? 3 : 6} as="div">
+            <Field label={t.type} span={card.kind === "Partner badge" ? 3 : 6} as="div">
               <Select
-                ariaLabel="Document type"
-                placeholder="Choose the type…"
+                ariaLabel={t.docType}
+                placeholder={t.chooseType}
                 options={UPLOAD_DOC_KINDS.map((k) => ({ value: k, label: k }))}
                 value={card.kind ?? ""}
                 onChange={(v) => onChange({ kind: v as UploadDocKind, replace: null })}
@@ -172,10 +185,10 @@ export function DocCard({
               />
             </Field>
             {card.kind === "Partner badge" && (
-              <Field label="Partner" span={3} as="div">
+              <Field label={t.partner} span={3} as="div">
                 <Select
-                  ariaLabel="Partner"
-                  placeholder="Choose…"
+                  ariaLabel={t.partner}
+                  placeholder={t.choose}
                   options={partners.map((p) => ({ value: p.id, label: p.name }))}
                   value={card.partnerId}
                   onChange={(v) => onChange({ partnerId: v, replace: null })}
@@ -184,25 +197,30 @@ export function DocCard({
                 />
               </Field>
             )}
-            <Field label="Number" span={6} hint={isIdentity ? "Only the last 4 characters are saved." : undefined}>
+            <Field label={t.number} span={6} hint={isIdentity ? t.numberHint : undefined}>
               <TextInput value={card.number} onChange={(v) => onChange({ number: v })} disabled={lock} mono />
             </Field>
-            <Field label="Issued on" span={3}>
-              <DateField value={card.issuedOn} onChange={(v) => onChange({ issuedOn: v })} disabled={lock} ariaLabel="Issued on" />
+            <Field label={t.issuedOn} span={3}>
+              <DateField value={card.issuedOn} onChange={(v) => onChange({ issuedOn: v })} disabled={lock} ariaLabel={t.issuedOn} />
             </Field>
             <Field
-              label="Valid until"
+              label={t.validUntilLabel}
               span={3}
-              error={card.issuedOn && card.expiresOn && card.expiresOn < card.issuedOn ? "Before the issue date." : null}
+              error={card.issuedOn && card.expiresOn && card.expiresOn < card.issuedOn ? t.beforeIssue : null}
             >
-              <DateField value={card.expiresOn} onChange={(v) => onChange({ expiresOn: v })} disabled={lock} ariaLabel="Valid until" />
+              <DateField
+                value={card.expiresOn}
+                onChange={(v) => onChange({ expiresOn: v })}
+                disabled={lock}
+                ariaLabel={t.validUntilLabel}
+              />
             </Field>
           </Grid>
         </div>
 
         {/* Whose it is, and what changes */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <span style={colTitle}>DRIVER</span>
+          <span style={colTitle}>{t.driver}</span>
           <DriverPicker
             drivers={drivers}
             candidates={card.candidates}
@@ -215,14 +233,10 @@ export function DocCard({
           {card.driverId && !ctx && (
             <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--muted)" }}>
               <span className="spin" aria-hidden="true" style={spinner} />
-              Looking at what this driver has on file…
+              {t.loadingFile}
             </span>
           )}
-          {nameMismatch && (
-            <Notice tone="warn">
-              The name on the document ({card.holder.name}) does not match {ctx.name}. Check it is the right driver.
-            </Notice>
-          )}
+          {nameMismatch && <Notice tone="warn">{t.nameMismatch(card.holder.name, ctx.name)}</Notice>}
           {warnings.map((w) => (
             <Notice key={w} tone="warn">
               {w}
@@ -232,21 +246,19 @@ export function DocCard({
           {old && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 12, background: "var(--warn-bg)" }}>
               <span style={{ fontSize: 13, color: "var(--warn)" }}>
-                <b>
-                  {ctx?.name} already has {card.kind === "Partner badge" ? "this badge" : `a ${storedName(card.kind!)}`}
-                </b>
+                <b>{hasText(t, ctx?.name ?? "", card.kind!)}</b>
                 {": "}
                 {[old.last4 && `•••• ${old.last4}`, old.reference, oldState].filter(Boolean).join(", ")}.
               </span>
               <Segmented
-                label="What to do with the document on file"
+                label={t.whatToDo}
                 value={card.replace === null ? "" : card.replace ? "replace" : "keep"}
                 onChange={(v) => onChange({ replace: v === "replace" })}
                 disabled={lock}
                 height={38}
                 options={[
-                  { value: "replace", label: "Replace it" },
-                  { value: "keep", label: "Keep the old one" },
+                  { value: "replace", label: t.replace },
+                  { value: "keep", label: t.keepOld },
                 ]}
               />
             </div>
@@ -254,7 +266,7 @@ export function DocCard({
 
           {changes.length > 0 && card.replace !== false && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text2)" }}>Also update on the profile</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text2)" }}>{t.alsoUpdate}</span>
               {changes.map((c) => (
                 <Checkbox
                   key={c.key}
@@ -267,7 +279,7 @@ export function DocCard({
                   hint={
                     <>
                       {c.from} <span aria-hidden="true">→</span>
-                      <span className="sr-only"> becomes </span> <b style={{ color: "var(--text)" }}>{c.to}</b>
+                      <span className="sr-only">{t.becomes}</span> <b style={{ color: "var(--text)" }}>{c.to}</b>
                     </>
                   }
                 />
@@ -279,10 +291,10 @@ export function DocCard({
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, borderTop: "1px solid var(--row-line)", paddingTop: 12 }}>
         <span role={card.error ? "alert" : undefined} style={{ flex: 1, fontSize: 13, color: card.error ? "var(--crit)" : "var(--muted)" }}>
-          {card.error ?? (ready ? "" : missing(card, ctx, !!old))}
+          {card.error ?? (ready ? "" : missing(tu.missing, card, ctx, !!old))}
         </span>
         <button type="button" onClick={onSkip} disabled={lock} style={secondaryBtn}>
-          Skip
+          {t.skip}
         </button>
         <button
           type="button"
@@ -291,24 +303,28 @@ export function DocCard({
           style={{ ...primaryBtn, opacity: ready && !lock ? 1 : 0.5, cursor: ready && !lock ? "pointer" : "default" }}
         >
           {saving && <span className="spin" aria-hidden="true" style={{ ...spinner, borderTopColor: "#fff" }} />}
-          {saving ? "Saving…" : card.replace === false ? "Done, keep the old one" : "Confirm"}
+          {saving ? tc.saving : card.replace === false ? t.doneKeepOld : t.confirm}
         </button>
       </div>
     </section>
   );
 }
 
-const storedName = (kind: string) =>
-  kind === "Passport" ? "ID document" : kind === "BSN letter" ? "BSN registration" : kind.toLowerCase();
+/** "Daan already has a driving licence": an ID card or passport is the ID document, a BSN letter the BSN registration. */
+function hasText(t: Messages<"upload">["card"], driver: string, kind: UploadDocKind): string {
+  if (kind === "Partner badge") return t.hasBadge(driver);
+  if (kind === "Passport" || kind === "ID card") return t.hasId(driver);
+  return t.hasDoc(driver, storedDocType(kind));
+}
 
 /** Why Confirm is not available yet, for its tooltip. */
-function missing(card: Card, ctx: DriverDocContext | undefined, hasOld: boolean): string {
-  if (!card.kind) return "Choose the document type.";
-  if (card.kind === "Partner badge" && !card.partnerId) return "Choose the partner.";
-  if (!card.driverId) return "Choose the driver.";
-  if (!ctx) return "Loading the driver…";
-  if (hasOld && card.replace === null) return "Choose whether to replace the document on file.";
-  return "Check the dates.";
+function missing(t: Messages<"upload">["missing"], card: Card, ctx: DriverDocContext | undefined, hasOld: boolean): string {
+  if (!card.kind) return t.type;
+  if (card.kind === "Partner badge" && !card.partnerId) return t.partner;
+  if (!card.driverId) return t.driver;
+  if (!ctx) return t.loading;
+  if (hasOld && card.replace === null) return t.replace;
+  return t.dates;
 }
 
 const colTitle = { font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--faint)" } as const;

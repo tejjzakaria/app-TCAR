@@ -27,6 +27,7 @@ import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
 import { eur } from "@/lib/dates";
+import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import type { FieldValue } from "@/lib/tables/types";
 
@@ -92,12 +93,12 @@ const DATE_TONE: Record<DateState, Tone> = { expired: "crit", soon: "warn", ok: 
 
 /** A deadline with its warning colour: red when past, amber within 30 days. */
 function Deadline({ iso, state }: { iso: string | null; state: DateState }) {
+  const t = useT("fleet");
   if (!iso) return <span style={{ color: "var(--muted)" }}>—</span>;
   if (state === "ok" || state === "none") return <span style={{ color: "var(--text2)" }}>{dateCell(iso)}</span>;
   return (
     <Chip tone={DATE_TONE[state]}>
-      {state === "expired" ? "Expired " : "Due "}
-      {dateCell(iso)}
+      {state === "expired" ? t.expired : t.due} {dateCell(iso)}
     </Chip>
   );
 }
@@ -110,6 +111,8 @@ const options = (values: (string | null)[], all: string) => [
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function FleetView({ vehicles, assignments, fuelCards }: FleetData) {
+  const t = useT("fleet");
+  const page = useT("pages").app.fleet;
   const [tab, setTab] = useState<TabId>("vehicles");
   const active = vehicles.filter((v) => v.status === "Active");
   const deadlines = active.filter(
@@ -125,34 +128,34 @@ export function FleetView({ vehicles, assignments, fuelCards }: FleetData) {
 
   return (
     <>
-      <Topbar eyebrow="WORK" heading="Fleet" />
+      <Topbar eyebrow={page.eyebrow} heading={page.heading} />
       <StatTiles
         tiles={[
-          { label: "Vehicles on the road", value: active.length },
+          { label: t.tiles.onRoad, value: active.length },
           {
-            label: "APK or RVV due in 30 days",
+            label: t.tiles.deadlines,
             value: deadlines,
             tone: deadlines ? "warn" : undefined,
             onClick: () => focus("deadlines"),
             active: tab === "vehicles" && vehicleFocus === "deadlines",
           },
           {
-            label: "Active vehicles without a driver",
+            label: t.tiles.idle,
             value: idle,
             onClick: () => focus("idle"),
             active: tab === "vehicles" && vehicleFocus === "idle",
           },
-          { label: "Fuel cards in use", value: fuelCards.filter((c) => c.status === "Active").length, onClick: () => setTab("cards") },
+          { label: t.tiles.cards, value: fuelCards.filter((c) => c.status === "Active").length, onClick: () => setTab("cards") },
         ]}
       />
       <Tabs
-        label="Fleet"
+        label={t.tabsLabel}
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "vehicles", label: "Vehicles", count: vehicles.length },
-          { id: "assignments", label: "Who drove what", count: assignments.length },
-          { id: "cards", label: "Fuel cards", count: fuelCards.length },
+          { id: "vehicles", label: t.tabs.vehicles, count: vehicles.length },
+          { id: "assignments", label: t.tabs.assignments, count: assignments.length },
+          { id: "cards", label: t.tabs.cards, count: fuelCards.length },
         ]}
       />
       {tab === "vehicles" && <VehiclesTable vehicles={vehicles} focus={vehicleFocus} setFocus={setVehicleFocus} />}
@@ -171,6 +174,9 @@ function VehiclesTable({
   focus: "all" | "deadlines" | "idle";
   setFocus: (f: "all" | "deadlines" | "idle") => void;
 }) {
+  const t = useT("fleet");
+  const tc = useT("common");
+  const tv = t.vehicles;
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("Active");
   const [ownership, setOwnership] = useState(ALL);
@@ -202,7 +208,7 @@ function VehiclesTable({
 
   const columns: Column<Vehicle>[] = [
     {
-      label: "Vehicle",
+      label: tv.cols.vehicle,
       field: "plate",
       render: (v) => (
         <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
@@ -216,85 +222,85 @@ function VehiclesTable({
       ),
     },
     {
-      label: "Driver now",
+      label: tv.cols.driverNow,
       render: (v) =>
         v.drivers.length === 0 ? (
-          <span style={{ color: "var(--muted)" }}>No one</span>
+          <span style={{ color: "var(--muted)" }}>{tv.noOne}</span>
         ) : (
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {v.drivers.slice(0, 2).map((d) => (
               <DriverLink key={d.id} id={d.id} name={d.name} />
             ))}
-            {v.drivers.length > 2 && <span style={{ fontSize: 12, color: "var(--muted)" }}>+{v.drivers.length - 2} more</span>}
+            {v.drivers.length > 2 && <span style={{ fontSize: 12, color: "var(--muted)" }}>{tv.more(v.drivers.length - 2)}</span>}
           </span>
         ),
     },
-    { label: "Depot · route", muted: true, render: (v) => [v.depot, v.route].filter(Boolean).join(" · ") || "—" },
+    { label: tv.cols.depotRoute, muted: true, render: (v) => [v.depot, v.route].filter(Boolean).join(" · ") || "—" },
     {
-      label: "Owned or rented",
+      label: tv.cols.ownership,
       field: "ownership",
       muted: true,
       render: (v) => [v.ownership, v.provider].filter(Boolean).join(" · ") || "—",
     },
     {
-      label: "Rent a month",
+      label: tv.cols.rent,
       field: "rent_per_month",
       align: "right",
       render: (v) => (v.rentPerMonth === null ? "—" : eur(v.rentPerMonth, 2)),
     },
-    { label: "APK until", field: "apk_expires_on", nowrap: true, render: (v) => <Deadline iso={v.apk} state={v.apkState} /> },
-    { label: "RVV until", field: "rvv_permit_until", nowrap: true, render: (v) => <Deadline iso={v.rvv} state={v.rvvState} /> },
-    { label: "Insurer", field: "insurer", muted: true, render: (v) => v.insurer ?? "—" },
-    { label: "Status", field: "status", render: (v) => <Chip tone={STATUS_TONE[v.status] ?? "neutral"}>{v.status}</Chip> },
+    { label: tv.cols.apk, field: "apk_expires_on", nowrap: true, render: (v) => <Deadline iso={v.apk} state={v.apkState} /> },
+    { label: tv.cols.rvv, field: "rvv_permit_until", nowrap: true, render: (v) => <Deadline iso={v.rvv} state={v.rvvState} /> },
+    { label: tv.cols.insurer, field: "insurer", muted: true, render: (v) => v.insurer ?? "—" },
+    { label: tv.cols.status, field: "status", render: (v) => <Chip tone={STATUS_TONE[v.status] ?? "neutral"}>{v.status}</Chip> },
   ];
 
   return (
     <>
       <Toolbar>
-        <SearchBox label="Search vehicles" placeholder="Plate, model, driver…" height={40} width={230} value={q} onChange={setQ} />
+        <SearchBox label={tv.searchLabel} placeholder={tv.searchPlaceholder} height={40} width={230} value={q} onChange={setQ} />
         <Select
           variant="pill"
-          label="Status"
+          label={t.status}
           height={40}
           value={status}
           onChange={setStatus}
           options={options(
             vehicles.map((v) => v.status),
-            "All",
+            tc.all,
           )}
         />
         <Select
           variant="pill"
-          label="Type"
+          label={tv.type}
           height={40}
           value={vClass}
           onChange={setVClass}
           options={options(
             vehicles.map((v) => v.vehicleClass),
-            "All",
+            tc.all,
           )}
         />
         <Select
           variant="pill"
-          label="Owned or rented"
+          label={tv.ownership}
           height={40}
           value={ownership}
           onChange={setOwnership}
           options={options(
             vehicles.map((v) => v.ownership),
-            "All",
+            tc.all,
           )}
         />
         <Select
           variant="pill"
-          label="Show"
+          label={tv.show}
           height={40}
           value={focus}
           onChange={(v) => setFocus(v as typeof focus)}
           options={[
-            { value: "all", label: "Everything" },
-            { value: "deadlines", label: "APK or RVV due" },
-            { value: "idle", label: "Without a driver" },
+            { value: "all", label: tv.focus.all },
+            { value: "deadlines", label: tv.focus.deadlines },
+            { value: "idle", label: tv.focus.idle },
           ]}
         />
         {narrowed && <ClearButton onClick={clear} />}
@@ -307,20 +313,19 @@ function VehiclesTable({
         rowKey={(v) => v.id}
         empty={{
           icon: ICONS.fleet,
-          title: vehicles.length === 0 ? "No vehicles yet" : "No vehicles match",
-          text:
-            vehicles.length === 0
-              ? "Vans and trucks from the Fleet sheet show up here."
-              : "Try another plate or name, or clear the filters.",
-          action: narrowed ? <EmptyAction onClick={clear}>Clear search and filters</EmptyAction> : undefined,
+          title: vehicles.length === 0 ? tv.emptyTitle : tv.noMatchTitle,
+          text: vehicles.length === 0 ? tv.emptyText : t.tryAnother,
+          action: narrowed ? <EmptyAction onClick={clear}>{t.clearAll}</EmptyAction> : undefined,
         }}
-        footer={<Pagination {...bar} noun="vehicles" />}
+        footer={<Pagination {...bar} noun={t.nouns.vehicles} />}
       />
     </>
   );
 }
 
 function AssignmentsTable({ assignments }: { assignments: Assignment[] }) {
+  const t = useT("fleet");
+  const ta = t.assignments;
   const [q, setQ] = useState("");
   const [when, setWhen] = useState<"all" | "current" | "past">("all");
   const rows = assignments.filter(
@@ -342,17 +347,17 @@ function AssignmentsTable({ assignments }: { assignments: Assignment[] }) {
   return (
     <>
       <Toolbar>
-        <SearchBox label="Search assignments" placeholder="Plate, driver, route…" height={40} width={230} value={q} onChange={setQ} />
+        <SearchBox label={ta.searchLabel} placeholder={ta.searchPlaceholder} height={40} width={230} value={q} onChange={setQ} />
         <Select
           variant="pill"
-          label="When"
+          label={ta.when}
           height={40}
           value={when}
           onChange={(v) => setWhen(v as typeof when)}
           options={[
-            { value: "all", label: "All" },
-            { value: "current", label: "Now" },
-            { value: "past", label: "Before" },
+            { value: "all", label: ta.whenOpts.all },
+            { value: "current", label: ta.whenOpts.current },
+            { value: "past", label: ta.whenOpts.past },
           ]}
         />
         {narrowed && <ClearButton onClick={clear} />}
@@ -363,28 +368,30 @@ function AssignmentsTable({ assignments }: { assignments: Assignment[] }) {
         rows={pageRows}
         rowKey={(a) => a.id}
         columns={[
-          { label: "Vehicle", render: (a) => <Mono>{a.plate}</Mono> },
-          { label: "Driver", render: (a) => <DriverLink id={a.driverId} name={a.driver} /> },
-          { label: "Depot", muted: true, render: (a) => a.depot ?? "—" },
-          { label: "Route", field: "route", render: (a) => (a.route ? <Mono>{a.route}</Mono> : "—") },
-          { label: "From", field: "starts_on", nowrap: true, muted: true, render: (a) => dateCell(a.startsOn) },
-          { label: "Until", field: "ends_on", nowrap: true, muted: true, render: (a) => (a.endsOn ? dateCell(a.endsOn) : "—") },
-          { label: "", render: (a) => (a.current ? <Chip tone="ok">Now</Chip> : null) },
+          { label: ta.cols.vehicle, render: (a) => <Mono>{a.plate}</Mono> },
+          { label: ta.cols.driver, render: (a) => <DriverLink id={a.driverId} name={a.driver} /> },
+          { label: ta.cols.depot, muted: true, render: (a) => a.depot ?? "—" },
+          { label: ta.cols.route, field: "route", render: (a) => (a.route ? <Mono>{a.route}</Mono> : "—") },
+          { label: ta.cols.from, field: "starts_on", nowrap: true, muted: true, render: (a) => dateCell(a.startsOn) },
+          { label: ta.cols.until, field: "ends_on", nowrap: true, muted: true, render: (a) => (a.endsOn ? dateCell(a.endsOn) : "—") },
+          { label: "", render: (a) => (a.current ? <Chip tone="ok">{ta.now}</Chip> : null) },
         ]}
         empty={{
           icon: ICONS.fleet,
-          title: assignments.length === 0 ? "No assignments yet" : "Nothing matches",
-          text:
-            assignments.length === 0 ? "Which driver had which vehicle shows up here." : "Try another plate or name, or clear the filters.",
-          action: narrowed ? <EmptyAction onClick={clear}>Clear search and filters</EmptyAction> : undefined,
+          title: assignments.length === 0 ? ta.emptyTitle : ta.noMatchTitle,
+          text: assignments.length === 0 ? ta.emptyText : t.tryAnother,
+          action: narrowed ? <EmptyAction onClick={clear}>{t.clearAll}</EmptyAction> : undefined,
         }}
-        footer={<Pagination {...bar} noun="assignments" />}
+        footer={<Pagination {...bar} noun={t.nouns.assignments} />}
       />
     </>
   );
 }
 
 function CardsTable({ cards }: { cards: FuelCard[] }) {
+  const t = useT("fleet");
+  const tc = useT("common");
+  const tk = t.cards;
   const [q, setQ] = useState("");
   const [status, setStatus] = useState(ALL);
   const [provider, setProvider] = useState(ALL);
@@ -404,41 +411,34 @@ function CardsTable({ cards }: { cards: FuelCard[] }) {
   const kit = useRowKit<FuelCard>({
     table: "fuel_cards",
     id: (c) => c.id,
-    name: (c) => `${c.provider ?? "fuel card"}${c.last4 ? ` ···· ${c.last4}` : ""}`,
+    name: (c) => `${c.provider ?? tk.fuelCard}${c.last4 ? ` ···· ${c.last4}` : ""}`,
     values: (c) => c.raw,
   });
 
   return (
     <>
       <Toolbar>
-        <SearchBox
-          label="Search fuel cards"
-          placeholder="Last 4 digits, driver, plate…"
-          height={40}
-          width={240}
-          value={q}
-          onChange={setQ}
-        />
+        <SearchBox label={tk.searchLabel} placeholder={tk.searchPlaceholder} height={40} width={240} value={q} onChange={setQ} />
         <Select
           variant="pill"
-          label="Status"
+          label={t.status}
           height={40}
           value={status}
           onChange={setStatus}
           options={options(
             cards.map((c) => c.status),
-            "All",
+            tc.all,
           )}
         />
         <Select
           variant="pill"
-          label="Provider"
+          label={tk.provider}
           height={40}
           value={provider}
           onChange={setProvider}
           options={options(
             cards.map((c) => c.provider),
-            "All",
+            tc.all,
           )}
         />
         {narrowed && <ClearButton onClick={clear} />}
@@ -450,31 +450,30 @@ function CardsTable({ cards }: { cards: FuelCard[] }) {
         rowKey={(c) => c.id}
         columns={[
           {
-            label: "Card",
+            label: tk.cols.card,
             field: "provider",
-            render: (c) => <span style={{ fontWeight: 600 }}>{`${c.provider ?? "Fuel card"}${c.last4 ? ` ···· ${c.last4}` : ""}`}</span>,
+            render: (c) => <span style={{ fontWeight: 600 }}>{`${c.provider ?? tk.fuelCard}${c.last4 ? ` ···· ${c.last4}` : ""}`}</span>,
           },
-          { label: "Driver", render: (c) => <DriverLink id={c.driverId} name={c.driver} /> },
-          { label: "Vehicle", render: (c) => (c.plate ? <Mono>{c.plate}</Mono> : "—") },
-          { label: "Issued", field: "issued_on", nowrap: true, muted: true, render: (c) => dateCell(c.issuedOn) },
+          { label: tk.cols.driver, render: (c) => <DriverLink id={c.driverId} name={c.driver} /> },
+          { label: tk.cols.vehicle, render: (c) => (c.plate ? <Mono>{c.plate}</Mono> : "—") },
+          { label: tk.cols.issued, field: "issued_on", nowrap: true, muted: true, render: (c) => dateCell(c.issuedOn) },
           {
-            label: "Returned",
+            label: tk.cols.returned,
             field: "returned_on",
             nowrap: true,
             muted: true,
             render: (c) => (c.returnedOn ? dateCell(c.returnedOn) : "—"),
           },
-          { label: "Note", field: "notes", muted: true, render: (c) => c.notes ?? "" },
-          { label: "Status", field: "status", render: (c) => <Chip tone={STATUS_TONE[c.status] ?? "neutral"}>{c.status}</Chip> },
+          { label: tk.cols.note, field: "notes", muted: true, render: (c) => c.notes ?? "" },
+          { label: tk.cols.status, field: "status", render: (c) => <Chip tone={STATUS_TONE[c.status] ?? "neutral"}>{c.status}</Chip> },
         ]}
         empty={{
           icon: ICONS.fleet,
-          title: cards.length === 0 ? "No fuel cards yet" : "No fuel cards match",
-          text:
-            cards.length === 0 ? "Fuel cards show up here with the last four digits only." : "Try another search, or clear the filters.",
-          action: narrowed ? <EmptyAction onClick={clear}>Clear search and filters</EmptyAction> : undefined,
+          title: cards.length === 0 ? tk.emptyTitle : tk.noMatchTitle,
+          text: cards.length === 0 ? tk.emptyText : tk.tryAnother,
+          action: narrowed ? <EmptyAction onClick={clear}>{t.clearAll}</EmptyAction> : undefined,
         }}
-        footer={<Pagination {...bar} noun="fuel cards" />}
+        footer={<Pagination {...bar} noun={t.nouns.cards} />}
       />
     </>
   );

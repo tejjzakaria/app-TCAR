@@ -7,6 +7,7 @@
 import "server-only";
 import { todayIso } from "@/lib/dates";
 import { fetchAll } from "@/lib/fetch-all";
+import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import type { ChargeLine, DeductionsData } from "./view";
@@ -36,6 +37,7 @@ export async function loadDeductions(): Promise<DeductionsData> {
   const { supabase, allowed } = await requireAccess("deductions");
   const year = +todayIso().slice(0, 4);
   if (!allowed) return { allowed: false, charges: [], year };
+  const tc = await getT("common");
 
   const rows = await fetchAll<Row>(
     (from, to) =>
@@ -63,7 +65,7 @@ export async function loadDeductions(): Promise<DeductionsData> {
     return {
       id: r.id,
       driverId: r.driver?.id ?? null,
-      driver: r.driver?.full_name ?? "Unknown driver",
+      driver: r.driver?.full_name ?? tc.unknownDriver,
       kind: r.kind,
       date: r.occurred_on ?? r.recorded_on,
       amount,

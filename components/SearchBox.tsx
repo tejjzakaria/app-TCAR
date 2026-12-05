@@ -7,6 +7,7 @@
 
 import type { CSSProperties } from "react";
 import { Icon, ICONS } from "@/components/Icon";
+import { useT } from "@/lib/i18n/client";
 
 type Props = {
   value: string;
@@ -24,6 +25,7 @@ type Props = {
  * The search field above a table. Filters as you type; Escape or the × clears it.
  */
 export function SearchBox({ value, onChange, placeholder, label, height = 44, width = 240, style }: Props) {
+  const t = useT("ui");
   const iconTop = (height - 16) / 2;
   return (
     <div role="search" style={{ position: "relative", width, flex: "none", ...style }}>
@@ -51,7 +53,7 @@ export function SearchBox({ value, onChange, placeholder, label, height = 44, wi
       {value && (
         <button
           type="button"
-          aria-label="Clear search"
+          aria-label={t.clearSearch}
           onClick={() => onChange("")}
           style={{
             position: "absolute",

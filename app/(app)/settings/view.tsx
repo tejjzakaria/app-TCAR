@@ -18,6 +18,7 @@ import { matches } from "@/lib/search";
 import { useRowKit } from "@/components/table/useRowKit";
 import type { FieldValue } from "@/lib/tables/types";
 import { accessSummary, TEMPLATES, type Access, type Permissions } from "@/lib/access";
+import { useT } from "@/lib/i18n/client";
 import { addMember, saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
 import { AccessDialog, type NewPerson } from "./AccessDialog";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
@@ -63,10 +64,10 @@ export type SettingsData = {
   canEditCompany: boolean;
 };
 
-const SECTIONS: { id: SectionId; label: string; d: string }[] = [
-  { id: "team", label: "Team and access", d: ICONS.drivers },
-  { id: "company", label: "Company details", d: ICONS.partners },
-  { id: "notif", label: "Notifications", d: ICONS.bell },
+const SECTIONS: { id: SectionId; d: string }[] = [
+  { id: "team", d: ICONS.drivers },
+  { id: "company", d: ICONS.partners },
+  { id: "notif", d: ICONS.bell },
 ];
 
 /** Avatar colours, in team order. */
@@ -79,9 +80,8 @@ const AVATARS: { av: string; avFg: string }[] = [
 ];
 
 const MFA = {
-  yes: { label: "Two-step on", icon: "✓", bg: "var(--ok-bg)", fg: "var(--ok)" },
+  yes: { icon: "✓", bg: "var(--ok-bg)", fg: "var(--ok)" },
   no: {
-    label: "Two-step off",
     icon: "!",
     bg: "var(--warn-bg)",
     fg: "var(--warn)",
@@ -110,12 +110,12 @@ const msg = (tone: "ok" | "err"): CSSProperties => ({
   color: tone === "ok" ? "var(--ok)" : "var(--crit)",
 });
 
-/** Runs a server action; a thrown error (e.g. offline) counts as a failure. */
-async function call(action: () => Promise<Result>): Promise<Result> {
+/** Runs a server action; a thrown error (e.g. offline) counts as a failure, with `offline` as the message. */
+async function call(action: () => Promise<Result>, offline: string): Promise<Result> {
   try {
     return await action();
   } catch {
-    return { ok: false, error: "Could not reach the server. Try again." };
+    return { ok: false, error: offline };
   }
 }
 
@@ -129,6 +129,10 @@ export function SettingsView({
   canEditCompany,
   initialSection = "team",
 }: SettingsData & { initialSection?: SectionId }) {
+  const ta = useT("access");
+  const t = useT("settings");
+  const tc = useT("common");
+  const tp = useT("pages").app.settings;
   const [sec, setSec] = useState<SectionId>(initialSection);
   const [members, setMembers] = useState<Member[]>(initialMembers);
   // Take the server's list when it changes (after an edit or delete from the row menu).
@@ -146,10 +150,10 @@ export function SettingsView({
     name: (m) => m.name,
     values: (m) => m.raw,
     dialogFields: ["full_name", "active"],
-    editLabel: "Edit name and status",
+    editLabel: t.team.editNameStatus,
     canEdit: (m) => !m.me,
     canDelete: (m) => !m.me,
-    actions: (m) => [{ label: canManageTeam && !m.me ? "Edit access" : "View access", icon: ICONS.lock, onSelect: () => setAccessFor(m) }],
+    actions: (m) => [{ label: canManageTeam && !m.me ? t.team.editAccess : t.team.viewAccess, icon: ICONS.lock, onSelect: () => setAccessFor(m) }],
   });
   const [memberQ, setMemberQ] = useState("");
   const [accessFilter, setAccessFilter] = useState<"all" | "full" | "custom">("all");
@@ -160,7 +164,7 @@ export function SettingsView({
       (m) =>
         (accessFilter === "all" || (accessFilter === "full") === m.fullAccess) &&
         (mfaFilter === "all" || (mfaFilter === "on") === m.mfa) &&
-        matches(memberQ, m.name, m.email, accessSummary(m)),
+        matches(memberQ, m.name, m.email, accessSummary(m, ta)),
     );
   const {
     rows: pageMembers,
@@ -182,21 +186,21 @@ export function SettingsView({
   const [, startTransition] = useTransition();
 
   const TILES = [
-    { value: String(members.length), label: "Team members" },
-    { value: String(members.filter((m) => m.fullAccess && m.active).length), label: "With full access" },
+    { value: String(members.length), label: t.tiles.members },
+    { value: String(members.filter((m) => m.fullAccess && m.active).length), label: t.tiles.fullAccess },
     {
-      value: `${members.filter((m) => m.mfa).length} of ${members.length}`,
-      label: "Use two-step sign-in",
+      value: t.tiles.mfaCount(members.filter((m) => m.mfa).length, members.length),
+      label: t.tiles.mfa,
     },
   ];
 
   const addPerson = async (next: Permissions, person: NewPerson): Promise<string | null> => {
-    const res = await call(() => addMember({ ...person, ...next }));
+    const res = await call(() => addMember({ ...person, ...next }), t.unreachable);
     return res.ok ? null : res.error;
   };
 
   const saveAccess = async (m: Member, next: Permissions): Promise<string | null> => {
-    const res = await call(() => setMemberAccess(m.id, next));
+    const res = await call(() => setMemberAccess(m.id, next), t.unreachable);
     if (!res.ok) return res.error;
     setMembers((list) => list.map((x) => (x.id === m.id ? { ...x, ...next } : x)));
     return null;
@@ -215,10 +219,10 @@ export function SettingsView({
     const values = form;
     setCompanyMsg(null);
     startSaving(async () => {
-      const res = await call(() => saveCompany(values));
+      const res = await call(() => saveCompany(values), t.unreachable);
       if (res.ok) {
         setSavedCompany(values);
-        setCompanyMsg({ tone: "ok", text: "Changes saved" });
+        setCompanyMsg({ tone: "ok", text: t.company.saved });
       } else {
         setCompanyMsg({ tone: "err", text: res.error });
       }
@@ -230,7 +234,7 @@ export function SettingsView({
     setNotifMsg(null);
     setOn((o) => ({ ...o, [key]: next }));
     startTransition(async () => {
-      const res = await call(() => setNotification(key, next));
+      const res = await call(() => setNotification(key, next), t.unreachable);
       if (!res.ok) {
         setOn((o) => ({ ...o, [key]: !next }));
         setNotifMsg(res.error);
@@ -240,7 +244,7 @@ export function SettingsView({
 
   return (
     <>
-      <Topbar eyebrow="ACCOUNT" heading="Settings" />
+      <Topbar eyebrow={tp.eyebrow} heading={tp.heading} />
 
       <div
         className="tiles"
@@ -250,9 +254,9 @@ export function SettingsView({
           gap: 16,
         }}
       >
-        {TILES.map((t) => (
+        {TILES.map((tile) => (
           <div
-            key={t.label}
+            key={tile.label}
             className="glass lift"
             style={{
               borderRadius: 22,
@@ -271,9 +275,9 @@ export function SettingsView({
                   color: "var(--text)",
                 }}
               >
-                <CountUp value={t.value} />
+                <CountUp value={tile.value} />
               </div>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.label}</div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{tile.label}</div>
             </div>
           </div>
         ))}
@@ -282,7 +286,7 @@ export function SettingsView({
       <div className="wrap" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <nav
           className="subnav glass"
-          aria-label="Settings sections"
+          aria-label={t.sectionsLabel}
           style={{
             width: 240,
             flex: "none",
@@ -317,7 +321,7 @@ export function SettingsView({
                 }}
               >
                 <Icon d={s.d} />
-                {s.label}
+                {t.sections[s.id]}
               </button>
             );
           })}
@@ -345,7 +349,7 @@ export function SettingsView({
                   }}
                 >
                   <div>
-                    <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Team members</h2>
+                    <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.team.title}</h2>
                     <div
                       style={{
                         fontSize: 13,
@@ -353,7 +357,7 @@ export function SettingsView({
                         marginTop: 2,
                       }}
                     >
-                      People at Team Cargo who can sign in, and what each of them may see and do
+                      {t.team.text}
                     </div>
                   </div>
                   {canManageTeam && (
@@ -377,14 +381,14 @@ export function SettingsView({
                       }}
                     >
                       <Icon d={ICONS.plus} size={16} strokeWidth={2.2} />
-                      Add member
+                      {t.team.add}
                     </button>
                   )}
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "0 20px 14px" }}>
                   <SearchBox
-                    label="Search team members"
-                    placeholder="Name or email…"
+                    label={t.team.search}
+                    placeholder={t.team.searchPlaceholder}
                     height={40}
                     width={220}
                     value={memberQ}
@@ -392,27 +396,27 @@ export function SettingsView({
                   />
                   <Select
                     variant="pill"
-                    label="Access"
+                    label={t.team.access}
                     height={40}
                     value={accessFilter}
                     onChange={(v) => setAccessFilter(v as typeof accessFilter)}
                     options={[
-                      { value: "all", label: "All" },
-                      { value: "full", label: "Full access" },
-                      { value: "custom", label: "Custom access" },
+                      { value: "all", label: t.team.all },
+                      { value: "full", label: ta.fullAccess },
+                      { value: "custom", label: ta.customAccess },
                     ]}
                     style={{ background: "transparent" }}
                   />
                   <Select
                     variant="pill"
-                    label="Two-step sign-in"
+                    label={t.team.mfa}
                     height={40}
                     value={mfaFilter}
                     onChange={(v) => setMfaFilter(v as typeof mfaFilter)}
                     options={[
-                      { value: "all", label: "All" },
-                      { value: "on", label: "Set up" },
-                      { value: "off", label: "Not set up" },
+                      { value: "all", label: t.team.all },
+                      { value: "on", label: t.team.mfaOn },
+                      { value: "off", label: t.team.mfaOff },
                     ]}
                     style={{ background: "transparent" }}
                   />
@@ -433,19 +437,19 @@ export function SettingsView({
                         background: "var(--head)",
                       }}
                     >
-                      <th style={{ ...th, padding: "10px 20px" }}>Name</th>
-                      <th style={th}>Access</th>
-                      <th style={th}>Last active</th>
-                      <th style={th}>Sign-in</th>
+                      <th style={{ ...th, padding: "10px 20px" }}>{t.team.columns.name}</th>
+                      <th style={th}>{t.team.columns.access}</th>
+                      <th style={th}>{t.team.columns.lastActive}</th>
+                      <th style={th}>{t.team.columns.signIn}</th>
                       <th style={{ ...th, width: 46, padding: "10px 12px 10px 4px" }}>
-                        <span className="sr-only-tc">Actions</span>
+                        <span className="sr-only-tc">{t.team.columns.actions}</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody>
                     {members.length === 0 && (
-                      <EmptyRow colSpan={5} compact icon={ICONS.drivers} title="No team members yet">
-                        Colleagues who can sign in to the portal show up here.
+                      <EmptyRow colSpan={5} compact icon={ICONS.drivers} title={t.team.emptyTitle}>
+                        {t.team.emptyText}
                       </EmptyRow>
                     )}
                     {members.length > 0 && shownMembers.length === 0 && (
@@ -453,9 +457,9 @@ export function SettingsView({
                         colSpan={5}
                         compact
                         icon={ICONS.drivers}
-                        title={memberQ.trim() ? `No team members match "${memberQ.trim()}"` : "No team members with these filters"}
+                        title={memberQ.trim() ? t.team.noMatch(memberQ.trim()) : t.team.noFilterMatch}
                       >
-                        Try another name or email, or clear the filters.
+                        {t.team.noMatchText}
                       </EmptyRow>
                     )}
                     {pageMembers.map((m, i) => {
@@ -495,7 +499,7 @@ export function SettingsView({
                                     {m.name}
                                     {!m.active && (
                                       <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>
-                                        · Inactive
+                                        {t.team.inactive}
                                       </span>
                                     )}
                                   </span>,
@@ -518,7 +522,7 @@ export function SettingsView({
                               className="acc-btn"
                               onClick={() => setAccessFor(m)}
                               onDoubleClick={(e) => e.stopPropagation()}
-                              aria-label={`${canManageTeam && !m.me ? "Edit" : "View"} access for ${m.name}`}
+                              aria-label={canManageTeam && !m.me ? t.team.editAccessFor(m.name) : t.team.viewAccessFor(m.name)}
                               style={{
                                 display: "inline-flex",
                                 alignItems: "center",
@@ -535,8 +539,8 @@ export function SettingsView({
                               }}
                             >
                               <Icon d={ICONS.lock} size={14} />
-                              {accessSummary(m)}
-                              {m.me && <span style={{ fontWeight: 500, color: "var(--muted)" }}>· you</span>}
+                              {accessSummary(m, ta)}
+                              {m.me && <span style={{ fontWeight: 500, color: "var(--muted)" }}>{t.team.you}</span>}
                             </button>
                           </td>
                           <td
@@ -562,7 +566,7 @@ export function SettingsView({
                               }}
                             >
                               <span aria-hidden="true">{st.icon}</span>
-                              {st.label}
+                              {m.mfa ? t.mfaOn : t.mfaOff}
                             </span>
                           </td>
                           <td style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>{kit.menu(m)}</td>
@@ -571,7 +575,7 @@ export function SettingsView({
                     })}
                   </tbody>
                 </table>
-                {shownMembers.length > 0 && <Pagination {...memberBar} noun="team members" />}
+                {shownMembers.length > 0 && <Pagination {...memberBar} noun={t.team.pager} />}
                 {kit.dialogs}
                 {accessFor && (
                   <AccessDialog
@@ -581,9 +585,9 @@ export function SettingsView({
                     readOnly={!canManageTeam || accessFor.me}
                     note={
                       accessFor.me
-                        ? "You cannot change your own access. Ask someone else with full access."
+                        ? t.team.ownAccess
                         : !canManageTeam
-                          ? "Only people with full access can change what others may do."
+                          ? t.team.onlyFull
                           : undefined
                     }
                     onSave={(next) => saveAccess(accessFor, next)}
@@ -601,9 +605,9 @@ export function SettingsView({
                 )}
               </section>
               <div style={{ padding: "4px 4px 0" }}>
-                <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Starting points</h2>
+                <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{t.team.templatesTitle}</h2>
                 <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-                  In Edit access, a starting point fills in the areas; change any of them after. Nobody is tied to one.
+                  {t.team.templatesText}
                 </div>
               </div>
               <section
@@ -623,7 +627,7 @@ export function SettingsView({
                       padding: "14px 16px",
                     }}
                   >
-                    <div style={{ fontSize: 14, fontWeight: 600 }}>{r.name}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}>{ta.templates[r.name].name}</div>
                     <div
                       style={{
                         fontSize: 13,
@@ -632,7 +636,7 @@ export function SettingsView({
                         marginTop: 4,
                       }}
                     >
-                      {r.text}
+                      {ta.templates[r.name].text}
                     </div>
                   </div>
                 ))}
@@ -653,9 +657,9 @@ export function SettingsView({
               }}
             >
               <div>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Company details</h2>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.company.title}</h2>
                 <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-                  Shown on invoices and documents sent to drivers and partners
+                  {t.company.text}
                 </div>
               </div>
               <div
@@ -666,33 +670,33 @@ export function SettingsView({
                 }}
               >
                 <label style={fieldLabel}>
-                  Company name
+                  {t.company.name}
                   <input className="fld" {...field("name")} />
                 </label>
                 <label style={fieldLabel}>
-                  KVK number
+                  {t.company.kvk}
                   <input className="fld" inputMode="numeric" {...field("kvk")} />
                 </label>
                 <label style={{ ...fieldLabel, gridColumn: "1 / -1" }}>
-                  Address
+                  {t.company.address}
                   <input className="fld" {...field("address")} />
                 </label>
                 <label style={fieldLabel}>
-                  Email
+                  {t.company.email}
                   <input className="fld" type="email" {...field("email")} />
                 </label>
                 <label style={fieldLabel}>
-                  Phone and WhatsApp
+                  {t.company.phone}
                   <input className="fld" {...field("phone")} />
                 </label>
                 <label style={fieldLabel}>
-                  VAT number
+                  {t.company.vat}
                   <input className="fld" placeholder="NL000000000B01" {...field("vat")} />
                 </label>
                 <div style={fieldLabel}>
-                  <span>Default payment term</span>
+                  <span>{t.company.term}</span>
                   <Select
-                    ariaLabel="Default payment term"
+                    ariaLabel={t.company.term}
                     disabled={!canEditCompany}
                     value={String(form.paymentTermDays)}
                     onChange={(v) => {
@@ -703,8 +707,8 @@ export function SettingsView({
                       }));
                     }}
                     options={[
-                      { value: "14", label: "14 days" },
-                      { value: "30", label: "30 days" },
+                      { value: "14", label: t.company.termDays(14) },
+                      { value: "30", label: t.company.termDays(30) },
                     ]}
                   />
                 </div>
@@ -742,7 +746,7 @@ export function SettingsView({
                         cursor: "pointer",
                       }}
                     >
-                      Cancel
+                      {tc.cancel}
                     </button>
                     <button
                       type="button"
@@ -761,12 +765,12 @@ export function SettingsView({
                         opacity: saving ? 0.7 : 1,
                       }}
                     >
-                      Save changes
+                      {tc.saveChanges}
                     </button>
                   </>
                 ) : (
                   <span style={{ fontSize: 13, color: "var(--muted)", marginRight: "auto" }}>
-                    Only people allowed to edit Company details can change these.
+                    {t.company.readOnly}
                   </span>
                 )}
               </div>
@@ -795,7 +799,7 @@ export function SettingsView({
                         fontWeight: 600,
                       }}
                     >
-                      {n.title}
+                      {t.notifs[n.key].label}
                     </span>
                     <span
                       style={{
@@ -805,7 +809,7 @@ export function SettingsView({
                         marginTop: 2,
                       }}
                     >
-                      {n.text}
+                      {t.notifs[n.key].text}
                     </span>
                   </span>
                   <input className="sw" type="checkbox" role="switch" checked={on[n.key]} onChange={() => toggle(n.key)} />

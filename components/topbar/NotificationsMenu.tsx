@@ -11,7 +11,8 @@ import { Segmented } from "@/components/Choice";
 import { Icon, ICONS } from "@/components/Icon";
 import { timeAgo } from "@/lib/dates";
 import { F } from "@/lib/fonts";
-import { KIND_LABEL, type AppNotification, type NotificationKind } from "@/lib/notifications";
+import { useShellT } from "@/lib/i18n/client";
+import type { AppNotification, NotificationKind } from "@/lib/notifications";
 import { markRead, useShell } from "@/lib/shell-store";
 import { panel, useMenu } from "./menu";
 
@@ -30,6 +31,8 @@ const TONE: Record<AppNotification["tone"], { bg: string; fg: string }> = {
 
 /** The bell: things to act on, built from live data, with read and unread per person. */
 export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties }) {
+  // In the top bar, so in every page's prerendered loading state: shell-safe texts.
+  const { t, locale } = useShellT("nav");
   const shell = useShell();
   const { open, setOpen, wrapRef, buttonRef } = useMenu();
   const [tab, setTab] = useState<"all" | "unread">("all");
@@ -48,7 +51,7 @@ export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties 
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={unread.length ? `Notifications, ${unread.length} unread` : "Notifications"}
+        aria-label={unread.length ? t.notificationsUnread(unread.length) : t.notifications}
         style={{ ...buttonStyle, position: "relative" }}
       >
         <Icon d={ICONS.bell} size={19} />
@@ -79,7 +82,7 @@ export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties 
         <div
           className="menu"
           role="dialog"
-          aria-label="Notifications"
+          aria-label={t.notifications}
           style={{
             ...panel,
             width: "min(420px, calc(100vw - 32px))",
@@ -89,7 +92,7 @@ export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties 
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "16px 16px 10px" }}>
-            <div style={{ flex: 1, font: `700 17px ${F.display}`, letterSpacing: "-.01em" }}>Notifications</div>
+            <div style={{ flex: 1, font: `700 17px ${F.display}`, letterSpacing: "-.01em" }}>{t.notifications}</div>
             {canMark && unread.length > 0 && (
               <button
                 type="button"
@@ -108,19 +111,19 @@ export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties 
                 }}
               >
                 <Icon d={ICONS.checkAll} size={16} />
-                Mark all as read
+                {t.markAllRead}
               </button>
             )}
           </div>
           <div style={{ padding: "0 16px 10px" }}>
             <Segmented
-              label="Show"
+              label={t.show}
               height={34}
               value={tab}
               onChange={(v) => setTab(v as "all" | "unread")}
               options={[
-                { value: "all", label: `All${all.length ? ` (${all.length})` : ""}` },
-                { value: "unread", label: `Unread${unread.length ? ` (${unread.length})` : ""}` },
+                { value: "all", label: t.allCount(all.length) },
+                { value: "unread", label: t.unreadCount(unread.length) },
               ]}
             />
           </div>
@@ -159,9 +162,9 @@ export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties 
                 >
                   <Icon d={ICONS.check} size={20} strokeWidth={2.4} />
                 </span>
-                <div style={{ fontWeight: 600 }}>You’re all caught up</div>
+                <div style={{ fontWeight: 600 }}>{t.caughtUp}</div>
                 <div style={{ fontSize: 13, color: "var(--muted)" }}>
-                  {tab === "unread" && all.length ? "Nothing unread." : "Nothing needs your attention right now."}
+                  {tab === "unread" && all.length ? t.nothingUnread : t.nothingNeeded}
                 </div>
               </div>
             ) : (
@@ -228,18 +231,18 @@ export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties 
                             marginTop: 4,
                           }}
                         >
-                          {KIND_LABEL[n.kind].toUpperCase()} · {timeAgo(n.at).toUpperCase()}
+                          {t.kinds[n.kind].toUpperCase()} · {timeAgo(n.at, locale ?? "en").toUpperCase()}
                         </span>
                       </span>
-                      {!n.read && <span className="sr-only">Unread</span>}
+                      {!n.read && <span className="sr-only">{t.unread}</span>}
                     </Link>
                     {canMark && (
                       <button
                         type="button"
                         className="nt-act"
                         onClick={() => void markRead([n.key], !n.read)}
-                        aria-label={n.read ? `Mark as unread: ${n.title}` : `Mark as read: ${n.title}`}
-                        title={n.read ? "Mark as unread" : "Mark as read"}
+                        aria-label={n.read ? t.markUnreadOf(n.title) : t.markReadOf(n.title)}
+                        title={n.read ? t.markUnread : t.markRead}
                         style={{
                           position: "absolute",
                           top: 10,
@@ -272,7 +275,7 @@ export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties 
             style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px 12px", borderTop: "1px solid var(--row-line)" }}
           >
             <span style={{ flex: 1, fontSize: 12, color: "var(--muted)" }}>
-              {shell && !canMark ? "Read and unread can’t be saved yet." : "Updates every two minutes."}
+              {shell && !canMark ? t.cantSaveRead : t.updatesEvery}
             </span>
             <Link
               href="/settings?tab=notifications"
@@ -287,7 +290,7 @@ export function NotificationsMenu({ buttonStyle }: { buttonStyle: CSSProperties 
               }}
             >
               <Icon d={ICONS.settings} size={14} />
-              Notification settings
+              {t.notificationSettings}
             </Link>
           </div>
         </div>

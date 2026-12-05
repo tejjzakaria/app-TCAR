@@ -7,13 +7,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SignIn } from "@/components/SignIn";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Sign in" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).signIn };
+}
 
 export default function SignInPage({ searchParams }: PageProps<"/">) {
-  // The form is in the static shell; the URL notice (if any) streams in.
+  // Rendered per request, in the visitor's language (the cookie), with the URL notice if any.
   return (
-    <Suspense fallback={<SignIn />}>
+    <Suspense fallback={null}>
       <SignInWithNotice searchParams={searchParams} />
     </Suspense>
   );

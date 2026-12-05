@@ -14,6 +14,7 @@ import { Pagination, usePagination } from "@/components/Pagination";
 import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
 import { useRowKit, type RowAction } from "@/components/table/useRowKit";
+import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import { F } from "@/lib/fonts";
 import type { FieldValue } from "@/lib/tables/types";
@@ -45,41 +46,39 @@ export type DocumentsData = {
 };
 type FilterKey = "attention" | "expiring" | "expired" | "missing" | "valid";
 
-const KIND: Record<DocKind, { status: string; icon: string; bg: string; fg: string; action: string }> = {
+type ActionKey = "renew" | "newCopy" | "upload" | "view";
+
+// Status text is t.status[kind]; the action text is t.action[action].
+const KIND: Record<DocKind, { icon: string; bg: string; fg: string; action: ActionKey }> = {
   crit: {
-    status: "Expires soon",
     icon: "!",
     bg: "var(--crit-bg)",
     fg: "var(--crit)",
-    action: "Request renewal",
+    action: "renew",
   },
   warn: {
-    status: "Expiring",
     icon: "◷",
     bg: "var(--warn-bg)",
     fg: "var(--warn)",
-    action: "Request renewal",
+    action: "renew",
   },
   expired: {
-    status: "Expired",
     icon: "×",
     bg: "var(--crit-bg)",
     fg: "var(--crit)",
-    action: "Request new copy",
+    action: "newCopy",
   },
   missing: {
-    status: "Missing",
     icon: "?",
     bg: "var(--chip)",
     fg: "var(--text2)",
-    action: "Request upload",
+    action: "upload",
   },
   valid: {
-    status: "Valid",
     icon: "✓",
     bg: "var(--ok-bg)",
     fg: "var(--ok)",
-    action: "View",
+    action: "view",
   },
 };
 
@@ -93,55 +92,42 @@ const GROUPS: Record<FilterKey, DocKind[]> = {
 
 const STATS: {
   id: Exclude<FilterKey, "attention">;
-  label: string;
   icon: string;
   bg: string;
   fg: string;
 }[] = [
   {
     id: "valid",
-    label: "Valid documents",
     icon: "✓",
     bg: "var(--ok-bg)",
     fg: "var(--ok)",
   },
   {
     id: "expiring",
-    label: "Expire within 30 days",
     icon: "◷",
     bg: "var(--warn-bg)",
     fg: "var(--warn)",
   },
   {
     id: "expired",
-    label: "Expired",
     icon: "×",
     bg: "var(--crit-bg)",
     fg: "var(--crit)",
   },
   {
     id: "missing",
-    label: "Missing",
     icon: "?",
     bg: "var(--chip)",
     fg: "var(--text2)",
   },
 ];
 
-const TITLES: Record<FilterKey, string> = {
-  attention: "Needs action",
-  expiring: "Expiring within 30 days",
-  expired: "Expired",
-  missing: "Missing",
-  valid: "Valid documents (latest uploads)",
-};
-
-const DOC_TYPES = [
-  "All types",
-  ...ALL_DOC_TYPES.map((t) => (t === "ID card" ? "ID card or passport" : t === "Partner badge" ? "Partner badges" : t)),
-];
-/** Stored document type for each filter option (the first option shows all). */
-const TYPE_VALUE: Record<string, string> = { "ID card or passport": "ID card", "Partner badges": "Partner badge" };
+/** Type filter: the stored document types (they stay English), plus "all". */
+const ALL_TYPES = "all";
+const TYPE_OPTIONS = ALL_DOC_TYPES.map((t) => ({
+  value: t as string,
+  label: t === "ID card" ? "ID card or passport" : t === "Partner badge" ? "Partner badges" : t,
+}));
 
 const initials = (name: string) =>
   name
@@ -155,8 +141,10 @@ const th = { fontWeight: 500, padding: "10px 8px" } as const;
 // ── View ──────────────────────────────────────────────────────────────────
 
 export function DocumentsView({ docs, stats }: DocumentsData) {
+  const t = useT("documents");
+  const tp = useT("pages").app.documents;
   const [filter, setFilter] = useState<FilterKey>("attention");
-  const [type, setType] = useState(DOC_TYPES[0]);
+  const [type, setType] = useState(ALL_TYPES);
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState<"all" | "no" | "yes">("all");
   const [sent, setSent] = useState<Record<string, string>>(() =>
@@ -165,14 +153,14 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
-  const typeValue = type === DOC_TYPES[0] ? null : (TYPE_VALUE[type] ?? type);
+  const typeValue = type === ALL_TYPES ? null : type;
   const isAsked = (r: DocRow) => !!(sent[r.id] ?? r.requested);
   const rows = docs.filter(
     (r) =>
       GROUPS[filter].includes(r.k) &&
       (typeValue === null || r.type === typeValue) &&
       (asked === "all" || (asked === "yes") === isAsked(r)) &&
-      matches(q, r.name, r.doc, r.num, KIND[r.k].status),
+      matches(q, r.name, r.doc, r.num, t.status[r.k]),
   );
   const narrowed = q.trim() !== "" || asked !== "all";
   const pending = rows.filter((r) => r.k !== "valid" && !sent[r.id]).map((r) => r.id);
@@ -184,7 +172,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
     setError(null);
     setSent((s) => ({
       ...s,
-      ...Object.fromEntries(ids.map((id) => [id, "Requested today"])),
+      ...Object.fromEntries(ids.map((id) => [id, t.requestedToday])),
     }));
     startTransition(async () => {
       const res = await requestRenewal(ids);
@@ -205,7 +193,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
         ? []
         : [
             {
-              label: sent[r.id] ?? KIND[r.k].action,
+              label: sent[r.id] ?? t.action[KIND[r.k].action],
               icon: ICONS.bell,
               disabled: !!sent[r.id],
               onSelect: () => request([r.id]),
@@ -215,12 +203,12 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
 
   return (
     <>
-      <Topbar eyebrow="ADMIN" heading="Documents" />
+      <Topbar eyebrow={tp.eyebrow} heading={tp.heading} />
 
       <div
         className="tiles"
         role="group"
-        aria-label="Filter documents"
+        aria-label={t.filterTiles}
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
@@ -285,7 +273,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                     marginTop: 2,
                   }}
                 >
-                  {k.label}
+                  {t.stats[k.id]}
                 </span>
               </span>
             </button>
@@ -315,30 +303,30 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
           }}
         >
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-            {TITLES[filter]} · {rows.length}
+            {t.titles[filter]} · {rows.length}
           </h2>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <SearchBox label="Search documents" placeholder="Driver, document, number…" height={40} value={q} onChange={setQ} />
+            <SearchBox label={t.search} placeholder={t.searchPlaceholder} height={40} value={q} onChange={setQ} />
             <Select
               variant="pill"
-              label="Reminder"
+              label={t.reminder}
               height={40}
               value={asked}
               onChange={(v) => setAsked(v as "all" | "no" | "yes")}
               options={[
-                { value: "all", label: "All" },
-                { value: "no", label: "Not sent yet" },
-                { value: "yes", label: "Already sent" },
+                { value: "all", label: t.reminderAll },
+                { value: "no", label: t.reminderNo },
+                { value: "yes", label: t.reminderYes },
               ]}
               style={{ background: "transparent" }}
             />
             <Select
               variant="pill"
-              label="Type"
+              label={t.type}
               height={40}
               value={type}
               onChange={setType}
-              options={DOC_TYPES.map((t) => ({ value: t, label: t }))}
+              options={[{ value: ALL_TYPES, label: t.allTypes }, ...TYPE_OPTIONS]}
               style={{ background: "transparent" }}
             />
             <button
@@ -358,7 +346,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                 opacity: pending.length === 0 ? 0.5 : 1,
               }}
             >
-              {narrowed ? `Send reminders to these ${pending.length}` : "Send all reminders"}
+              {narrowed ? t.sendThese(pending.length) : t.sendAll}
             </button>
           </div>
         </div>
@@ -398,11 +386,11 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                   background: "var(--head)",
                 }}
               >
-                <th style={{ ...th, padding: "10px 18px" }}>Driver</th>
-                <th style={th}>Document</th>
-                <th style={th}>Number</th>
-                <th style={th}>Expires</th>
-                <th style={th}>Status</th>
+                <th style={{ ...th, padding: "10px 18px" }}>{t.columns.driver}</th>
+                <th style={th}>{t.columns.document}</th>
+                <th style={th}>{t.columns.number}</th>
+                <th style={th}>{t.columns.expires}</th>
+                <th style={th}>{t.columns.status}</th>
                 <th
                   style={{
                     ...th,
@@ -410,10 +398,10 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                     textAlign: "right",
                   }}
                 >
-                  Action
+                  {t.columns.action}
                 </th>
                 <th style={{ width: 46 }}>
-                  <span className="sr-only-tc">Actions</span>
+                  <span className="sr-only-tc">{t.columns.actions}</span>
                 </th>
               </tr>
             </thead>
@@ -485,7 +473,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                         }}
                       >
                         <span aria-hidden="true">{kind.icon}</span>
-                        {kind.status}
+                        {t.status[r.k]}
                       </span>
                     </td>
                     <td
@@ -525,7 +513,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {kind.action}
+                          {t.action[kind.action]}
                         </button>
                       )}
                     </td>
@@ -539,37 +527,33 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                   icon={filter === "attention" && typeValue === null ? ICONS.check : ICONS.documents}
                   title={
                     q.trim()
-                      ? `No documents match "${q.trim()}"`
+                      ? t.noMatch(q.trim())
                       : filter === "attention" && typeValue === null && asked === "all"
-                        ? "Nothing needs action"
-                        : "No documents here"
+                        ? t.nothingNeedsAction
+                        : t.noneHere
                   }
                   action={
                     filter !== "attention" || typeValue !== null || narrowed ? (
                       <EmptyAction
                         onClick={() => {
                           setFilter("attention");
-                          setType(DOC_TYPES[0]);
+                          setType(ALL_TYPES);
                           setQ("");
                           setAsked("all");
                         }}
                       >
-                        {narrowed ? "Clear search and filters" : "Show what needs action"}
+                        {narrowed ? t.clearAll : t.showAttention}
                       </EmptyAction>
                     ) : undefined
                   }
                 >
-                  {narrowed
-                    ? "Try another driver name, document or number, or clear the filters."
-                    : filter === "attention" && typeValue === null
-                      ? "Every driver's documents are valid. Expiring and missing documents show up here."
-                      : "No documents match this filter."}
+                  {narrowed ? t.noMatchText : filter === "attention" && typeValue === null ? t.allValidText : t.noFilterMatch}
                 </EmptyRow>
               )}
             </tbody>
           </table>
         </div>
-        {rows.length > 0 && <Pagination {...bar} noun="documents" />}
+        {rows.length > 0 && <Pagination {...bar} noun={t.pager} />}
         <div
           style={{
             padding: "12px 18px",
@@ -578,7 +562,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
             color: "var(--muted)",
           }}
         >
-          Drivers get an automatic reminder 30, 14 and 3 days before a document expires.
+          {t.footer}
         </div>
       </section>
       {kit.dialogs}

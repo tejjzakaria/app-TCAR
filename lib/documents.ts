@@ -25,9 +25,17 @@ export function docOrder(type: string): number {
   return i === -1 ? DOC_TYPES.length : i;
 }
 
-/** How a document is named on screen: a badge carries its partner ("FedEx badge"). */
-export function docLabel(type: string, partner?: { name: string } | null): string {
-  return type === "Partner badge" && partner?.name ? `${partner.name} badge` : type;
+/**
+ * How a document is named on screen: a badge carries its partner ("FedEx badge").
+ * Pass `badge` (e.g. a message function) to name it in the reader's language;
+ * without it the English pattern is used. The stored type itself stays English.
+ */
+export function docLabel(
+  type: string,
+  partner?: { name: string } | null,
+  badge: (partner: string) => string = (p) => `${p} badge`,
+): string {
+  return type === "Partner badge" && partner?.name ? badge(partner.name) : type;
 }
 
 /**

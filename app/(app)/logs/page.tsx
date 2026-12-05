@@ -7,14 +7,17 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { getT } from "@/lib/i18n/server";
 import { loadLogs, parseFilters } from "./data";
 import { LogsView } from "./view";
 
-export const metadata: Metadata = { title: "Logs" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT("pages")).app.logs.heading };
+}
 
 export default function LogsPage({ searchParams }: PageProps<"/logs">) {
   return (
-    <Suspense fallback={<PageSkeleton eyebrow="INSIGHTS" heading="Logs" tiles={4} />}>
+    <Suspense fallback={<PageSkeleton page="logs" tiles={4} />}>
       <LogsLoader searchParams={searchParams} />
     </Suspense>
   );

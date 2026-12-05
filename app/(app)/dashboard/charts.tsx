@@ -5,9 +5,10 @@
  * Phone: +31682057991
  */
 
-import { useState, type CSSProperties, type ReactNode } from "react";
-import { eur } from "@/lib/dates";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { eur, num } from "@/lib/dates";
 import { F } from "@/lib/fonts";
+import { useFormat, useT } from "@/lib/i18n/client";
 import type { Bucket, Unit } from "./types";
 
 // Small, dependency-free charts for the dashboard. Colours come from the theme
@@ -15,36 +16,34 @@ import type { Bucket, Unit } from "./types";
 
 // ── Numbers ───────────────────────────────────────────────────────────────
 
-const int = (v: number) => Math.round(v).toLocaleString("en-US");
+/** Number formatters with the language's hour suffix (`h`: "h" / "u"). */
+function units(h: string) {
+  /** Full value: "€ 12.480", "1.204 h", "3.420". */
+  const fmt = (v: number, unit: Unit) => (unit === "eur" ? eur(v) : unit === "hours" ? `${num(v)} ${h}` : num(v));
 
-/** Full value: "€12,480", "1,204 h", "3,420". */
-export function fmt(v: number, unit: Unit) {
-  if (unit === "eur") return eur(v);
-  if (unit === "hours") return `${int(v)} h`;
-  return int(v);
+  /** For big headline numbers: full up to a million, then "€ 1,78M". */
+  const headline = (v: number, unit: Unit) => {
+    if (Math.abs(v) < 1e6) return fmt(v, unit);
+    const body = `${num(Math.abs(v) / 1e6, 2, 2)}M`;
+    const sign = v < 0 ? "−" : "";
+    return unit === "eur" ? `${sign}€ ${body}` : unit === "hours" ? `${sign}${body} ${h}` : `${sign}${body}`;
+  };
+
+  /** Short value for axes: "€12k", "1,2k h", "840". */
+  const short = (v: number, unit: Unit) => {
+    const a = Math.abs(v);
+    const body = a >= 1e6 ? `${num(a / 1e6, 1)}M` : a >= 1e4 ? `${num(a / 1e3)}k` : a >= 1e3 ? `${num(a / 1e3, 1)}k` : num(a);
+    const sign = v < 0 ? "−" : "";
+    return unit === "eur" ? `${sign}€${body}` : unit === "hours" ? `${sign}${body} ${h}` : `${sign}${body}`;
+  };
+
+  return { fmt, headline, short };
 }
 
-/** For big headline numbers: full up to a million, then "€1.78M". */
-export function headline(v: number, unit: Unit) {
-  if (Math.abs(v) < 1e6) return fmt(v, unit);
-  const body = `${(Math.abs(v) / 1e6).toFixed(2)}M`;
-  const sign = v < 0 ? "−" : "";
-  return unit === "eur" ? `${sign}€${body}` : unit === "hours" ? `${sign}${body} h` : `${sign}${body}`;
-}
-
-/** Short value for axes: "€12k", "1.2k h", "840". */
-export function short(v: number, unit: Unit) {
-  const a = Math.abs(v);
-  const body =
-    a >= 1e6
-      ? `${Number((a / 1e6).toFixed(1))}M`
-      : a >= 1e4
-        ? `${Math.round(a / 1e3)}k`
-        : a >= 1e3
-          ? `${Number((a / 1e3).toFixed(1))}k`
-          : `${Math.round(a)}`;
-  const sign = v < 0 ? "−" : "";
-  return unit === "eur" ? `${sign}€${body}` : unit === "hours" ? `${sign}${body} h` : `${sign}${body}`;
+/** `fmt`, `headline` and `short` in the current language. */
+export function useUnits() {
+  const h = useT("dashboard").charts.hour;
+  return useMemo(() => units(h), [h]);
 }
 
 /** 1, 2 or 5 times a power of ten, at least `x`. */
@@ -150,6 +149,7 @@ function TipRow({ color, label, value, dashed }: { color: string; label: string;
 }
 
 function YAxis({ max, unit, intervals = 4 }: { max: number; unit: Unit; intervals?: number }) {
+  const { short } = useUnits();
   return (
     <>
       {Array.from({ length: intervals + 1 }, (_, i) => (
@@ -269,6 +269,8 @@ export function PeriodColumns({
   labels?: number;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const t = useT("dashboard").charts;
+  const { fmt } = useUnits();
   const n = buckets.length;
   const { max, intervals } = scale(Math.max(...cur, ...prev, 0));
   const y = (v: number) => 100 - (Math.max(0, v) / max) * 100;
@@ -322,17 +324,17 @@ export function PeriodColumns({
           <Tip at={hover} n={n}>
             <div style={{ fontWeight: 600 }}>
               {buckets[hover].label}
-              {buckets[hover].partial ? <span style={{ color: "var(--muted)", fontWeight: 400 }}> · so far</span> : null}
+              {buckets[hover].partial ? <span style={{ color: "var(--muted)", fontWeight: 400 }}>{t.soFar}</span> : null}
             </div>
             <TipRow color={color} label={name} value={fmt(cur[hover], unit)} />
-            <TipRow color="var(--c-prev)" dashed label="Period before" value={fmt(prev[hover], unit)} />
+            <TipRow color="var(--c-prev)" dashed label={t.periodBefore} value={fmt(prev[hover], unit)} />
           </Tip>
         )}
       </div>
       <XLabels buckets={buckets} gutter={GUTTER} most={labels} />
       <DataTable
         caption={name}
-        head={["Period", "This period", "Period before"]}
+        head={[t.period, t.thisPeriod, t.periodBefore]}
         rows={buckets.map((b, i) => [b.label, fmt(cur[i], unit), fmt(prev[i], unit)])}
       />
     </div>
@@ -349,7 +351,7 @@ export function SplitColumns({
   unit,
   upLabel,
   downLabel,
-  netLabel = "Net",
+  netLabel,
   height = 200,
   labels = 8,
 }: {
@@ -364,6 +366,8 @@ export function SplitColumns({
   labels?: number;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const t = useT("dashboard").charts;
+  const { fmt, short } = useUnits();
   const n = buckets.length;
   const maxUp = Math.max(...up, 0);
   const maxDown = Math.max(...down, 0);
@@ -378,19 +382,19 @@ export function SplitColumns({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ position: "relative", height, marginLeft: GUTTER }} onMouseLeave={() => setHover(null)}>
-        {ticks.map((t) => (
+        {ticks.map((tk) => (
           <div
-            key={t}
+            key={tk}
             aria-hidden="true"
             style={{
               position: "absolute",
               left: 0,
               right: 0,
-              bottom: `${((t + bottom) / range) * 100}%`,
-              borderTop: t === 0 ? "1px solid var(--line-strong)" : "1px solid var(--row-line)",
+              bottom: `${((tk + bottom) / range) * 100}%`,
+              borderTop: tk === 0 ? "1px solid var(--line-strong)" : "1px solid var(--row-line)",
             }}
           >
-            <span style={{ ...axis, position: "absolute", right: "calc(100% + 8px)", top: -7 }}>{short(Math.abs(t), unit)}</span>
+            <span style={{ ...axis, position: "absolute", right: "calc(100% + 8px)", top: -7 }}>{short(Math.abs(tk), unit)}</span>
           </div>
         ))}
         <div style={{ position: "absolute", inset: 0, display: "flex", gap }}>
@@ -434,12 +438,12 @@ export function SplitColumns({
           <Tip at={hover} n={n}>
             <div style={{ fontWeight: 600 }}>
               {buckets[hover].label}
-              {buckets[hover].partial ? <span style={{ color: "var(--muted)", fontWeight: 400 }}> · so far</span> : null}
+              {buckets[hover].partial ? <span style={{ color: "var(--muted)", fontWeight: 400 }}>{t.soFar}</span> : null}
             </div>
             <TipRow color="var(--c1)" label={upLabel} value={fmt(up[hover], unit)} />
             <TipRow color="var(--c3)" label={downLabel} value={fmt(down[hover], unit)} />
             <div style={{ borderTop: "1px solid var(--line)", paddingTop: 5, display: "flex", justifyContent: "space-between", gap: 10 }}>
-              <span style={{ color: "var(--muted)" }}>{netLabel}</span>
+              <span style={{ color: "var(--muted)" }}>{netLabel ?? t.net}</span>
               <span style={{ fontWeight: 600 }}>
                 {up[hover] - down[hover] > 0 ? "+" : ""}
                 {fmt(up[hover] - down[hover], unit)}
@@ -450,8 +454,8 @@ export function SplitColumns({
       </div>
       <XLabels buckets={buckets} gutter={GUTTER} most={labels} />
       <DataTable
-        caption={`${upLabel} and ${downLabel.toLowerCase()}`}
-        head={["Period", upLabel, downLabel]}
+        caption={t.upAndDown(upLabel, downLabel)}
+        head={[t.period, upLabel, downLabel]}
         rows={buckets.map((b, i) => [b.label, fmt(up[i], unit), fmt(down[i], unit)])}
       />
     </div>
@@ -460,19 +464,11 @@ export function SplitColumns({
 
 // ── Weekday columns ───────────────────────────────────────────────────────
 
-const DAY_NAME: Record<string, string> = {
-  Mon: "Monday",
-  Tue: "Tuesday",
-  Wed: "Wednesday",
-  Thu: "Thursday",
-  Fri: "Friday",
-  Sat: "Saturday",
-  Sun: "Sunday",
-};
-
-/** Average per weekday; the busiest day is labelled and stands out. */
-export function WeekdayColumns({ days, height = 170 }: { days: { day: string; avg: number; total: number }[]; height?: number }) {
+/** Average per weekday (`day`: 0 = Sunday); the busiest day is labelled and stands out. */
+export function WeekdayColumns({ days, height = 170 }: { days: { day: number; avg: number; total: number }[]; height?: number }) {
   const [hover, setHover] = useState<number | null>(null);
+  const t = useT("dashboard").charts;
+  const f = useFormat();
   const max = Math.max(...days.map((d) => d.avg), 0);
   const top = scale(max, 3).max;
   const best = days.findIndex((d) => d.avg === max && max > 0);
@@ -495,7 +491,9 @@ export function WeekdayColumns({ days, height = 170 }: { days: { day: string; av
             }}
           >
             {(i === best || hover === i) && (
-              <span style={{ font: `600 12px ${F.body}`, marginBottom: 6, fontVariantNumeric: "tabular-nums" }}>{int(d.avg)} h</span>
+              <span style={{ font: `600 12px ${F.body}`, marginBottom: 6, fontVariantNumeric: "tabular-nums" }}>
+                {num(d.avg)} {t.hour}
+              </span>
             )}
             <div
               className="grow-y"
@@ -510,7 +508,7 @@ export function WeekdayColumns({ days, height = 170 }: { days: { day: string; av
                 outlineOffset: 1,
                 ["--i" as string]: i,
               }}
-              title={`${DAY_NAME[d.day]}: ${int(d.avg)} hours on average, ${int(d.total)} in all`}
+              title={t.weekdayTitle(f.dayName(d.day), num(d.avg), num(d.total))}
             />
           </div>
         ))}
@@ -527,14 +525,14 @@ export function WeekdayColumns({ days, height = 170 }: { days: { day: string; av
               fontWeight: i === best ? 600 : 400,
             }}
           >
-            {d.day}
+            {f.dayShort(d.day)}
           </span>
         ))}
       </div>
       <DataTable
-        caption="Average hours per weekday"
-        head={["Weekday", "Average hours", "Hours in all"]}
-        rows={days.map((d) => [DAY_NAME[d.day], int(d.avg), int(d.total)])}
+        caption={t.weekdayCaption}
+        head={[t.weekday, t.averageHours, t.hoursInAll]}
+        rows={days.map((d) => [f.dayName(d.day), num(d.avg), num(d.total)])}
       />
     </div>
   );
@@ -587,9 +585,9 @@ export function Donut({
       </svg>
       <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", textAlign: "center" }}>
         <div>
-          <div style={{ font: `700 26px ${F.display}`, letterSpacing: "-.03em", lineHeight: 1 }}>{int(shown ? shown.value : total)}</div>
+          <div style={{ font: `700 26px ${F.display}`, letterSpacing: "-.03em", lineHeight: 1 }}>{num(shown ? shown.value : total)}</div>
           <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4, maxWidth: size * 0.55 }}>
-            {shown ? `${shown.label} · ${total ? Math.round((shown.value / total) * 100) : 0}%` : centerLabel}
+            {shown ? `${shown.label} · ${num(total ? Math.round((shown.value / total) * 100) : 0)}%` : centerLabel}
           </div>
         </div>
       </div>
@@ -640,7 +638,7 @@ export function StackBar({ parts, height = 12 }: { parts: { label: string; value
         .map((p, i, all) => (
           <div
             key={p.label}
-            title={`${p.label}: ${int(p.value)} (${Math.round((p.value / total) * 100)}%)`}
+            title={`${p.label}: ${num(p.value)} (${num(Math.round((p.value / total) * 100))}%)`}
             style={{
               flex: p.value,
               minWidth: 3,

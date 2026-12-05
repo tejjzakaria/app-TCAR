@@ -6,6 +6,7 @@
 
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isLocale, LOCALE_COOKIE, LOCALE_MAX_AGE, localeFromAcceptLanguage } from "@/lib/i18n/locale";
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/env";
 
 // Pages anyone can open without signing in.
@@ -21,6 +22,21 @@ const MFA = "/mfa";
  * which also refuses sessions without two-step sign-in.
  */
 export async function proxy(request: NextRequest) {
+  // First visit: pick the language from the browser and remember it, so the
+  // page (server and client) and later visits agree on it.
+  let newLocale: string | null = null;
+  if (!isLocale(request.cookies.get(LOCALE_COOKIE)?.value)) {
+    newLocale = localeFromAcceptLanguage(request.headers.get("accept-language"));
+    request.cookies.set(LOCALE_COOKIE, newLocale);
+  }
+  const withLocale = (res: NextResponse) => {
+    if (newLocale) res.cookies.set(LOCALE_COOKIE, newLocale, { path: "/", maxAge: LOCALE_MAX_AGE, sameSite: "lax" });
+    return res;
+  };
+  return withLocale(await route(request));
+}
+
+async function route(request: NextRequest) {
   if (!supabaseConfigured) return NextResponse.next({ request });
 
   let response = NextResponse.next({ request });

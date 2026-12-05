@@ -77,8 +77,8 @@ export type RangeStats = {
   };
   hours?: {
     hours: Series;
-    /** Monday first: average hours on that weekday, and how many of those days were in the period. */
-    weekday: { day: string; avg: number; total: number }[];
+    /** Monday first: average and total hours on that weekday (`day`: 0 = Sunday … 6 = Saturday). */
+    weekday: { day: number; avg: number; total: number }[];
     approvedShare: number | null;
     drivers: number;
   };
