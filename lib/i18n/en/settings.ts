@@ -83,6 +83,22 @@ const en = {
     /** The email address is shown in bold. Supabase's own menu names stay English. */
     step1Body: (email: string) =>
       `Open Authentication → Users → Add user → Send invitation, and use ${email}. They get an email to set their password. The portal cannot create sign-in accounts itself.`,
+    /** Step 1 when the portal can send the invite itself. */
+    step1BodyInvite: (email: string) =>
+      `Send the invite from here, or in Supabase open Authentication → Users → Add user → Send invitation, and use ${email}. They get an email to set their password.`,
+    inviteNow: "Email them a sign-in invite now",
+    inviteNowHint: "Supabase sends a link to choose their password. Leave it off to send the invite later.",
+    addAndInvite: "Add and invite",
+    sendingTitle: "Sending the sign-in invite…",
+    sendingBody: "Supabase is emailing them a link to choose their password.",
+    sentTitle: (email: string) => `Invite sent to ${email}`,
+    sentBody:
+      "Supabase emailed them a link to choose their password. If it does not arrive, ask them to check their spam folder, or send it again.",
+    sentSubtitle: "They can sign in once they open the invite",
+    notSentTitle: "The invite was not sent",
+    sendInvite: "Send invite",
+    sendAgain: "Send again",
+    tryAgain: "Try again",
     copyEmail: "Copy email",
     emailCopied: "Email copied",
     step2Title: "They sign in and set up their authenticator app",
@@ -122,6 +138,12 @@ const en = {
     addMember: (msg: string) => `Could not add the team member: ${msg}`,
     onlyFullInvite: "Only people with full access can send invites.",
     inviteNotSetUp: "The invite function is not set up in Supabase yet.",
+    inviteNotOnTeam: (email: string) => `${email} is not on the team list.`,
+    inviteExists: (email: string) => `${email} already has a sign-in account. They can sign in, or use "Forgot password".`,
+    inviteSmtp:
+      "Supabase's built-in mailer only emails members of your Supabase organization. Set up your own mail server in Supabase (Authentication → Emails → SMTP Settings) to invite anyone.",
+    inviteRate: "Supabase is not sending more emails right now. Try again later.",
+    inviteSession: "Your session has ended. Sign in again.",
     inviteUnreachable: "Could not reach Supabase to send the invite. Try again.",
     companyNotAllowed: "You are not allowed to change the company details.",
     enterCompany: "Enter the company name.",
