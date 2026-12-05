@@ -18,8 +18,8 @@ import { matches } from "@/lib/search";
 import { useRowKit } from "@/components/table/useRowKit";
 import type { FieldValue } from "@/lib/tables/types";
 import { accessSummary, TEMPLATES, type Access, type Permissions } from "@/lib/access";
-import { saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
-import { AccessDialog } from "./AccessDialog";
+import { addMember, saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
+import { AccessDialog, type NewPerson } from "./AccessDialog";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -138,6 +138,7 @@ export function SettingsView({
     setMembers(initialMembers);
   }
   const [accessFor, setAccessFor] = useState<Member | null>(null);
+  const [adding, setAdding] = useState(false);
   // Full access only (registry); the server refuses changing yourself or the last active member with full access.
   const kit = useRowKit<Member>({
     table: "team_members",
@@ -188,6 +189,11 @@ export function SettingsView({
       label: "Use two-step sign-in",
     },
   ];
+
+  const addPerson = async (next: Permissions, person: NewPerson): Promise<string | null> => {
+    const res = await call(() => addMember({ ...person, ...next }));
+    return res.ok ? null : res.error;
+  };
 
   const saveAccess = async (m: Member, next: Permissions): Promise<string | null> => {
     const res = await call(() => setMemberAccess(m.id, next));
@@ -350,6 +356,30 @@ export function SettingsView({
                       People at Team Cargo who can sign in, and what each of them may see and do
                     </div>
                   </div>
+                  {canManageTeam && (
+                    <button
+                      type="button"
+                      className="btn1"
+                      onClick={() => setAdding(true)}
+                      style={{
+                        height: 40,
+                        padding: "0 16px",
+                        borderRadius: 12,
+                        border: 0,
+                        background: "var(--btn)",
+                        color: "#FFFFFF",
+                        font: `600 14px ${F.body}`,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 8,
+                        cursor: "pointer",
+                        flex: "none",
+                      }}
+                    >
+                      <Icon d={ICONS.plus} size={16} strokeWidth={2.2} />
+                      Add member
+                    </button>
+                  )}
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "0 20px 14px" }}>
                   <SearchBox
@@ -558,6 +588,15 @@ export function SettingsView({
                     }
                     onSave={(next) => saveAccess(accessFor, next)}
                     onClose={() => setAccessFor(null)}
+                  />
+                )}
+                {adding && (
+                  <AccessDialog
+                    create
+                    name=""
+                    initial={{ fullAccess: false, access: {} }}
+                    onSave={addPerson}
+                    onClose={() => setAdding(false)}
                   />
                 )}
               </section>
