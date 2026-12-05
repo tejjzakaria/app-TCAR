@@ -11,6 +11,8 @@ import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/e
 
 // Pages anyone can open without signing in.
 const PUBLIC = ["/", "/auth/callback", "/auth/invite", "/reset-password"];
+// Drivers' weekly links: no sign-in, the secret in the URL is the key.
+const LINK = /^\/w\/[A-Za-z0-9_-]{1,64}$/;
 // Two-step sign-in: set up or enter the authenticator app code.
 const MFA = "/mfa";
 
@@ -63,6 +65,9 @@ async function route(request: NextRequest) {
   const verified = data?.claims?.aal === "aal2";
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC.includes(path);
+
+  // A driver's link never redirects, whoever is signed in on this device.
+  if (LINK.test(path)) return response;
 
   const redirectTo = (to: string) => {
     const url = request.nextUrl.clone();
