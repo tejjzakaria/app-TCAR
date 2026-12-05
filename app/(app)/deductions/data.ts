@@ -1,0 +1,98 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import "server-only";
+import { todayIso } from "@/lib/dates";
+import { fetchAll } from "@/lib/fetch-all";
+import { requireAccess } from "@/lib/supabase/server";
+import { pickRaw } from "@/lib/tables/types";
+import type { ChargeLine, DeductionsData } from "./view";
+
+type One<T> = T | null;
+type Row = {
+  id: string;
+  kind: string;
+  occurred_on: string | null;
+  amount: number | string;
+  description: string | null;
+  location: string | null;
+  reference: string | null;
+  plate: string | null;
+  status: string;
+  recorded_on: string | null;
+  settled_on: string | null;
+  driver: One<{ id: string; full_name: string }>;
+  vehicle: One<{ plate: string }>;
+  payments: { pay_month: string; amount: number | string; deducted_on: string | null }[];
+};
+
+const cents = (v: number) => Math.round(v * 100) / 100;
+
+/** Fines, damage and other charges passed on to drivers. Deductions area only. */
+export async function loadDeductions(): Promise<DeductionsData> {
+  const { supabase, allowed } = await requireAccess("deductions");
+  const year = +todayIso().slice(0, 4);
+  if (!allowed) return { allowed: false, charges: [], year };
+
+  const rows = await fetchAll<Row>(
+    (from, to) =>
+      supabase
+        .from("driver_charges")
+        .select(
+          "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, " +
+            "driver:drivers(id, full_name), vehicle:vehicles(plate), payments:driver_charge_payments(pay_month, amount, deducted_on)",
+        )
+        .order("occurred_on", { ascending: false, nullsFirst: false })
+        .order("id")
+        .range(from, to),
+    "fines and damage",
+  );
+
+  const charges: ChargeLine[] = rows.map((r) => {
+    const amount = Number(r.amount);
+    const payments = (r.payments ?? []).map((p) => ({
+      month: p.pay_month.slice(0, 7),
+      amount: Number(p.amount),
+      deductedOn: p.deducted_on,
+    }));
+    const deducted = cents(payments.reduce((t, p) => t + p.amount, 0));
+    const closed = r.status === "Settled" || r.status === "Waived";
+    return {
+      id: r.id,
+      driverId: r.driver?.id ?? null,
+      driver: r.driver?.full_name ?? "Unknown driver",
+      kind: r.kind,
+      date: r.occurred_on ?? r.recorded_on,
+      amount,
+      deducted,
+      open: closed ? 0 : Math.max(0, cents(amount - deducted)),
+      status: r.status,
+      description: r.description,
+      location: r.location,
+      reference: r.reference,
+      plate: r.vehicle?.plate ?? r.plate,
+      settledOn: r.settled_on,
+      payments: payments.sort((a, b) => a.month.localeCompare(b.month)),
+      raw: {
+        ...pickRaw(r, [
+          "kind",
+          "occurred_on",
+          "amount",
+          "description",
+          "location",
+          "reference",
+          "plate",
+          "status",
+          "recorded_on",
+          "settled_on",
+        ]),
+        amount,
+      },
+    };
+  });
+
+  return { allowed: true, charges, year };
+}
