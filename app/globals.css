@@ -1,0 +1,1105 @@
+@import "tailwindcss";
+
+/* ───────────────────────── Theme tokens ─────────────────────────
+   Light is the default; `.dark` on <html> switches every token.
+   Copied from the Team Cargo design export (.tc / .tc.dark). */
+
+.tc {
+  --bg: #e8efe6;
+  --text: #0f1712;
+  --text2: #2c3830;
+  --muted: #4f5b53;
+  --faint: #69756d;
+  --line: rgba(15, 23, 18, 0.12);
+  --line-strong: rgba(15, 23, 18, 0.22);
+  --row-line: rgba(15, 23, 18, 0.07);
+  --head: rgba(255, 255, 255, 0.35);
+  --glass: rgba(255, 255, 255, 0.56);
+  --glass-line: rgba(255, 255, 255, 0.75);
+  --glass-sh: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 24px 50px -28px rgba(6, 40, 20, 0.32);
+  --side-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(240, 247, 238, 0.56));
+  --menu: rgba(255, 255, 255, 0.94);
+  --field: rgba(255, 255, 255, 0.55);
+  --chip: rgba(15, 23, 18, 0.06);
+  --hover: rgba(255, 255, 255, 0.55);
+  --sel: #ffffff;
+  --sel-row: rgba(255, 255, 255, 0.6);
+  --track: rgba(15, 23, 18, 0.07);
+  --green: #00773c;
+  --btn: #00773c;
+  --btn-h: #00602f;
+  --bar: #00843f;
+  --brand: #063a1f;
+  --tint: rgba(0, 132, 63, 0.1);
+  --dot-ring: #ffffff;
+  --ok-bg: #dff3e5;
+  --ok: #0b5b30;
+  --ok-line: #bfe3cb;
+  --warn-bg: #fef0c7;
+  --warn: #93370d;
+  --warn-line: #f0d99a;
+  --crit-bg: #fee4e2;
+  --crit: #b42318;
+  --crit-line: #f2c7c2;
+  --info-bg: #e3ecfb;
+  --info: #1d4f91;
+  --route: rgba(0, 119, 60, 0.22);
+  --flow: #00843f;
+  /* Chart series, in this fixed order (validated for colour-blind separation) */
+  --c1: #00843f;
+  --c2: #257de0;
+  --c3: #f47230;
+  --c4: #6a4ce2;
+  --c5: #f2a600;
+  --c6: #ee7fac;
+  --c-prev: rgba(15, 23, 18, 0.42);
+  /* Sign-in page extras */
+  --primary: #d4f25a;
+  --primary-h: #c9eb44;
+  --on-primary: #1b2a06;
+  --link: #00773c;
+  --accent: #00843f;
+  --ring: rgba(0, 147, 69, 0.22);
+  --err: #b42318;
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 24px 50px -28px rgba(6, 40, 20, 0.32);
+  color-scheme: light;
+}
+
+.tc.dark {
+  --bg: #060b08;
+  --text: #eef2ef;
+  --text2: #cbd4ce;
+  --muted: #9aa59e;
+  --faint: #7e8b83;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --row-line: rgba(255, 255, 255, 0.06);
+  --head: rgba(255, 255, 255, 0.03);
+  --glass: rgba(16, 24, 19, 0.58);
+  --glass-line: rgba(255, 255, 255, 0.08);
+  --glass-sh: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 30px 70px -30px rgba(0, 0, 0, 0.85);
+  --side-bg: linear-gradient(180deg, rgba(20, 30, 24, 0.66), rgba(14, 24, 18, 0.6));
+  --menu: rgba(18, 27, 21, 0.96);
+  --field: rgba(255, 255, 255, 0.05);
+  --chip: rgba(255, 255, 255, 0.07);
+  --hover: rgba(255, 255, 255, 0.06);
+  --sel: rgba(255, 255, 255, 0.14);
+  /* Solid: autofill's own background shows through anything translucent. */
+  --autofill: #18221c;
+  --sel-row: rgba(255, 255, 255, 0.05);
+  --track: rgba(255, 255, 255, 0.08);
+  --green: #62d274;
+  --btn: #17793d;
+  --btn-h: #1e8a47;
+  --bar: #37b34a;
+  --brand: #1e5a36;
+  --tint: rgba(55, 179, 74, 0.16);
+  --dot-ring: #101813;
+  --ok-bg: rgba(55, 179, 74, 0.16);
+  --ok: #8be29a;
+  --ok-line: rgba(55, 179, 74, 0.35);
+  --warn-bg: rgba(245, 180, 60, 0.14);
+  --warn: #f5c26b;
+  --warn-line: rgba(245, 180, 60, 0.35);
+  --crit-bg: rgba(255, 107, 94, 0.15);
+  --crit: #ff9a8f;
+  --crit-line: rgba(255, 107, 94, 0.35);
+  --info-bg: rgba(120, 160, 255, 0.15);
+  --info: #a9c1ff;
+  --route: rgba(55, 179, 74, 0.22);
+  --flow: #37b34a;
+  --c1: #37b34a;
+  --c2: #338ced;
+  --c3: #e76624;
+  --c4: #9887ef;
+  --c5: #d28e05;
+  --c6: #e24d8b;
+  --c-prev: rgba(255, 255, 255, 0.45);
+  --primary: #d4f25a;
+  --primary-h: #e0f77a;
+  --on-primary: #1b2a06;
+  --link: #66d778;
+  --accent: #4cc85f;
+  --ring: rgba(55, 179, 74, 0.28);
+  --err: #ff8a80;
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 30px 90px -20px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+/* App cards use the same frosted surface as the sidebar. */
+.app {
+  --glass: var(--side-bg);
+}
+
+/* <main> is a scrolling flex column: never let it squash a block to fit
+   (cards with overflow:hidden would otherwise shrink to nothing). */
+.app main > *,
+.app main > .contents > * {
+  flex-shrink: 0;
+}
+
+/* A wrapper that adds no box: its children lay out as if they were its parent's. */
+.contents {
+  display: contents;
+}
+
+/* The sign-in page uses a few slightly different values. */
+.tc .login {
+  --field: rgba(255, 255, 255, 0.6);
+  --ok-bg: rgba(223, 243, 229, 0.8);
+}
+.tc.dark .login {
+  --bg: #050906;
+  --muted: #94a199;
+  --glass: rgba(14, 20, 16, 0.55);
+  --glass-line: rgba(255, 255, 255, 0.09);
+  --field: rgba(255, 255, 255, 0.05);
+  --ok-bg: rgba(55, 179, 74, 0.14);
+}
+
+/* ───────────────────────── Base ───────────────────────── */
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app *,
+.login * {
+  box-sizing: border-box;
+}
+.app a {
+  color: var(--green);
+  text-decoration: none;
+  font-weight: 600;
+}
+.app a:hover {
+  text-decoration: underline;
+}
+.app button:focus-visible,
+.app a:focus-visible,
+.app input:focus-visible,
+.app select:focus-visible,
+.app textarea:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.sr-only-tc {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ───────────────────────── Surfaces & shared interactions ───────────────────────── */
+
+.glass {
+  background: var(--glass);
+  /* Write only the standard property: the CSS compiler adds the -webkit- prefix.
+     Declaring both made it keep only the prefixed one, which Chrome ignores. */
+  backdrop-filter: blur(28px) saturate(1.6);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-sh);
+}
+
+.ic {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Sidebar: scrolls without showing a scrollbar. */
+.side {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.side::-webkit-scrollbar {
+  display: none;
+}
+/* A folding sidebar section: rows animate between 0 and their height. */
+.side-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.side-fold[data-open="false"] {
+  grid-template-rows: 0fr;
+}
+.side-fold > div {
+  overflow: hidden;
+  min-height: 0;
+}
+.side-head {
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+.side-head:hover {
+  color: var(--text) !important;
+  background: var(--hover);
+}
+.side-head:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.nv {
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+.nv:hover {
+  background: var(--hover) !important;
+  transform: translateX(2px);
+  text-decoration: none !important;
+}
+.nav:hover {
+  background: var(--chip) !important;
+  text-decoration: none !important;
+}
+.lift {
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lift:hover {
+  transform: translateY(-3px);
+}
+.qa:hover {
+  filter: brightness(1.04);
+}
+.mi {
+  transition: background 0.15s;
+}
+.mi:hover {
+  background: var(--chip);
+  text-decoration: none !important;
+}
+.row {
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+.row:hover {
+  background: var(--hover);
+  transform: translateX(3px);
+}
+.hov:hover {
+  background: var(--hover);
+}
+.btn1:hover {
+  background: var(--btn-h) !important;
+  text-decoration: none !important;
+}
+.btn2:hover {
+  background: var(--hover) !important;
+  text-decoration: none !important;
+}
+.btnl {
+  transition:
+    transform 0.2s,
+    filter 0.2s;
+}
+.btnl:hover {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+  text-decoration: none !important;
+}
+.card {
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s;
+}
+.card:hover {
+  box-shadow: 0 14px 34px -18px rgba(6, 40, 20, 0.35);
+  transform: translateY(-2px);
+}
+.pc {
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.pc:hover {
+  border-color: #b7e2c2 !important;
+  box-shadow: 0 14px 34px -20px rgba(6, 40, 20, 0.35);
+}
+.bar {
+  transition: opacity 0.15s;
+}
+.bar:hover {
+  opacity: 0.75;
+}
+.dot {
+  transition: transform 0.15s;
+}
+.dot:hover {
+  transform: translate(-50%, -50%) scale(1.5) !important;
+}
+
+/* Form field + switch used in the app pages (Settings etc.) */
+.fld {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  font:
+    400 14px var(--font-body),
+    sans-serif;
+  color: var(--text);
+  width: 100%;
+}
+.sw {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: 99px;
+  background: var(--line-strong);
+  position: relative;
+  cursor: pointer;
+  flex: none;
+}
+.sw::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s;
+}
+.sw:checked {
+  background: var(--btn);
+}
+.sw:checked::after {
+  transform: translateX(16px);
+}
+.login .sw {
+  background: var(--line);
+}
+.login .sw:checked {
+  background: var(--accent);
+}
+
+/* Native control chrome, replaced with the app's own look */
+.tc {
+  accent-color: var(--green);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.tc ::selection {
+  background: rgba(0, 132, 63, 0.22);
+}
+/* The browser's own "×" in search fields. */
+.tc input[type="search"]::-webkit-search-cancel-button,
+.tc input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+/* Autofill keeps the field's own colours instead of the browser's blue/yellow. */
+.tc input:-webkit-autofill,
+.tc input:-webkit-autofill:hover,
+.tc input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
+  -webkit-box-shadow: 0 0 0 1000px var(--autofill, var(--sel)) inset;
+  transition: background-color 9999s ease-out 0s;
+}
+.tc input::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+
+/* Confirm dialog (components/ConfirmDialog.tsx) */
+.cdlg[open] {
+  animation: mo 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+/* The surface is slightly see-through: blur the page behind so its text never shows through. */
+.cdlg {
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  backdrop-filter: blur(28px) saturate(1.2);
+}
+/* Everything behind an open popup is blurred and dimmed, so only the popup reads. */
+.cdlg::backdrop {
+  background: rgba(6, 20, 12, 0.32);
+  -webkit-backdrop-filter: blur(14px) saturate(0.9);
+  backdrop-filter: blur(14px) saturate(0.9);
+}
+.cdlg[open]::backdrop {
+  animation: cdlg-backdrop 0.2s ease-out both;
+}
+@keyframes cdlg-backdrop {
+  from {
+    background: rgba(6, 20, 12, 0);
+    -webkit-backdrop-filter: blur(0px);
+    backdrop-filter: blur(0px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cdlg[open]::backdrop {
+    animation: none;
+  }
+}
+
+/* Custom select (components/Select.tsx) */
+.sel {
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.sel:not(:disabled):hover {
+  border-color: var(--line-strong) !important;
+}
+.sel[data-open] {
+  border-color: var(--green) !important;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.sel-menu {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* Checkbox, chips, segmented control and calendar (components/Choice.tsx, DateField.tsx) */
+.chk-box,
+.chip-t,
+.seg,
+.cal-day,
+.cal-nav,
+.cal-title,
+.cal-btn {
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+.chk:not(:disabled):hover .chk-box:not([data-on]) {
+  border-color: var(--green);
+}
+.chip-t:not(:disabled):hover[aria-checked="false"] {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+.seg:not(:disabled):hover[aria-checked="false"] {
+  color: var(--text);
+}
+.cal-day:not(:disabled):not([data-on]):hover,
+.cal-title:hover,
+.cal-btn:not(:disabled):hover {
+  background: var(--chip) !important;
+}
+.step-btn:not(:disabled):not([aria-current]):hover {
+  background: var(--chip) !important;
+}
+.cal-nav:hover {
+  background: var(--line) !important;
+}
+.chk:focus-visible .chk-box,
+.chip-t:focus-visible,
+.seg:focus-visible,
+.cal-day:focus-visible,
+.cal-nav:focus-visible,
+.cal-title:focus-visible,
+.cal-btn:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+/* ───────────────────────── Motion ───────────────────────── */
+
+@keyframes mo {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.menu {
+  animation: mo 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: top right;
+}
+
+/* Table cells that edit on double-click, and the row ⋯ button */
+.ec {
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: text;
+  transition: box-shadow 0.15s;
+}
+.ec:hover {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ec-edit .fld {
+  width: 100%;
+}
+.row-more {
+  opacity: 0.55;
+  transition:
+    opacity 0.15s,
+    background 0.15s;
+}
+tr:hover .row-more,
+article:hover .row-more,
+.row-more:focus-visible,
+.row-more[aria-expanded="true"] {
+  opacity: 1;
+}
+.row-more:hover {
+  background: var(--chip) !important;
+  color: var(--text) !important;
+}
+.toast-in {
+  animation: toast-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Floating cubes behind the app and the sign-in page (components/Backdrop.tsx). */
+.bd-bob {
+  animation: bd-bob 7s ease-in-out infinite;
+}
+@keyframes bd-bob {
+  50% {
+    transform: translateY(-14px);
+  }
+}
+.bd-hover {
+  animation: bd-hover 5s ease-in-out infinite;
+}
+@keyframes bd-hover {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+/* ───────────────────────── Motion system ─────────────────────────
+   Entrance animations run on the glass cards themselves, never on their
+   wrappers: an ancestor with an opacity/transform animation becomes a
+   "backdrop root" and stops backdrop-filter (the frosted blur) from
+   seeing the map behind, which made the cards look see-through.
+   `backwards` fill means nothing lingers once an animation is done.
+
+   Stagger: --row comes from the block's position in <main>,
+   --col from the card's position among its siblings. */
+
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.app main > :nth-child(2) {
+  --row: 1;
+}
+.app main > :nth-child(3) {
+  --row: 2;
+}
+.app main > :nth-child(4) {
+  --row: 3;
+}
+.app main > :nth-child(5) {
+  --row: 4;
+}
+.app main > :nth-child(n + 6) {
+  --row: 5;
+}
+
+.app .glass:nth-child(2) {
+  --col: 1;
+}
+.app .glass:nth-child(3) {
+  --col: 2;
+}
+.app .glass:nth-child(4) {
+  --col: 3;
+}
+.app .glass:nth-child(5) {
+  --col: 4;
+}
+.app .glass:nth-child(n + 6) {
+  --col: 5;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.975);
+  }
+}
+.app main .glass {
+  animation: card-in 0.8s var(--ease-out) backwards;
+  animation-delay: calc(var(--row, 0) * 90ms + var(--col, 0) * 60ms);
+}
+
+/* Page title slides up out of a mask */
+@keyframes title-in {
+  from {
+    opacity: 0;
+    transform: translateY(60%);
+  }
+}
+.title-in {
+  display: inline-block;
+  animation: title-in 0.7s var(--ease-out) 0.1s backwards;
+}
+
+/* List rows and table rows cascade in after their card */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+.app main tbody tr,
+.app main .row,
+.app main .cascade > * {
+  animation: row-in 0.55s var(--ease-out) backwards;
+  animation-delay: calc(var(--row, 0) * 90ms + 180ms + var(--r, 0) * 40ms);
+}
+.app main tbody tr:nth-child(2),
+.app main .row:nth-child(2),
+.app main .cascade > :nth-child(2) {
+  --r: 1;
+}
+.app main tbody tr:nth-child(3),
+.app main .row:nth-child(3),
+.app main .cascade > :nth-child(3) {
+  --r: 2;
+}
+.app main tbody tr:nth-child(4),
+.app main .row:nth-child(4),
+.app main .cascade > :nth-child(4) {
+  --r: 3;
+}
+.app main tbody tr:nth-child(5),
+.app main .row:nth-child(5),
+.app main .cascade > :nth-child(5) {
+  --r: 4;
+}
+.app main tbody tr:nth-child(6),
+.app main .row:nth-child(6),
+.app main .cascade > :nth-child(6) {
+  --r: 5;
+}
+.app main tbody tr:nth-child(7),
+.app main .row:nth-child(7),
+.app main .cascade > :nth-child(7) {
+  --r: 6;
+}
+.app main tbody tr:nth-child(8),
+.app main .row:nth-child(8),
+.app main .cascade > :nth-child(8) {
+  --r: 7;
+}
+.app main tbody tr:nth-child(n + 9),
+.app main .row:nth-child(n + 9),
+.app main .cascade > :nth-child(n + 9) {
+  --r: 8;
+}
+
+/* Empty states: the icon tile settles in, then the text */
+@keyframes empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.empty-in {
+  animation: empty-in 0.5s var(--ease-out) 0.15s backwards;
+}
+
+/* Bars grow from their base; lines draw left to right; dots pop */
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+.grow-x {
+  transform-origin: left center;
+  animation: grow-x 1s var(--ease-out) backwards;
+  animation-delay: calc(var(--row, 0) * 90ms + 250ms + var(--r, 0) * 50ms);
+}
+.grow-y {
+  transform-origin: center bottom;
+  animation: grow-y 0.9s var(--ease-out) backwards;
+  animation-delay: calc(var(--row, 0) * 90ms + 250ms + var(--i, 0) * 45ms);
+}
+@keyframes draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.draw {
+  animation: draw 1.4s var(--ease-out) backwards;
+  animation-delay: calc(var(--row, 0) * 90ms + 250ms);
+}
+@keyframes pop {
+  from {
+    scale: 0;
+  }
+}
+.app main .dot {
+  animation: pop 0.45s var(--ease-spring) backwards;
+  animation-delay: calc(var(--row, 0) * 90ms + 400ms + var(--i, 0) * 60ms);
+}
+
+/* Content that swaps (tabs, filters, sections) fades in */
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.swap-in {
+  animation: swap-in 0.35s var(--ease-out) backwards;
+}
+
+/* ── Tactile feedback ── */
+.app button,
+.app a,
+.login button {
+  transition:
+    transform 0.18s var(--ease-out),
+    background-color 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s,
+    filter 0.2s;
+}
+.app button:not(:disabled):active,
+.app a.btnl:active,
+.login button:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+/* Cards lift with a deeper shadow and a light rim on hover */
+.app .glass.lift,
+.app .glass.card,
+.app .glass.pc {
+  transition:
+    transform 0.35s var(--ease-out),
+    box-shadow 0.35s var(--ease-out),
+    border-color 0.35s;
+}
+.app .glass.lift:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    var(--glass-sh),
+    0 28px 48px -26px rgba(6, 40, 20, 0.45);
+}
+.tc.dark .app .glass.lift:hover {
+  box-shadow:
+    var(--glass-sh),
+    0 28px 48px -22px rgba(0, 0, 0, 0.9);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* "Today" marker on the expiring-documents timeline */
+.exp-now {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--crit);
+  box-shadow: 0 0 0 3px var(--dot-ring);
+}
+.exp-now::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--crit);
+  animation: now-ping 2s var(--ease-out) infinite;
+}
+@keyframes now-ping {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* Confirmation ticks ("✓ Sent") spring in */
+@keyframes confirm-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.confirm-in {
+  display: inline-flex;
+  animation: confirm-in 0.45s var(--ease-out) both;
+}
+
+.ring {
+  animation: ar 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes ar {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+.ring2 {
+  animation: ar2 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes ar2 {
+  from {
+    stroke-dashoffset: 125.7;
+  }
+}
+
+/* Sign-in page */
+.login .fl input {
+  outline: none;
+}
+.login .fl input:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 4px var(--ring);
+}
+.login .fl label {
+  position: absolute;
+  left: 46px;
+  top: 18px;
+  font-size: 15px;
+  color: var(--muted);
+  pointer-events: none;
+  transition: all 0.18s ease;
+}
+.login .fl input:focus + label,
+.login .fl input:not(:placeholder-shown) + label {
+  top: 8px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+.login a {
+  color: var(--link);
+  text-decoration: none;
+  font-weight: 600;
+}
+.login a:hover {
+  text-decoration: underline;
+}
+.login button:focus-visible,
+.login a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.login .tc-btn:hover {
+  background: var(--primary-h) !important;
+}
+.login .tc-btn:hover .arr {
+  transform: translateX(4px);
+}
+.login .arr {
+  transition: transform 0.2s;
+}
+.tc-ghost:hover {
+  background: var(--chip) !important;
+}
+.marq {
+  display: flex;
+  gap: 48px;
+  width: max-content;
+  animation: tcmarq 38s linear infinite;
+}
+/* Partner logos in the sign-in strip: official colours in light; white in dark, where the dark wordmarks would disappear. */
+.login .plogo {
+  opacity: 0.85;
+}
+.login .plogo-text {
+  opacity: 0.55;
+}
+.tc.dark .login .plogo {
+  filter: brightness(0) invert(1);
+  opacity: 0.7;
+}
+@keyframes tcmarq {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes tcspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.tc-spin {
+  animation: tcspin 0.8s linear infinite;
+}
+@keyframes tcin {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: tcin 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* ───────────────────────── Responsive helpers ───────────────────────── */
+
+@media (max-width: 1180px) {
+  .g3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .k4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .wrap {
+    flex-direction: column !important;
+  }
+  .panel {
+    width: 100% !important;
+  }
+}
+@media (max-width: 1100px) {
+  .g2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@media (max-width: 980px) {
+  .tc-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 16px !important;
+    gap: 20px !important;
+  }
+  .tc-hide {
+    display: none !important;
+  }
+  .tc-h1 {
+    font-size: 40px !important;
+  }
+  .tc-card {
+    padding: 28px 22px !important;
+  }
+}
+@media (max-width: 900px) {
+  .side {
+    display: none !important;
+  }
+  .g3,
+  .k3 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .subnav {
+    width: 100% !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app main .glass,
+  .app main tbody tr,
+  .app main .row,
+  .app main .cascade > *,
+  .app main .dot,
+  .title-in,
+  .grow-x,
+  .grow-y,
+  .draw,
+  .swap-in,
+  .confirm-in,
+  .empty-in,
+  .exp-now::after,
+  .bd-bob,
+  .bd-hover,
+  .menu,
+  .toast-in,
+  .ring,
+  .ring2,
+  .marq,
+  .rise {
+    animation: none !important;
+  }
+  .app button:not(:disabled):active,
+  .app a.btnl:active,
+  .login button:not(:disabled):active,
+  .app .glass.lift:hover {
+    transform: none;
+  }
+}
+
+/* Loading placeholders (PageSkeleton): a soft pulse, still when motion is reduced. */
+.app main .glass.sk {
+  animation: sk-pulse 1.4s ease-in-out infinite;
+}
+@keyframes sk-pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app main .glass.sk {
+    animation: none;
+  }
+}
+
+/* Small loading spinner (New driver dialog). */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 2.4s !important;
+  }
+}
+
+/* Dashboard: cards share the row on wide screens and stack on narrow ones. */
+@media (max-width: 1240px) {
+  .dash-grid > section {
+    grid-column: span 6 !important;
+  }
+}
+@media (max-width: 1000px) {
+  .dash-grid > section {
+    grid-column: span 12 !important;
+  }
+}
