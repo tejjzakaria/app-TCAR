@@ -33,6 +33,7 @@ import en_deductions from "./en/deductions";
 import en_bank from "./en/bank";
 import en_logs from "./en/logs";
 import en_settings from "./en/settings";
+import en_availability from "./en/availability";
 import nl_common from "./nl/common";
 import nl_nav from "./nl/nav";
 import nl_pages from "./nl/pages";
@@ -62,6 +63,7 @@ import nl_deductions from "./nl/deductions";
 import nl_bank from "./nl/bank";
 import nl_logs from "./nl/logs";
 import nl_settings from "./nl/settings";
+import nl_availability from "./nl/availability";
 
 /**
  * Every text in the portal, per language and per area ("namespace"). English
@@ -100,6 +102,7 @@ export const MESSAGES = {
     bank: en_bank,
     logs: en_logs,
     settings: en_settings,
+    availability: en_availability,
   },
   nl: {
     common: nl_common,
@@ -131,6 +134,7 @@ export const MESSAGES = {
     bank: nl_bank,
     logs: nl_logs,
     settings: nl_settings,
+    availability: nl_availability,
   },
 };
 
