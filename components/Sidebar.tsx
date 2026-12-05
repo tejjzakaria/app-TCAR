@@ -31,10 +31,7 @@ type Item = {
 const GROUPS: { label: string; items: Item[] }[] = [
   {
     label: "OVERVIEW",
-    items: [
-      { href: "/dashboard", label: "Dashboard", d: ICONS.dashboard },
-      { href: "/reports", label: "Reports", d: ICONS.reports, area: "reports" },
-    ],
+    items: [{ href: "/dashboard", label: "Dashboard", d: ICONS.dashboard }],
   },
   {
     label: "PEOPLE",
