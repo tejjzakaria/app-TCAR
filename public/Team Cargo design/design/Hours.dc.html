@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hours · Team Cargo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+.tc{--bg:#E8EFE6;--text:#0F1712;--text2:#2C3830;--muted:#4F5B53;--faint:#69756D;--line:rgba(15,23,18,.12);--line-strong:rgba(15,23,18,.22);--row-line:rgba(15,23,18,.07);--head:rgba(255,255,255,.35);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32);--side-bg:linear-gradient(180deg,rgba(255,255,255,.62),rgba(240,247,238,.56));--menu:rgba(255,255,255,.94);--field:rgba(255,255,255,.55);--chip:rgba(15,23,18,.06);--hover:rgba(255,255,255,.55);--sel:#FFFFFF;--sel-row:rgba(255,255,255,.6);--track:rgba(15,23,18,.07);--green:#00773C;--btn:#00773C;--btn-h:#00602F;--bar:#00843F;--brand:#063A1F;--tint:rgba(0,132,63,.1);--dot-ring:#FFFFFF;--ok-bg:#DFF3E5;--ok:#0B5B30;--ok-line:#BFE3CB;--warn-bg:#FEF0C7;--warn:#93370D;--warn-line:#F0D99A;--crit-bg:#FEE4E2;--crit:#B42318;--crit-line:#F2C7C2;--info-bg:#E3ECFB;--info:#1D4F91;--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:#00843F;--dot:#00A651;--grid:rgba(10,60,30,.055);color-scheme:light}
+.tc.dark{--bg:#060B08;--text:#EEF2EF;--text2:#CBD4CE;--muted:#9AA59E;--faint:#7E8B83;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.2);--row-line:rgba(255,255,255,.06);--head:rgba(255,255,255,.03);--glass:rgba(16,24,19,.58);--glass-line:rgba(255,255,255,.08);--glass-sh:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -30px rgba(0,0,0,.85);--side-bg:linear-gradient(180deg,rgba(20,30,24,.66),rgba(14,24,18,.6));--menu:rgba(18,27,21,.96);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.14);--sel-row:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--green:#62D274;--btn:#17793D;--btn-h:#1E8A47;--bar:#37B34A;--brand:#1E5A36;--tint:rgba(55,179,74,.16);--dot-ring:#101813;--ok-bg:rgba(55,179,74,.16);--ok:#8BE29A;--ok-line:rgba(55,179,74,.35);--warn-bg:rgba(245,180,60,.14);--warn:#F5C26B;--warn-line:rgba(245,180,60,.35);--crit-bg:rgba(255,107,94,.15);--crit:#FF9A8F;--crit-line:rgba(255,107,94,.35);--info-bg:rgba(120,160,255,.15);--info:#A9C1FF;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--grid:rgba(120,255,160,.045);color-scheme:dark}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--glass-line);box-shadow:var(--glass-sh)}
+.nv{transition:background .2s,transform .2s}.nv:hover{background:var(--hover)!important;transform:translateX(2px)}
+.lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}.lift:hover{transform:translateY(-3px)}
+.qa:hover{filter:brightness(1.04)}.mi{transition:background .15s}.mi:hover{background:var(--chip)}
+@keyframes mo{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}.menu{animation:mo .18s cubic-bezier(.2,.7,.2,1) both;transform-origin:top right}
+.flow{stroke-dasharray:4 10;animation:af 2.6s linear infinite}@keyframes af{to{stroke-dashoffset:-140}}
+.mover{stroke-dasharray:.001 99.999;animation:am 8s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}@keyframes am{to{stroke-dashoffset:-100}}
+@keyframes ri{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:ri .6s cubic-bezier(.2,.7,.2,1) both}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.1s}main>:nth-child(n+4){animation-delay:.15s}
+@media (prefers-reduced-motion:reduce){main>*,.flow,.mover,.menu{animation:none!important}}
+@media (max-width:900px){.side{display:none!important}}
+body{margin:0}
+.app *{box-sizing:border-box}
+.app a{color:var(--green);text-decoration:none;font-weight:600}.app a:hover{text-decoration:underline}
+.app button:focus-visible,.app a:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav:hover{background:var(--chip)!important;text-decoration:none!important}
+.hov:hover{background:var(--hover)}.btn2:hover{background:var(--hover)!important}.btn1:hover{background:var(--btn-h)!important}
+@media (max-width:1180px){.k4{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (max-width:900px){.side{display:none!important}}
+</style>
+</helmet>
+<div class="app tc {{themeClass}}" style="position: relative; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+<dc-import name="Backdrop" hint-size="100%,100vh"></dc-import>
+<div style="position: relative; height: 100%; display: flex; gap: 16px; padding: 16px">
+<dc-import name="Sidebar" active="hours" hint-size="248px,868px"></dc-import>
+<main style="flex: 1 1 auto; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 8px 0">
+<dc-import name="Topbar" eyebrow="ADMIN" heading="Hours" hint-size="100%,76px"></dc-import>
+<div class="tiles" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">14,872</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Hours logged in week 48</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">{{pendingTotal}}</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Awaiting approval</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">{{approvedTotal}}</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Approved</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">212 h</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Overtime</div></div></div>
+</div>
+
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); overflow: hidden">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; flex-wrap: wrap">
+<div style="display: flex; align-items: center; gap: 8px">
+<button type="button" class="btn2" aria-label="Previous week" style="width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); color: var(--text); cursor: pointer; display: grid; place-items: center"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="M15 18l-6-6 6-6"></path></svg></button>
+<div style="padding: 0 6px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Week 48</h2><div style="font-size: 12px; color: var(--muted)">Mon 23 – Sun 29 November 2026</div></div>
+<button type="button" class="btn2" aria-label="Next week" style="width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); color: var(--text); cursor: pointer; display: grid; place-items: center"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="M9 18l6-6-6-6"></path></svg></button>
+</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<label style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 13px; color: var(--muted)">Partner
+<select style="border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: var(--text)"><option>All partners</option><option>Amazon</option><option>DPD</option><option>FedEx</option><option>GLS</option><option>Transmission</option></select></label>
+<button type="button" class="btn2" onClick="{{approveAll}}" style="height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); font: 600 13px Inter, sans-serif; color: var(--text); cursor: pointer">Approve all shown</button>
+<button type="button" class="btn1" style="height: 40px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--btn); font: 600 13px Inter, sans-serif; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; gap: 8px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>Export to payroll</button>
+</div>
+</div>
+<div style="overflow-x: auto">
+<table style="width: 100%; min-width: 940px; border-collapse: collapse; font-size: 14px">
+<thead><tr style="font-size: 12px; color: var(--muted); background: var(--head)"><th style="font-weight: 500; padding: 10px 18px; text-align: left">Driver</th><th style="font-weight: 500; padding: 10px 8px; text-align: left">Partner</th>
+<sc-for list="{{dayHead}}" as="dh" hint-placeholder-count="7"><th style="font-weight: 500; padding: 10px 4px; text-align: center; font-family: 'Geist Mono', monospace; font-size: 11px">{{dh}}</th></sc-for>
+<th style="font-weight: 500; padding: 10px 8px; text-align: right">Total</th><th style="font-weight: 500; padding: 10px 8px; text-align: left">Status</th><th style="padding: 10px 18px 10px 8px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Action</span></th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<tr class="hov" style="border-top: 1px solid var(--row-line)">
+<td style="padding: 10px 18px; font-weight: 600; white-space: nowrap">{{r.name}}</td>
+<td style="padding: 10px 8px; color: var(--text2)">{{r.partner}}</td>
+<sc-for list="{{r.days}}" as="h" hint-placeholder-count="7"><td style="padding: 10px 4px; text-align: center; font: 400 13px 'Geist Mono', monospace; color: {{h.c}}">{{h.v}}</td></sc-for>
+<td style="padding: 10px 8px; text-align: right; font: 600 14px 'Geist Mono', monospace; color: {{r.totFg}}">{{r.total}}</td>
+<td style="padding: 10px 8px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; white-space: nowrap; background: {{r.bg}}; color: {{r.fg}}"><span aria-hidden="true">{{r.icon}}</span>{{r.status}}</span></td>
+<td style="padding: 8px 18px 8px 8px; text-align: right"><sc-if value="{{r.pending}}" hint-placeholder-val="{{ true }}"><button type="button" class="btn1" onClick="{{r.approve}}" style="height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--btn); color: #FFFFFF; font: 600 13px Inter, sans-serif; cursor: pointer">Approve</button></sc-if><sc-if value="{{r.approved}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{r.undo}}" style="height: 34px; padding: 0 10px; border: 0; background: transparent; color: var(--text2); font: 600 13px Inter, sans-serif; text-decoration: underline; cursor: pointer">Undo</button></sc-if></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="padding: 12px 18px; border-top: 1px solid var(--row-line); font-size: 13px; color: var(--muted)">Hours over 40 in a week are shown in amber and paid as overtime.</div>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return Object.assign({ themeClass: (this.props.theme ?? 'light') === 'dark' ? 'dark' : '' }, this._vals()); }
+  constructor(props) { super(props); this.state = { ok: { 5: true, 6: true } }; }
+  _vals() {
+    const s = this.state;
+    const T = (name, partner, d) => ({ name, partner, d });
+    const data = [
+      T('Ahmed El Idrissi', 'Amazon', [8.5, 8.5, 8, 9, 8.5, 0, 0]),
+      T('Luca Bianchi', 'DPD', [8, 8.5, 8.5, 8, 9, 6, 0]),
+      T('Joana Silva', 'Amazon', [8, 8, 8, 8, 8, 0, 0]),
+      T('Andrei Popescu', 'GLS', [8.5, 8.5, 0, 8.5, 8.5, 6.5, 7]),
+      T('Daan de Vries', 'FedEx', [8, 8, 8, 8, 8, 4, 0]),
+      T('Mehmet Demir', 'Transmission', [8, 8, 8, 8, 8, 0, 0]),
+      T('Karim Haddad', 'DPD', [9, 9, 9, 8.5, 9, 0, 0]),
+      T('Olga Ivanova', 'Amazon', [7.5, 7.5, 7.5, 7.5, 7.5, 0, 0])
+    ];
+    const fmt = (v) => v === 0 ? '–' : (v % 1 ? v.toFixed(1) : String(v));
+    const rows = data.map((t, i) => {
+      const total = t.d.reduce((a, b) => a + b, 0);
+      const ok = !!s.ok[i];
+      return {
+        name: t.name, partner: t.partner, total: total.toFixed(1),
+        totFg: total > 40 ? 'var(--warn)' : 'var(--text)',
+        days: t.d.map((v) => ({ v: fmt(v), c: v === 0 ? 'var(--faint)' : 'var(--text)' })),
+        status: ok ? 'Approved' : 'Awaiting', icon: ok ? '✓' : '◷',
+        bg: ok ? 'var(--ok-bg)' : 'var(--warn-bg)', fg: ok ? 'var(--ok)' : 'var(--warn)',
+        pending: !ok, approved: ok,
+        approve: () => this.setState({ ok: Object.assign({}, s.ok, { [i]: true }) }),
+        undo: () => this.setState({ ok: Object.assign({}, s.ok, { [i]: false }) })
+      };
+    });
+    const approvedHere = rows.filter((r) => r.approved).length;
+    const all = {}; data.forEach((_, i) => { all[i] = true; });
+    return {
+      rows, dayHead: ['MON 23', 'TUE 24', 'WED 25', 'THU 26', 'FRI 27', 'SAT 28', 'SUN 29'],
+      pendingTotal: 52 - approvedHere, approvedTotal: 360 + approvedHere,
+      approveAll: () => this.setState({ ok: all })
+    };
+  }
+}
+</script>
+</body>
+</html>

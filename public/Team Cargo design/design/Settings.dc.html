@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings · Team Cargo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+.tc{--bg:#E8EFE6;--text:#0F1712;--text2:#2C3830;--muted:#4F5B53;--faint:#69756D;--line:rgba(15,23,18,.12);--line-strong:rgba(15,23,18,.22);--row-line:rgba(15,23,18,.07);--head:rgba(255,255,255,.35);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32);--side-bg:linear-gradient(180deg,rgba(255,255,255,.62),rgba(240,247,238,.56));--menu:rgba(255,255,255,.94);--field:rgba(255,255,255,.55);--chip:rgba(15,23,18,.06);--hover:rgba(255,255,255,.55);--sel:#FFFFFF;--sel-row:rgba(255,255,255,.6);--track:rgba(15,23,18,.07);--green:#00773C;--btn:#00773C;--btn-h:#00602F;--bar:#00843F;--brand:#063A1F;--tint:rgba(0,132,63,.1);--dot-ring:#FFFFFF;--ok-bg:#DFF3E5;--ok:#0B5B30;--ok-line:#BFE3CB;--warn-bg:#FEF0C7;--warn:#93370D;--warn-line:#F0D99A;--crit-bg:#FEE4E2;--crit:#B42318;--crit-line:#F2C7C2;--info-bg:#E3ECFB;--info:#1D4F91;--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:#00843F;--dot:#00A651;--grid:rgba(10,60,30,.055);color-scheme:light}
+.tc.dark{--bg:#060B08;--text:#EEF2EF;--text2:#CBD4CE;--muted:#9AA59E;--faint:#7E8B83;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.2);--row-line:rgba(255,255,255,.06);--head:rgba(255,255,255,.03);--glass:rgba(16,24,19,.58);--glass-line:rgba(255,255,255,.08);--glass-sh:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -30px rgba(0,0,0,.85);--side-bg:linear-gradient(180deg,rgba(20,30,24,.66),rgba(14,24,18,.6));--menu:rgba(18,27,21,.96);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.14);--sel-row:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--green:#62D274;--btn:#17793D;--btn-h:#1E8A47;--bar:#37B34A;--brand:#1E5A36;--tint:rgba(55,179,74,.16);--dot-ring:#101813;--ok-bg:rgba(55,179,74,.16);--ok:#8BE29A;--ok-line:rgba(55,179,74,.35);--warn-bg:rgba(245,180,60,.14);--warn:#F5C26B;--warn-line:rgba(245,180,60,.35);--crit-bg:rgba(255,107,94,.15);--crit:#FF9A8F;--crit-line:rgba(255,107,94,.35);--info-bg:rgba(120,160,255,.15);--info:#A9C1FF;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--grid:rgba(120,255,160,.045);color-scheme:dark}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--glass-line);box-shadow:var(--glass-sh)}
+.nv{transition:background .2s,transform .2s}.nv:hover{background:var(--hover)!important;transform:translateX(2px)}
+.lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}.lift:hover{transform:translateY(-3px)}
+.qa:hover{filter:brightness(1.04)}.mi{transition:background .15s}.mi:hover{background:var(--chip)}
+@keyframes mo{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}.menu{animation:mo .18s cubic-bezier(.2,.7,.2,1) both;transform-origin:top right}
+.flow{stroke-dasharray:4 10;animation:af 2.6s linear infinite}@keyframes af{to{stroke-dashoffset:-140}}
+.mover{stroke-dasharray:.001 99.999;animation:am 8s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}@keyframes am{to{stroke-dashoffset:-100}}
+@keyframes ri{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:ri .6s cubic-bezier(.2,.7,.2,1) both}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.1s}main>:nth-child(n+4){animation-delay:.15s}
+@media (prefers-reduced-motion:reduce){main>*,.flow,.mover,.menu{animation:none!important}}
+@media (max-width:900px){.side{display:none!important}}
+body{margin:0}
+.app *{box-sizing:border-box}
+.app a{color:var(--green);text-decoration:none;font-weight:600}.app a:hover{text-decoration:underline}
+.app button:focus-visible,.app a:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav:hover{background:var(--chip)!important;text-decoration:none!important}
+.hov:hover{background:var(--hover)}.btn2:hover{background:var(--hover)!important}.btn1:hover{background:var(--btn-h)!important}
+.fld{height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--field);font:400 14px Geist,sans-serif;color:var(--text);width:100%}
+.sw{appearance:none;-webkit-appearance:none;width:40px;height:24px;margin:0;border-radius:99px;background:var(--line-strong);position:relative;cursor:pointer;flex:none}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}.sw:checked{background:var(--btn)}.sw:checked::after{transform:translateX(16px)}
+@media (max-width:900px){.side{display:none!important}.wrap{flex-direction:column!important}.subnav{width:100%!important}}
+</style>
+</helmet>
+<div class="app tc {{themeClass}}" style="position: relative; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+<dc-import name="Backdrop" hint-size="100%,100vh"></dc-import>
+<div style="position: relative; height: 100%; display: flex; gap: 16px; padding: 16px">
+<dc-import name="Sidebar" active="settings" hint-size="248px,868px"></dc-import>
+<main style="flex: 1 1 auto; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 8px 0">
+<dc-import name="Topbar" eyebrow="ACCOUNT" heading="Settings" hint-size="100%,76px"></dc-import>
+<div class="tiles" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">5</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Team members</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">4</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Roles</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">4 of 5</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Use two-step sign-in</div></div></div>
+</div>
+<div class="wrap" style="display: flex; gap: 16px; align-items: flex-start">
+
+<nav class="subnav" aria-label="Settings sections" style="width: 240px; flex: none; border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 10px; display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{sections}}" as="sc" hint-placeholder-count="3">
+<button type="button" onClick="{{sc.pick}}" aria-current="{{sc.current}}" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; cursor: pointer; text-align: left; font: {{sc.font}}; background: {{sc.bg}}; color: {{sc.color}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px"><path d="{{sc.d}}"></path></svg>{{sc.label}}</button>
+</sc-for>
+</nav>
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<sc-if value="{{isTeam}}" hint-placeholder-val="{{ true }}">
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); overflow: hidden">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px"><div><h2 style="margin: 0; font-size: 16px; font-weight: 600">Team members</h2><div style="font-size: 13px; color: var(--muted); margin-top: 2px">People at Team Cargo who can sign in to this system</div></div>
+<button type="button" class="btn1" style="height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--btn); color: #FFFFFF; font: 600 13px Inter, sans-serif; cursor: pointer">Invite member</button></div>
+<table style="width: 100%; border-collapse: collapse; font-size: 14px">
+<thead><tr style="text-align: left; font-size: 12px; color: var(--muted); background: var(--head)"><th style="font-weight: 500; padding: 10px 20px">Name</th><th style="font-weight: 500; padding: 10px 8px">Role</th><th style="font-weight: 500; padding: 10px 8px">Last active</th><th style="font-weight: 500; padding: 10px 20px 10px 8px">Sign-in</th></tr></thead>
+<tbody>
+<sc-for list="{{members}}" as="m" hint-placeholder-count="5">
+<tr style="border-top: 1px solid var(--row-line)">
+<td style="padding: 10px 20px"><div style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; background: {{m.av}}; color: {{m.avFg}}; font: 600 12px Inter, sans-serif">{{m.ini}}</span><span><span style="display: block; font-weight: 600">{{m.name}}</span><span style="display: block; font-size: 12px; color: var(--muted)">{{m.email}}</span></span></div></td>
+<td style="padding: 10px 8px"><label><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Role for {{m.name}}</span><select defaultValue="{{m.role}}" style="height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); font: 500 13px Inter, sans-serif; color: var(--text)"><option>Admin</option><option>Recruiter</option><option>Planner</option><option>Finance</option></select></label></td>
+<td style="padding: 10px 8px; color: var(--text2)">{{m.last}}</td>
+<td style="padding: 10px 20px 10px 8px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: {{m.bg}}; color: {{m.fg}}"><span aria-hidden="true">{{m.icon}}</span>{{m.mfa}}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</section>
+<section style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{roles}}" as="r" hint-placeholder-count="4">
+<div style="border-radius: 18px; background: var(--field); border: 1px solid var(--line); padding: 14px 16px"><div style="font-size: 14px; font-weight: 600">{{r.name}}</div><div style="font-size: 13px; line-height: 1.45; color: var(--muted); margin-top: 4px">{{r.text}}</div></div>
+</sc-for>
+</section>
+</sc-if>
+
+<sc-if value="{{isCompany}}" hint-placeholder-val="{{ false }}">
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 22px; display: flex; flex-direction: column; gap: 18px; max-width: 760px">
+<div><h2 style="margin: 0; font-size: 16px; font-weight: 600">Company details</h2><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Shown on invoices and documents sent to drivers and partners</div></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Company name<input class="fld" defaultValue="Team Cargo"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">KVK number<input class="fld" defaultValue="84820667"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; grid-column: 1 / -1">Address<input class="fld" defaultValue="Poortland 146, 1046 BD Amsterdam"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Email<input class="fld" type="email" defaultValue="info@teamcargo.nl"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Phone and WhatsApp<input class="fld" defaultValue="+31 6 85352412"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">VAT number<input class="fld" placeholder="NL000000000B01"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Default payment term<select class="fld"><option>14 days</option><option>30 days</option></select></label>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 10px"><button type="button" class="btn2" style="height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); font: 600 14px Inter, sans-serif; color: var(--text); cursor: pointer">Cancel</button><button type="button" class="btn1" style="height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: var(--btn); font: 600 14px Inter, sans-serif; color: #FFFFFF; cursor: pointer">Save changes</button></div>
+</section>
+</sc-if>
+
+<sc-if value="{{isNotif}}" hint-placeholder-val="{{ false }}">
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 8px 22px; max-width: 760px">
+<sc-for list="{{notifs}}" as="n" hint-placeholder-count="5">
+<label style="display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid {{n.line}}; cursor: pointer">
+<span style="flex: 1"><span style="display: block; font-size: 14px; font-weight: 600">{{n.title}}</span><span style="display: block; font-size: 13px; color: var(--muted); margin-top: 2px">{{n.text}}</span></span>
+<input class="sw" type="checkbox" role="switch" checked="{{n.on}}" onChange="{{n.toggle}}">
+</label>
+</sc-for>
+</section>
+</sc-if>
+</div>
+
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return Object.assign({ themeClass: (this.props.theme ?? 'light') === 'dark' ? 'dark' : '' }, this._vals()); }
+  constructor(props) { super(props); this.state = { sec: 'team', on: { 0: true, 1: true, 2: true, 3: true, 4: false } }; }
+  _vals() {
+    const s = this.state;
+    const sections = [
+      ['team', 'Team and roles', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
+      ['company', 'Company details', 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6'],
+      ['notif', 'Notifications', 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0']
+    ].map(([id, label, d]) => ({ label, d, current: s.sec === id ? 'page' : undefined, bg: s.sec === id ? 'var(--tint)' : 'transparent', color: s.sec === id ? 'var(--green)' : 'var(--text2)', font: (s.sec === id ? '600' : '500') + ' 14px Inter, sans-serif', pick: () => this.setState({ sec: id }) }));
+    const yes = { mfa: 'Two-step on', icon: '✓', bg: 'var(--ok-bg)', fg: 'var(--ok)' }, no = { mfa: 'Two-step off', icon: '!', bg: 'var(--warn-bg)', fg: 'var(--warn)' };
+    const M = (name, email, role, last, sec, av, avFg) => Object.assign({ name, email, role, last, av, avFg: avFg || 'var(--brand)', ini: name.split(' ').map((w) => w[0]).filter((c) => c === c.toUpperCase()).slice(0, 2).join('') }, sec ? yes : no);
+    const members = [
+      M('Badr Blankendal', 'badr@teamcargo.nl', 'Admin', 'Now', true, 'var(--brand)', '#FFFFFF'),
+      M('Fleur Jansen', 'fleur@teamcargo.nl', 'Recruiter', '12 min ago', true, '#B7E2C2'),
+      M('Thomas de Boer', 'thomas@teamcargo.nl', 'Finance', '1 hour ago', true, '#D6EDDC'),
+      M('Jeroen Visser', 'jeroen@teamcargo.nl', 'Planner', 'Yesterday', false, '#9FD8AE'),
+      M('Lisa Mulder', 'lisa@teamcargo.nl', 'Recruiter', '3 days ago', true, '#CBE8D3')
+    ];
+    const roles = [
+      { name: 'Admin', text: 'Everything, including team members and company settings.' },
+      { name: 'Recruiter', text: 'Drivers, applications and documents.' },
+      { name: 'Planner', text: 'Partners, placements and planning.' },
+      { name: 'Finance', text: 'Hours, invoicing and reports.' }
+    ];
+    const nd = [
+      ['Document expiry reminders', 'Email me 30 days before a driver document expires'],
+      ['New applications', 'Notify me when someone applies through the website'],
+      ['Unfilled shifts', 'Alert me when a shift is still open 48 hours before it starts'],
+      ['Overdue invoices', 'Email me the day an invoice becomes overdue'],
+      ['Daily summary', 'A short email every morning at 07:30 with the day ahead']
+    ];
+    const notifs = nd.map(([title, text], i) => ({ title, text, on: !!s.on[i], line: i === nd.length - 1 ? 'transparent' : 'var(--row-line)', toggle: () => this.setState({ on: Object.assign({}, s.on, { [i]: !s.on[i] }) }) }));
+    return { sections, members, roles, notifs, isTeam: s.sec === 'team', isCompany: s.sec === 'company', isNotif: s.sec === 'notif' };
+  }
+}
+</script>
+</body>
+</html>

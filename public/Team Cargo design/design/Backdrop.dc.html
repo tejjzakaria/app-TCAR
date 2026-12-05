@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Map backdrop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div aria-hidden="true" style="position: fixed; inset: 0; pointer-events: none; overflow: hidden; background: var(--bg, #E8EFE6)">
+<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%">
+<defs><pattern id="bd-grid" width="34.64" height="20" patternUnits="userSpaceOnUse"><path d="M0 0L34.64 20M0 20L34.64 0M17.32 0V20" style="fill: none; stroke: var(--grid, rgba(10,60,30,.055)); stroke-width: 1"></path></pattern></defs>
+<rect width="1440" height="900" fill="url(#bd-grid)"></rect>
+<g transform="translate(250 60)">
+<path d="M-300 210C180 250 380 170 600 200S960 260 1180 190S1400 150 1600 170" style="fill: none; stroke: var(--water, #CFE2D3); stroke-width: 54; stroke-linecap: round"></path>
+<path d="M600 222C640 330 700 420 720 560S760 760 800 940" style="fill: none; stroke: var(--water, #CFE2D3); stroke-width: 12"></path>
+<g style="fill: none; stroke: var(--canal, #B9D0BF); stroke-width: 3"><path d="M510 225A90 70 0 0 0 690 225"></path><path d="M460 225A140 110 0 0 0 740 225"></path><path d="M410 225A190 150 0 0 0 790 225"></path><path d="M360 225A240 190 0 0 0 840 225"></path></g>
+<ellipse cx="610" cy="390" rx="520" ry="330" style="fill: none; stroke: var(--road, #AFC6B5); stroke-width: 2; stroke-dasharray: 2 8"></ellipse>
+<g style="fill: none; stroke: var(--route, rgba(0,119,60,.22)); stroke-width: 2"><path d="M180 260C280 400 400 500 480 540S560 580 590 640"></path><path d="M180 260C330 170 460 120 600 115S720 112 800 90"></path><path d="M180 260C400 300 520 350 680 370S900 400 1060 420"></path><path d="M180 260C160 420 120 560 60 720"></path></g>
+<g class="flow" style="fill: none; stroke: var(--flow, #00843F); stroke-width: 2"><path d="M180 260C280 400 400 500 480 540S560 580 590 640"></path><path d="M180 260C330 170 460 120 600 115S720 112 800 90"></path><path d="M180 260C400 300 520 350 680 370S900 400 1060 420"></path><path d="M180 260C160 420 120 560 60 720"></path></g>
+<g style="fill: none; stroke: var(--dot, #00A651); stroke-width: 8; stroke-linecap: round"><path class="mover" pathLength="100" d="M180 260C280 400 400 500 480 540S560 580 590 640"></path><path class="mover" pathLength="100" d="M180 260C330 170 460 120 600 115S720 112 800 90" style="animation-delay: -3s"></path><path class="mover" pathLength="100" d="M180 260C400 300 520 350 680 370S900 400 1060 420" style="animation-delay: -5.5s; animation-duration: 10s"></path></g>
+<circle cx="180" cy="260" r="11" style="fill: #00773C; stroke: #D4F25A; stroke-width: 4"></circle>
+</g>
+</svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

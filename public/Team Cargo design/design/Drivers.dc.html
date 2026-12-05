@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drivers · Team Cargo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+.tc{--bg:#E8EFE6;--text:#0F1712;--text2:#2C3830;--muted:#4F5B53;--faint:#69756D;--line:rgba(15,23,18,.12);--line-strong:rgba(15,23,18,.22);--row-line:rgba(15,23,18,.07);--head:rgba(255,255,255,.35);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32);--side-bg:linear-gradient(180deg,rgba(255,255,255,.62),rgba(240,247,238,.56));--menu:rgba(255,255,255,.94);--field:rgba(255,255,255,.55);--chip:rgba(15,23,18,.06);--hover:rgba(255,255,255,.55);--sel:#FFFFFF;--sel-row:rgba(255,255,255,.6);--track:rgba(15,23,18,.07);--green:#00773C;--btn:#00773C;--btn-h:#00602F;--bar:#00843F;--brand:#063A1F;--tint:rgba(0,132,63,.1);--dot-ring:#FFFFFF;--ok-bg:#DFF3E5;--ok:#0B5B30;--ok-line:#BFE3CB;--warn-bg:#FEF0C7;--warn:#93370D;--warn-line:#F0D99A;--crit-bg:#FEE4E2;--crit:#B42318;--crit-line:#F2C7C2;--info-bg:#E3ECFB;--info:#1D4F91;--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:#00843F;--dot:#00A651;--grid:rgba(10,60,30,.055);color-scheme:light}
+.tc.dark{--bg:#060B08;--text:#EEF2EF;--text2:#CBD4CE;--muted:#9AA59E;--faint:#7E8B83;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.2);--row-line:rgba(255,255,255,.06);--head:rgba(255,255,255,.03);--glass:rgba(16,24,19,.58);--glass-line:rgba(255,255,255,.08);--glass-sh:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -30px rgba(0,0,0,.85);--side-bg:linear-gradient(180deg,rgba(20,30,24,.66),rgba(14,24,18,.6));--menu:rgba(18,27,21,.96);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.14);--sel-row:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--green:#62D274;--btn:#17793D;--btn-h:#1E8A47;--bar:#37B34A;--brand:#1E5A36;--tint:rgba(55,179,74,.16);--dot-ring:#101813;--ok-bg:rgba(55,179,74,.16);--ok:#8BE29A;--ok-line:rgba(55,179,74,.35);--warn-bg:rgba(245,180,60,.14);--warn:#F5C26B;--warn-line:rgba(245,180,60,.35);--crit-bg:rgba(255,107,94,.15);--crit:#FF9A8F;--crit-line:rgba(255,107,94,.35);--info-bg:rgba(120,160,255,.15);--info:#A9C1FF;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--grid:rgba(120,255,160,.045);color-scheme:dark}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--glass-line);box-shadow:var(--glass-sh)}
+.nv{transition:background .2s,transform .2s}.nv:hover{background:var(--hover)!important;transform:translateX(2px)}
+.lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}.lift:hover{transform:translateY(-3px)}
+.qa:hover{filter:brightness(1.04)}.mi{transition:background .15s}.mi:hover{background:var(--chip)}
+@keyframes mo{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}.menu{animation:mo .18s cubic-bezier(.2,.7,.2,1) both;transform-origin:top right}
+.flow{stroke-dasharray:4 10;animation:af 2.6s linear infinite}@keyframes af{to{stroke-dashoffset:-140}}
+.mover{stroke-dasharray:.001 99.999;animation:am 8s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}@keyframes am{to{stroke-dashoffset:-100}}
+@keyframes ri{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:ri .6s cubic-bezier(.2,.7,.2,1) both}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.1s}main>:nth-child(n+4){animation-delay:.15s}
+@media (prefers-reduced-motion:reduce){main>*,.flow,.mover,.menu{animation:none!important}}
+@media (max-width:900px){.side{display:none!important}}
+body{margin:0}
+.app *{box-sizing:border-box}
+.app a{color:var(--green);text-decoration:none;font-weight:600}.app a:hover{text-decoration:underline}
+.app button:focus-visible,.app a:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav:hover{background:var(--chip)!important;text-decoration:none!important}
+.hov:hover{background:var(--hover)}.btn2:hover{background:var(--hover)!important}.btn1:hover{background:var(--btn-h)!important}
+@media (max-width:900px){.side{display:none!important}.wrap{flex-direction:column!important}.panel{width:100%!important}}
+</style>
+</helmet>
+<div class="app tc {{themeClass}}" style="position: relative; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+<dc-import name="Backdrop" hint-size="100%,100vh"></dc-import>
+<div style="position: relative; height: 100%; display: flex; gap: 16px; padding: 16px">
+<dc-import name="Sidebar" active="drivers" hint-size="248px,868px"></dc-import>
+<main style="flex: 1 1 auto; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 8px 0">
+<dc-import name="Topbar" eyebrow="PEOPLE" heading="Drivers" hint-size="100%,76px"></dc-import>
+<div class="tiles" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px">
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">412</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Drivers in total</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">366</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Working</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">5</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Starting <span style="font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: #E6F6B0; color: #2E4304">3 tomorrow</span></div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">29</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Available</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">12</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">On leave</div></div></div>
+</div>
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+<div role="tablist" aria-label="Driver status" style="display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--chip)">
+<sc-for list="{{tabs}}" as="tb" hint-placeholder-count="5">
+<button type="button" role="tab" aria-selected="{{tb.sel}}" onClick="{{tb.pick}}" style="height: 36px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer; font: 600 13px Inter, sans-serif; color: var(--text); background: {{tb.bg}}; box-shadow: {{tb.sh}}">{{tb.label}} <span style="color: var(--muted); font-weight: 500">{{tb.n}}</span></button>
+</sc-for>
+</div>
+<div style="display: flex; gap: 10px">
+<label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); font-size: 13px; color: var(--muted)">Partner
+<select style="border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: var(--text)"><option>All partners</option><option>Amazon</option><option>DPD</option><option>FedEx</option><option>GLS</option><option>Transmission</option></select></label>
+<button type="button" class="btn2" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); font: 600 13px Inter, sans-serif; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 8px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>Export</button>
+</div>
+</div>
+
+<div class="wrap" style="display: flex; gap: 16px; align-items: flex-start">
+<section style="flex: 1; min-width: 0; border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); overflow: hidden">
+<div style="overflow-x: auto">
+<table style="width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px">
+<thead><tr style="text-align: left; font-size: 12px; color: var(--muted); background: var(--head)"><th style="font-weight: 500; padding: 12px 16px">Driver</th><th style="font-weight: 500; padding: 12px 8px">Partner · depot</th><th style="font-weight: 500; padding: 12px 8px">Licence</th><th style="font-weight: 500; padding: 12px 8px">Documents</th><th style="font-weight: 500; padding: 12px 16px 12px 8px">Status</th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="10">
+<tr style="border-top: 1px solid var(--row-line); background: {{r.rowBg}}">
+<td style="padding: 9px 16px"><button type="button" onClick="{{r.pick}}" aria-pressed="{{r.sel}}" style="display: flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 0; cursor: pointer; text-align: left; font: inherit; color: inherit">
+<span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; background: {{r.avBg}}; color: {{r.avFg}}; font: 600 12px Inter, sans-serif">{{r.ini}}</span>
+<span><span style="display: block; font-weight: 600">{{r.name}}</span><span style="display: block; font-size: 12px; color: var(--muted)">{{r.phone}}</span></span></button></td>
+<td style="padding: 9px 8px; color: var(--text2)">{{r.partner}}</td>
+<td style="padding: 9px 8px"><span style="font: 500 12px 'Geist Mono', monospace; padding: 3px 8px; border-radius: 6px; background: var(--chip)">{{r.lic}}</span></td>
+<td style="padding: 9px 8px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: {{r.docFg}}"><span aria-hidden="true">{{r.docIcon}}</span>{{r.docText}}</span></td>
+<td style="padding: 9px 16px 9px 8px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: {{r.stBg}}; color: {{r.stFg}}"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{r.status}}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--row-line); font-size: 13px; color: var(--muted)">
+<span>Showing {{shown}} of {{total}}</span>
+<div style="display: flex; gap: 8px"><button type="button" class="btn2" style="height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); font: 600 13px Inter, sans-serif; color: var(--text); cursor: pointer">Previous</button><button type="button" class="btn2" style="height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); font: 600 13px Inter, sans-serif; color: var(--text); cursor: pointer">Next</button></div>
+</div>
+</section>
+
+<aside class="panel" aria-label="Driver preview" style="width: 330px; flex: none; border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 22px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--brand); color: #FFFFFF; font: 700 18px Unbounded, sans-serif">{{p.ini}}</span>
+<div style="min-width: 0"><div style="font: 700 17px Unbounded, sans-serif; letter-spacing: -.01em">{{p.name}}</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: {{p.stBg}}; color: {{p.stFg}}"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{p.status}}</span></div>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; font-size: 13px">
+<div><dt style="color: var(--muted)">Partner</dt><dd style="margin: 2px 0 0; font-weight: 600">{{p.partner}}</dd></div>
+<div><dt style="color: var(--muted)">With us since</dt><dd style="margin: 2px 0 0; font-weight: 600">{{p.since}}</dd></div>
+<div><dt style="color: var(--muted)">Phone</dt><dd style="margin: 2px 0 0; font-weight: 600">{{p.phone}}</dd></div>
+<div><dt style="color: var(--muted)">Languages</dt><dd style="margin: 2px 0 0; font-weight: 600">{{p.lang}}</dd></div>
+</dl>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font: 500 11px 'Geist Mono', monospace; letter-spacing: .14em; color: var(--faint)">DOCUMENTS</div>
+<sc-for list="{{p.docs}}" as="d" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--head)">
+<span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: {{d.bg}}; color: {{d.fg}}">{{d.icon}}</span>
+<span style="flex: 1; font-weight: 500">{{d.type}}</span><span style="color: {{d.noteFg}}; font-weight: 500">{{d.note}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: auto">
+<button type="button" class="btn2" style="height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); font: 600 14px Inter, sans-serif; color: var(--text); cursor: pointer">Call</button>
+<button type="button" class="btn1" style="height: 44px; border-radius: 12px; border: 0; background: var(--btn); font: 600 14px Inter, sans-serif; color: #FFFFFF; cursor: pointer">Open profile</button>
+</div>
+</aside>
+</div>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return Object.assign({ themeClass: (this.props.theme ?? 'light') === 'dark' ? 'dark' : '' }, this._vals()); }
+  constructor(props) { super(props); this.state = { tab: 'all', sel: 0 }; }
+  _vals() {
+    const s = this.state;
+    const ST = { Working: ['var(--ok-bg)', 'var(--ok)'], Starting: ['var(--info-bg)', 'var(--info)'], Available: ['var(--chip)', 'var(--text2)'], 'On leave': ['var(--warn-bg)', 'var(--warn)'] };
+    const D = (name, phone, partner, lic, status, since, lang, exp) => ({ name, phone, partner, lic, status, since, lang, exp });
+    const all = [
+      D('Ahmed El Idrissi', '+31 6 2841 1290', 'Amazon · Amsterdam', 'B', 'Working', 'Mar 2024', 'Arabic, French, English', ['Residence permit', '6 days', 'crit']),
+      D('Luca Bianchi', '+31 6 1173 4402', 'DPD · Amsterdam-West', 'C', 'Working', 'Jun 2023', 'Italian, English', ['Driving licence', '11 days', 'crit']),
+      D('Andrei Popescu', '+31 6 3390 2215', 'GLS · Schiphol', 'B', 'Working', 'Jan 2025', 'Romanian, English', ['VOG certificate', '18 days', 'warn']),
+      D('Joana Silva', '+31 6 4402 8813', 'Amazon · Amsterdam', 'B', 'Working', 'Sep 2024', 'Portuguese, English', ['ID card', '23 days', 'warn']),
+      D('Daan de Vries', '+31 6 5518 0034', 'FedEx · Schiphol', 'C, CE', 'Working', 'Feb 2022', 'Dutch, English', ['Driving licence', '29 days', 'warn']),
+      D('Marco Rossi', '+31 6 2210 7781', 'DPD · Amsterdam-West', 'B', 'Starting', 'Dec 2026', 'Italian', null),
+      D('Piotr Nowak', '+31 6 6731 2290', 'GLS · Schiphol', 'B', 'Starting', 'Dec 2026', 'Polish, English', null),
+      D('Yusuf Kaya', '+31 6 7720 1145', 'Amazon · Amsterdam', 'B', 'Starting', 'Dec 2026', 'Turkish, Dutch', null),
+      D('Mehmet Demir', '+31 6 8841 3367', 'Transmission · Zaandam', 'C', 'Working', 'Apr 2021', 'Turkish, Dutch', null),
+      D('Sofia Marino', '+31 6 1902 5528', 'Not placed', 'B', 'Available', 'Nov 2026', 'Italian, English', null),
+      D('Kwame Asante', '+31 6 3317 6604', 'Not placed', 'B', 'Available', 'Nov 2026', 'English', null),
+      D('Elena Petrova', '+31 6 9045 1182', 'FedEx · Schiphol', 'B', 'On leave', 'Aug 2023', 'Bulgarian, English', null)
+    ];
+    const counts = { all: 412, Working: 366, Starting: 5, Available: 29, 'On leave': 12 };
+    const tabsDef = [['all', 'All'], ['Working', 'Working'], ['Starting', 'Starting'], ['Available', 'Available'], ['On leave', 'On leave']];
+    const tabs = tabsDef.map(([id, label]) => ({ label, n: counts[id], sel: s.tab === id, bg: s.tab === id ? 'var(--sel)' : 'transparent', sh: s.tab === id ? '0 1px 3px rgba(0,0,0,.1)' : 'none', pick: () => this.setState({ tab: id, sel: 0 }) }));
+    const list = all.filter((d) => s.tab === 'all' || d.status === s.tab).slice(0, 10);
+    const ini = (n) => n.split(' ').filter((w) => w[0] === w[0].toUpperCase()).map((w) => w[0]).slice(0, 2).join('');
+    const sel = Math.min(s.sel, list.length - 1);
+    const rows = list.map((d, i) => {
+      const crit = d.exp && d.exp[2] === 'crit';
+      return Object.assign({}, d, {
+        ini: ini(d.name), sel: i === sel, rowBg: i === sel ? 'var(--sel-row)' : 'transparent',
+        avBg: i === sel ? 'var(--btn)' : 'var(--chip)', avFg: i === sel ? '#FFFFFF' : 'var(--text)',
+        stBg: ST[d.status][0], stFg: ST[d.status][1],
+        docIcon: d.exp ? '!' : '✓', docText: d.exp ? d.exp[0] + ' · ' + d.exp[1] : 'Complete',
+        docFg: d.exp ? (crit ? 'var(--crit)' : 'var(--warn)') : 'var(--ok)',
+        pick: () => this.setState({ sel: i })
+      });
+    });
+    const d = list[sel] || all[0];
+    const ok = (type, note) => ({ type, note, icon: '✓', bg: 'var(--ok-bg)', fg: 'var(--ok)', noteFg: 'var(--muted)' });
+    const base = [ok('ID card', 'Valid'), ok('Driving licence', 'Valid'), ok('Residence permit', 'Valid'), ok('VOG certificate', 'Valid'), ok('BSN registration', 'Done')];
+    const docs = base.map((x) => {
+      if (d.exp && d.exp[0] === x.type) {
+        const c = d.exp[2] === 'crit';
+        return { type: x.type, note: 'Expires in ' + d.exp[1], icon: '!', bg: c ? 'var(--crit-bg)' : 'var(--warn-bg)', fg: c ? 'var(--crit)' : 'var(--warn)', noteFg: c ? 'var(--crit)' : 'var(--warn)' };
+      }
+      return x;
+    });
+    const p = Object.assign({}, d, { ini: ini(d.name), stBg: ST[d.status][0], stFg: ST[d.status][1], docs });
+    return { tabs, rows, p, shown: rows.length, total: counts[s.tab] };
+  }
+}
+</script>
+</body>
+</html>

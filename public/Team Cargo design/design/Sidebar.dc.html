@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sidebar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<aside class="side" style="width: 248px; height: calc(100vh - 32px); flex: none; box-sizing: border-box; border-radius: 28px; padding: 22px 14px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; background: var(--side-bg, linear-gradient(180deg, rgba(255,255,255,.62), rgba(240,247,238,.56))); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); border: 1px solid var(--glass-line, rgba(255,255,255,.75)); box-shadow: var(--glass-sh, inset 0 1px 0 rgba(255,255,255,.95), 0 24px 50px -28px rgba(6,40,20,.32)); font-family: Inter, system-ui, sans-serif; color: var(--text, #0F1712)">
+<a href="Dashboard.dc.html" aria-label="Team Cargo dashboard" style="display: flex; align-items: center; gap: 10px; padding: 0 8px; text-decoration: none; color: var(--text, #0F1712)">
+<img src="/_blob/42f3fdce51a0518bc1235ba01f373a53" alt="" style="height: 34px; width: auto">
+<span style="font: 700 14px Unbounded, sans-serif; letter-spacing: .14em">TEAM <span style="color: var(--green, #00773C)">CARGO</span></span>
+</a>
+<nav aria-label="Main" style="flex: 1; display: flex; flex-direction: column; gap: 14px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font: 500 10px 'Geist Mono', monospace; letter-spacing: .16em; color: var(--muted, #4F5B53); padding: 0 12px 6px">{{g.label}}</div>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="3">
+<a href="{{it.href}}" class="nv" aria-current="{{it.current}}" style="position: relative; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 13px; text-decoration: none; font-size: 14px; font-weight: {{it.weight}}; color: {{it.color}}">
+<sc-if value="{{it.on}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; left: -2px; top: 11px; width: 4px; height: 18px; border-radius: 4px; background: var(--bar, #00843F)"></span></sc-if>
+<svg viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px; flex: none; fill: none; stroke: {{it.ic}}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="{{it.d}}"></path></svg>
+<span style="flex: 1">{{it.label}}</span>
+<sc-if value="{{it.badge}}" hint-placeholder-val="{{ false }}"><span style="font: 600 11px Inter, sans-serif; padding: 2px 7px; border-radius: 99px; background: {{it.badgeBg}}; color: {{it.badgeFg}}">{{it.badge}}</span></sc-if>
+</a>
+</sc-for>
+</div>
+</sc-for>
+</nav>
+<div style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 18px; background: var(--field, rgba(255,255,255,.55)); border: 1px solid var(--glass-line, rgba(255,255,255,.75))">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: #063A1F; color: #D4F25A; font: 700 12px Unbounded, sans-serif">BB</span>
+<div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">Badr Blankendal</div><div style="font-size: 12px; color: var(--muted, #4F5B53)">Operations · Admin</div></div>
+<a href="Main.dc.html" aria-label="Sign out" title="Sign out" style="width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--muted, #4F5B53)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg></a>
+</div>
+</aside>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["dashboard","drivers","applications","partners","placements","planning","documents","hours","invoicing","reports","settings"],"default":"dashboard"},"$preview":{"width":248,"height":868}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const active = this.props.active ?? 'dashboard';
+    const item = (id, label, d, badge, badgeBg, badgeFg) => {
+      const on = id === active;
+      return {
+        label, d, on, href: label + '.dc.html', badge: badge || null,
+        badgeBg: badgeBg || 'var(--chip, rgba(15,23,18,.07))', badgeFg: badgeFg || 'var(--text, #0F1712)',
+        current: on ? 'page' : undefined,
+        color: on ? 'var(--green, #00773C)' : 'var(--text2, #1C2820)',
+        ic: on ? 'var(--green, #00773C)' : 'var(--muted, #4F5B53)', weight: on ? 700 : 500
+      };
+    };
+    const groups = [
+      { label: 'OVERVIEW', items: [item('dashboard', 'Dashboard', 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z')] },
+      { label: 'PEOPLE', items: [
+        item('drivers', 'Drivers', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75', '412'),
+        item('applications', 'Applications', 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z', '6', '#D4F25A', '#1B2A06')] },
+      { label: 'WORK', items: [
+        item('partners', 'Partners', 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6'),
+        item('placements', 'Placements', 'M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18'),
+        item('planning', 'Planning', 'M3 5h18v16H3zM16 3v4M8 3v4M3 10h18')] },
+      { label: 'ADMIN', items: [
+        item('documents', 'Documents', 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 15l2 2 4-4', '9', 'var(--crit-bg, #FEE4E2)', 'var(--crit, #B42318)'),
+        item('hours', 'Hours', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'),
+        item('invoicing', 'Invoicing', 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3')] },
+      { label: 'INSIGHTS', items: [
+        item('reports', 'Reports', 'M4 20V10M10 20V4M16 20v-7M22 20H2'),
+        item('settings', 'Settings', 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6')] }
+    ];
+    return { groups };
+  }
+}
+</script>
+</body>
+</html>

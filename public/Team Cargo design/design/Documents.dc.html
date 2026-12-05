@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Documents · Team Cargo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+.tc{--bg:#E8EFE6;--text:#0F1712;--text2:#2C3830;--muted:#4F5B53;--faint:#69756D;--line:rgba(15,23,18,.12);--line-strong:rgba(15,23,18,.22);--row-line:rgba(15,23,18,.07);--head:rgba(255,255,255,.35);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32);--side-bg:linear-gradient(180deg,rgba(255,255,255,.62),rgba(240,247,238,.56));--menu:rgba(255,255,255,.94);--field:rgba(255,255,255,.55);--chip:rgba(15,23,18,.06);--hover:rgba(255,255,255,.55);--sel:#FFFFFF;--sel-row:rgba(255,255,255,.6);--track:rgba(15,23,18,.07);--green:#00773C;--btn:#00773C;--btn-h:#00602F;--bar:#00843F;--brand:#063A1F;--tint:rgba(0,132,63,.1);--dot-ring:#FFFFFF;--ok-bg:#DFF3E5;--ok:#0B5B30;--ok-line:#BFE3CB;--warn-bg:#FEF0C7;--warn:#93370D;--warn-line:#F0D99A;--crit-bg:#FEE4E2;--crit:#B42318;--crit-line:#F2C7C2;--info-bg:#E3ECFB;--info:#1D4F91;--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:#00843F;--dot:#00A651;--grid:rgba(10,60,30,.055);color-scheme:light}
+.tc.dark{--bg:#060B08;--text:#EEF2EF;--text2:#CBD4CE;--muted:#9AA59E;--faint:#7E8B83;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.2);--row-line:rgba(255,255,255,.06);--head:rgba(255,255,255,.03);--glass:rgba(16,24,19,.58);--glass-line:rgba(255,255,255,.08);--glass-sh:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -30px rgba(0,0,0,.85);--side-bg:linear-gradient(180deg,rgba(20,30,24,.66),rgba(14,24,18,.6));--menu:rgba(18,27,21,.96);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.14);--sel-row:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--green:#62D274;--btn:#17793D;--btn-h:#1E8A47;--bar:#37B34A;--brand:#1E5A36;--tint:rgba(55,179,74,.16);--dot-ring:#101813;--ok-bg:rgba(55,179,74,.16);--ok:#8BE29A;--ok-line:rgba(55,179,74,.35);--warn-bg:rgba(245,180,60,.14);--warn:#F5C26B;--warn-line:rgba(245,180,60,.35);--crit-bg:rgba(255,107,94,.15);--crit:#FF9A8F;--crit-line:rgba(255,107,94,.35);--info-bg:rgba(120,160,255,.15);--info:#A9C1FF;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--grid:rgba(120,255,160,.045);color-scheme:dark}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--glass-line);box-shadow:var(--glass-sh)}
+.nv{transition:background .2s,transform .2s}.nv:hover{background:var(--hover)!important;transform:translateX(2px)}
+.lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}.lift:hover{transform:translateY(-3px)}
+.qa:hover{filter:brightness(1.04)}.mi{transition:background .15s}.mi:hover{background:var(--chip)}
+@keyframes mo{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}.menu{animation:mo .18s cubic-bezier(.2,.7,.2,1) both;transform-origin:top right}
+.flow{stroke-dasharray:4 10;animation:af 2.6s linear infinite}@keyframes af{to{stroke-dashoffset:-140}}
+.mover{stroke-dasharray:.001 99.999;animation:am 8s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}@keyframes am{to{stroke-dashoffset:-100}}
+@keyframes ri{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:ri .6s cubic-bezier(.2,.7,.2,1) both}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.1s}main>:nth-child(n+4){animation-delay:.15s}
+@media (prefers-reduced-motion:reduce){main>*,.flow,.mover,.menu{animation:none!important}}
+@media (max-width:900px){.side{display:none!important}}
+body{margin:0}
+.app *{box-sizing:border-box}
+.app a{color:var(--green);text-decoration:none;font-weight:600}.app a:hover{text-decoration:underline}
+.app button:focus-visible,.app a:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav:hover{background:var(--chip)!important;text-decoration:none!important}
+.hov:hover{background:var(--hover)}.btn2:hover{background:var(--hover)!important}.btn1:hover{background:var(--btn-h)!important}
+@media (max-width:1180px){.k4{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (max-width:900px){.side{display:none!important}}
+</style>
+</helmet>
+<div class="app tc {{themeClass}}" style="position: relative; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+<dc-import name="Backdrop" hint-size="100%,100vh"></dc-import>
+<div style="position: relative; height: 100%; display: flex; gap: 16px; padding: 16px">
+<dc-import name="Sidebar" active="documents" hint-size="248px,868px"></dc-import>
+<main style="flex: 1 1 auto; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 8px 0">
+<dc-import name="Topbar" eyebrow="ADMIN" heading="Documents" hint-size="100%,76px"></dc-import>
+<div class="tiles" role="group" aria-label="Filter documents" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{stats}}" as="k" hint-placeholder-count="4">
+<button type="button" class="glass lift" onClick="{{k.pick}}" aria-pressed="{{k.sel}}" style="text-align: left; cursor: pointer; border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px; font: inherit; color: var(--text); outline: 2px solid {{k.line}}; outline-offset: -2px">
+<span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; font-size: 16px; font-weight: 700; background: {{k.bg}}; color: {{k.fg}}">{{k.icon}}</span>
+<span><span style="display: block; font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em">{{k.value}}</span><span style="display: block; font-size: 13px; color: var(--muted); margin-top: 2px">{{k.label}}</span></span>
+</button>
+</sc-for>
+</div>
+
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); overflow: hidden">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; flex-wrap: wrap">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">{{listTitle}}</h2>
+<div style="display: flex; gap: 10px">
+<label style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 13px; color: var(--muted)">Type
+<select style="border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: var(--text)"><option>All types</option><option>ID card or passport</option><option>Driving licence</option><option>Residence permit</option><option>VOG certificate</option><option>BSN registration</option></select></label>
+<button type="button" class="btn2" style="height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); font: 600 13px Inter, sans-serif; color: var(--text); cursor: pointer">Send all reminders</button>
+</div>
+</div>
+<div style="overflow-x: auto">
+<table style="width: 100%; min-width: 820px; border-collapse: collapse; font-size: 14px">
+<thead><tr style="text-align: left; font-size: 12px; color: var(--muted); background: var(--head)"><th style="font-weight: 500; padding: 10px 18px">Driver</th><th style="font-weight: 500; padding: 10px 8px">Document</th><th style="font-weight: 500; padding: 10px 8px">Number</th><th style="font-weight: 500; padding: 10px 8px">Expires</th><th style="font-weight: 500; padding: 10px 8px">Status</th><th style="font-weight: 500; padding: 10px 18px 10px 8px; text-align: right">Action</th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="9">
+<tr class="hov" style="border-top: 1px solid var(--row-line)">
+<td style="padding: 10px 18px"><div style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--chip); font: 600 12px Inter, sans-serif">{{r.ini}}</span><span style="font-weight: 600">{{r.name}}</span></div></td>
+<td style="padding: 10px 8px; color: var(--text2)">{{r.doc}}</td>
+<td style="padding: 10px 8px; font: 400 13px 'Geist Mono', monospace; color: var(--muted)">{{r.num}}</td>
+<td style="padding: 10px 8px; color: var(--text2); white-space: nowrap">{{r.exp}}</td>
+<td style="padding: 10px 8px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; white-space: nowrap; background: {{r.bg}}; color: {{r.fg}}"><span aria-hidden="true">{{r.icon}}</span>{{r.status}}</span></td>
+<td style="padding: 8px 18px 8px 8px; text-align: right">
+<sc-if value="{{r.pending}}" hint-placeholder-val="{{ true }}"><button type="button" class="btn2" onClick="{{r.act}}" style="height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); font: 600 13px Inter, sans-serif; color: var(--text); cursor: pointer; white-space: nowrap">{{r.action}}</button></sc-if>
+<sc-if value="{{r.sent}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; font-weight: 600; color: var(--ok); white-space: nowrap">✓ Requested today</span></sc-if>
+</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="padding: 12px 18px; border-top: 1px solid var(--row-line); font-size: 13px; color: var(--muted)">Drivers get an automatic reminder 30, 14 and 3 days before a document expires.</div>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return Object.assign({ themeClass: (this.props.theme ?? 'light') === 'dark' ? 'dark' : '' }, this._vals()); }
+  constructor(props) { super(props); this.state = { f: 'attention', sent: {} }; }
+  _vals() {
+    const s = this.state;
+    const T = {
+      crit: { status: 'Expires soon', icon: '!', bg: 'var(--crit-bg)', fg: 'var(--crit)', action: 'Request renewal' },
+      warn: { status: 'Expiring', icon: '◷', bg: 'var(--warn-bg)', fg: 'var(--warn)', action: 'Request renewal' },
+      expired: { status: 'Expired', icon: '×', bg: 'var(--crit-bg)', fg: 'var(--crit)', action: 'Request new copy' },
+      missing: { status: 'Missing', icon: '?', bg: 'var(--chip)', fg: 'var(--text2)', action: 'Request upload' },
+      valid: { status: 'Valid', icon: '✓', bg: 'var(--ok-bg)', fg: 'var(--ok)', action: 'View' }
+    };
+    const R = (name, doc, num, exp, k) => Object.assign({ name, doc, num, exp, k, ini: name.split(' ').map((w) => w[0]).slice(0, 2).join('') }, T[k]);
+    const all = [
+      R('Ahmed El Idrissi', 'Residence permit', '•••• 4821', '10 Dec 2026 · 6 days', 'crit'),
+      R('Luca Bianchi', 'Driving licence', '•••• 7730', '15 Dec 2026 · 11 days', 'crit'),
+      R('Andrei Popescu', 'VOG certificate', '•••• 1904', '22 Dec 2026 · 18 days', 'warn'),
+      R('Joana Silva', 'ID card', '•••• 6612', '27 Dec 2026 · 23 days', 'warn'),
+      R('Daan de Vries', 'Driving licence', '•••• 3358', '2 Jan 2027 · 29 days', 'warn'),
+      R('Elena Petrova', 'ID card', '•••• 9025', '28 Nov 2026', 'expired'),
+      R('Mehmet Demir', 'VOG certificate', '•••• 5517', '1 Dec 2026', 'expired'),
+      R('Kwame Asante', 'BSN registration', '—', '—', 'missing'),
+      R('Marco Rossi', 'Driving licence', '•••• 2207', '14 Aug 2031', 'valid'),
+      R('Piotr Nowak', 'ID card', '•••• 6731', '3 May 2030', 'valid')
+    ];
+    const groups = { attention: ['crit', 'warn', 'expired', 'missing'], expiring: ['crit', 'warn'], expired: ['expired'], missing: ['missing'], valid: ['valid'] };
+    const statDef = [
+      ['valid', 'Valid documents', '1,986', '✓', 'var(--ok-bg)', 'var(--ok)'],
+      ['expiring', 'Expire within 30 days', '9', '◷', 'var(--warn-bg)', 'var(--warn)'],
+      ['expired', 'Expired', '2', '×', 'var(--crit-bg)', 'var(--crit)'],
+      ['missing', 'Missing', '1', '?', 'var(--chip)', 'var(--text2)']
+    ];
+    const stats = statDef.map(([id, label, value, icon, bg, fg]) => ({ label, value, icon, bg, fg, sel: s.f === id, line: s.f === id ? 'var(--green)' : 'transparent', pick: () => this.setState({ f: s.f === id ? 'attention' : id }) }));
+    const titles = { attention: 'Needs action', expiring: 'Expiring within 30 days', expired: 'Expired', missing: 'Missing', valid: 'Valid documents (latest uploads)' };
+    const rows = all.filter((r) => groups[s.f].indexOf(r.k) >= 0).map((r, i) => {
+      const key = r.name + r.doc;
+      const sent = !!s.sent[key] && r.k !== 'valid';
+      return Object.assign({}, r, { sent, pending: !sent, act: () => { if (r.k !== 'valid') this.setState({ sent: Object.assign({}, s.sent, { [key]: true }) }); } });
+    });
+    return { stats, rows, listTitle: titles[s.f] + ' · ' + rows.length };
+  }
+}
+</script>
+</body>
+</html>

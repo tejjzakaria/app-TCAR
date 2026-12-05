@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Placements · Team Cargo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+.tc{--bg:#E8EFE6;--text:#0F1712;--text2:#2C3830;--muted:#4F5B53;--faint:#69756D;--line:rgba(15,23,18,.12);--line-strong:rgba(15,23,18,.22);--row-line:rgba(15,23,18,.07);--head:rgba(255,255,255,.35);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32);--side-bg:linear-gradient(180deg,rgba(255,255,255,.62),rgba(240,247,238,.56));--menu:rgba(255,255,255,.94);--field:rgba(255,255,255,.55);--chip:rgba(15,23,18,.06);--hover:rgba(255,255,255,.55);--sel:#FFFFFF;--sel-row:rgba(255,255,255,.6);--track:rgba(15,23,18,.07);--green:#00773C;--btn:#00773C;--btn-h:#00602F;--bar:#00843F;--brand:#063A1F;--tint:rgba(0,132,63,.1);--dot-ring:#FFFFFF;--ok-bg:#DFF3E5;--ok:#0B5B30;--ok-line:#BFE3CB;--warn-bg:#FEF0C7;--warn:#93370D;--warn-line:#F0D99A;--crit-bg:#FEE4E2;--crit:#B42318;--crit-line:#F2C7C2;--info-bg:#E3ECFB;--info:#1D4F91;--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:#00843F;--dot:#00A651;--grid:rgba(10,60,30,.055);color-scheme:light}
+.tc.dark{--bg:#060B08;--text:#EEF2EF;--text2:#CBD4CE;--muted:#9AA59E;--faint:#7E8B83;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.2);--row-line:rgba(255,255,255,.06);--head:rgba(255,255,255,.03);--glass:rgba(16,24,19,.58);--glass-line:rgba(255,255,255,.08);--glass-sh:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -30px rgba(0,0,0,.85);--side-bg:linear-gradient(180deg,rgba(20,30,24,.66),rgba(14,24,18,.6));--menu:rgba(18,27,21,.96);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.14);--sel-row:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--green:#62D274;--btn:#17793D;--btn-h:#1E8A47;--bar:#37B34A;--brand:#1E5A36;--tint:rgba(55,179,74,.16);--dot-ring:#101813;--ok-bg:rgba(55,179,74,.16);--ok:#8BE29A;--ok-line:rgba(55,179,74,.35);--warn-bg:rgba(245,180,60,.14);--warn:#F5C26B;--warn-line:rgba(245,180,60,.35);--crit-bg:rgba(255,107,94,.15);--crit:#FF9A8F;--crit-line:rgba(255,107,94,.35);--info-bg:rgba(120,160,255,.15);--info:#A9C1FF;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--grid:rgba(120,255,160,.045);color-scheme:dark}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--glass-line);box-shadow:var(--glass-sh)}
+.nv{transition:background .2s,transform .2s}.nv:hover{background:var(--hover)!important;transform:translateX(2px)}
+.lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}.lift:hover{transform:translateY(-3px)}
+.qa:hover{filter:brightness(1.04)}.mi{transition:background .15s}.mi:hover{background:var(--chip)}
+@keyframes mo{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}.menu{animation:mo .18s cubic-bezier(.2,.7,.2,1) both;transform-origin:top right}
+.flow{stroke-dasharray:4 10;animation:af 2.6s linear infinite}@keyframes af{to{stroke-dashoffset:-140}}
+.mover{stroke-dasharray:.001 99.999;animation:am 8s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}@keyframes am{to{stroke-dashoffset:-100}}
+@keyframes ri{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:ri .6s cubic-bezier(.2,.7,.2,1) both}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.1s}main>:nth-child(n+4){animation-delay:.15s}
+@media (prefers-reduced-motion:reduce){main>*,.flow,.mover,.menu{animation:none!important}}
+@media (max-width:900px){.side{display:none!important}}
+body{margin:0}
+.app *{box-sizing:border-box}
+.app a{color:var(--green);text-decoration:none;font-weight:600}.app a:hover{text-decoration:underline}
+.app button:focus-visible,.app a:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav:hover{background:var(--chip)!important;text-decoration:none!important}
+.hov:hover{background:var(--hover)}.btn2:hover{background:var(--hover)!important}.btn1:hover{background:var(--btn-h)!important}
+@media (max-width:900px){.side{display:none!important}}
+</style>
+</helmet>
+<div class="app tc {{themeClass}}" style="position: relative; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+<dc-import name="Backdrop" hint-size="100%,100vh"></dc-import>
+<div style="position: relative; height: 100%; display: flex; gap: 16px; padding: 16px">
+<dc-import name="Sidebar" active="placements" hint-size="248px,868px"></dc-import>
+<main style="flex: 1 1 auto; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 8px 0">
+<dc-import name="Topbar" eyebrow="WORK" heading="Placements" hint-size="100%,76px"></dc-import>
+<div class="tiles" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">412</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Active placements</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">5</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Starting soon</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">8</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Ending soon</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">96</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Ended in 2026</div></div></div>
+</div>
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+<div role="tablist" aria-label="Placement status" style="display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--chip)">
+<sc-for list="{{tabs}}" as="tb" hint-placeholder-count="4">
+<button type="button" role="tab" aria-selected="{{tb.sel}}" onClick="{{tb.pick}}" style="height: 36px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer; font: 600 13px Inter, sans-serif; color: var(--text); background: {{tb.bg}}; box-shadow: {{tb.sh}}">{{tb.label}} <span style="color: var(--muted); font-weight: 500">{{tb.n}}</span></button>
+</sc-for>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--muted)">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 18px; height: 8px; border-radius: 4px; background: var(--bar)"></span>Fixed end date</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 18px; height: 8px; border-radius: 4px; background: repeating-linear-gradient(135deg, var(--bar) 0 3px, #B7E2C2 3px 6px)"></span>Ongoing</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 2px; height: 14px; background: var(--text)"></span>Today</span>
+</div>
+</div>
+
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); overflow: hidden">
+<div style="overflow-x: auto">
+<table style="width: 100%; min-width: 980px; border-collapse: collapse; font-size: 14px">
+<thead><tr style="text-align: left; font-size: 12px; color: var(--muted); background: var(--head)">
+<th style="font-weight: 500; padding: 10px 16px">Driver</th><th style="font-weight: 500; padding: 10px 8px">Partner · depot</th><th style="font-weight: 500; padding: 10px 8px">Type</th><th style="font-weight: 500; padding: 10px 8px">Start</th><th style="font-weight: 500; padding: 10px 8px">End</th>
+<th style="font-weight: 500; padding: 10px 8px; width: 300px"><div style="position: relative; display: flex; font: 400 10px 'Geist Mono', monospace"><sc-for list="{{monthHead}}" as="mh" hint-placeholder-count="18"><span style="flex: 1; text-align: center; color: {{mh.c}}">{{mh.l}}</span></sc-for></div></th>
+<th style="font-weight: 500; padding: 10px 16px 10px 8px">Status</th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="10">
+<tr class="hov" style="border-top: 1px solid var(--row-line)">
+<td style="padding: 10px 16px"><div style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--chip); font: 600 12px Inter, sans-serif">{{r.ini}}</span><span style="font-weight: 600">{{r.name}}</span></div></td>
+<td style="padding: 10px 8px; color: var(--text2)">{{r.partner}}</td>
+<td style="padding: 10px 8px; color: var(--text2)">{{r.type}}</td>
+<td style="padding: 10px 8px; color: var(--text2); white-space: nowrap">{{r.startL}}</td>
+<td style="padding: 10px 8px; color: var(--text2); white-space: nowrap">{{r.endL}}</td>
+<td style="padding: 10px 8px"><div title="{{r.tip}}" style="position: relative; height: 22px; border-radius: 6px; background: var(--track)">
+<div style="position: absolute; top: 7px; height: 8px; border-radius: 4px; left: {{r.left}}; width: {{r.width}}; background: {{r.fill}}"></div>
+<div aria-hidden="true" style="position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); left: {{today}}"></div>
+</div></td>
+<td style="padding: 10px 16px 10px 8px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; white-space: nowrap; background: {{r.bg}}; color: {{r.fg}}"><span aria-hidden="true">{{r.icon}}</span>{{r.status}}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--row-line); font-size: 13px; color: var(--muted)"><span>Showing {{shown}} of {{total}} · Timeline runs Jan 2026 to Jun 2027</span><a href="#" style="font-size: 13px">Export list</a></div>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return Object.assign({ themeClass: (this.props.theme ?? 'light') === 'dark' ? 'dark' : '' }, this._vals()); }
+  constructor(props) { super(props); this.state = { tab: 'active' }; }
+  _vals() {
+    const s = this.state;
+    const SPAN = 18;
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const idx = (y, m, d) => (y - 2026) * 12 + (m - 1) + (d - 1) / 30;
+    const pct = (v) => (Math.max(0, Math.min(SPAN, v)) / SPAN * 100).toFixed(2) + '%';
+    const lbl = (a) => a ? a[2] + ' ' + MON[a[1] - 1] + ' ' + a[0] : 'Ongoing';
+    const ST = {
+      active: { status: 'Active', icon: '✓', bg: 'var(--ok-bg)', fg: 'var(--ok)' },
+      starting: { status: 'Starting', icon: '→', bg: 'var(--info-bg)', fg: 'var(--info)' },
+      ending: { status: 'Ending soon', icon: '◷', bg: 'var(--warn-bg)', fg: 'var(--warn)' },
+      ended: { status: 'Ended', icon: '×', bg: 'var(--chip)', fg: 'var(--text2)' }
+    };
+    const R = (name, partner, type, start, end, k) => {
+      const a = idx(start[0], start[1], start[2]);
+      const b = end ? idx(end[0], end[1], end[2]) : SPAN;
+      const l = Math.max(0, a);
+      return Object.assign({
+        name, partner, type, k, startL: lbl(start), endL: lbl(end),
+        ini: name.split(' ').map((w) => w[0]).slice(0, 2).join(''),
+        left: pct(l), width: pct(Math.max(0.25, b - l)),
+        fill: end ? 'var(--bar)' : 'repeating-linear-gradient(135deg, var(--bar) 0 3px, #B7E2C2 3px 6px)',
+        tip: name + ': ' + lbl(start) + ' to ' + lbl(end)
+      }, ST[k]);
+    };
+    const all = [
+      R('Ahmed El Idrissi', 'Amazon · Amsterdam', 'Agency', [2024, 3, 11], null, 'active'),
+      R('Luca Bianchi', 'DPD · Amsterdam-West', 'Fixed-term', [2025, 6, 1], [2027, 5, 31], 'active'),
+      R('Joana Silva', 'Amazon · Amsterdam', 'Agency', [2024, 9, 2], null, 'active'),
+      R('Andrei Popescu', 'GLS · Schiphol', 'Fixed-term', [2026, 1, 6], [2027, 1, 5], 'active'),
+      R('Mehmet Demir', 'Transmission · Zaandam', 'Agency', [2021, 4, 12], null, 'active'),
+      R('Elena Petrova', 'FedEx · Schiphol', 'Fixed-term', [2025, 8, 1], [2027, 7, 31], 'active'),
+      R('Daan de Vries', 'FedEx · Schiphol', 'Fixed-term', [2026, 2, 1], [2027, 1, 31], 'ending'),
+      R('Karim Haddad', 'DPD · Amsterdam-West', 'Fixed-term', [2026, 6, 22], [2026, 12, 20], 'ending'),
+      R('Olga Ivanova', 'Amazon · Amsterdam', 'Fixed-term', [2026, 1, 1], [2026, 12, 31], 'ending'),
+      R('Marco Rossi', 'DPD · Amsterdam-West', 'Fixed-term', [2026, 12, 5], [2027, 6, 4], 'starting'),
+      R('Piotr Nowak', 'GLS · Schiphol', 'Fixed-term', [2026, 12, 5], [2027, 6, 4], 'starting'),
+      R('Yusuf Kaya', 'Amazon · Amsterdam', 'Agency', [2026, 12, 5], null, 'starting'),
+      R('Sofia Marino', 'Amazon · Amsterdam', 'Agency', [2026, 12, 7], null, 'starting'),
+      R('Kwame Asante', 'GLS · Schiphol', 'Fixed-term', [2026, 12, 7], [2027, 6, 6], 'starting'),
+      R('Pavel Novak', 'GLS · Schiphol', 'Fixed-term', [2026, 3, 1], [2026, 9, 30], 'ended'),
+      R('Lucia Ferreira', 'DPD · Amsterdam-West', 'Agency', [2025, 11, 3], [2026, 10, 31], 'ended')
+    ];
+    const counts = { active: 412, starting: 5, ending: 8, ended: 96 };
+    const tabs = [['active', 'Active'], ['starting', 'Starting soon'], ['ending', 'Ending soon'], ['ended', 'Ended in 2026']].map(([id, label]) => ({ label, n: counts[id], sel: s.tab === id, bg: s.tab === id ? 'var(--sel)' : 'transparent', sh: s.tab === id ? '0 1px 3px rgba(0,0,0,.1)' : 'none', pick: () => this.setState({ tab: id }) }));
+    const rows = all.filter((r) => s.tab === 'active' ? (r.k === 'active' || r.k === 'ending') : r.k === s.tab);
+    const letters = 'JFMAMJJASONDJFMAMJ';
+    const monthHead = letters.split('').map((l, i) => ({ l: i === 12 ? '27' : l, c: i === 11 ? 'var(--text)' : 'var(--faint)' }));
+    return { tabs, rows, monthHead, today: pct(idx(2026, 12, 4)), shown: rows.length, total: counts[s.tab] };
+  }
+}
+</script>
+</body>
+</html>

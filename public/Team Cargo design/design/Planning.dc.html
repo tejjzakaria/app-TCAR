@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Planning · Team Cargo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+.tc{--bg:#E8EFE6;--text:#0F1712;--text2:#2C3830;--muted:#4F5B53;--faint:#69756D;--line:rgba(15,23,18,.12);--line-strong:rgba(15,23,18,.22);--row-line:rgba(15,23,18,.07);--head:rgba(255,255,255,.35);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32);--side-bg:linear-gradient(180deg,rgba(255,255,255,.62),rgba(240,247,238,.56));--menu:rgba(255,255,255,.94);--field:rgba(255,255,255,.55);--chip:rgba(15,23,18,.06);--hover:rgba(255,255,255,.55);--sel:#FFFFFF;--sel-row:rgba(255,255,255,.6);--track:rgba(15,23,18,.07);--green:#00773C;--btn:#00773C;--btn-h:#00602F;--bar:#00843F;--brand:#063A1F;--tint:rgba(0,132,63,.1);--dot-ring:#FFFFFF;--ok-bg:#DFF3E5;--ok:#0B5B30;--ok-line:#BFE3CB;--warn-bg:#FEF0C7;--warn:#93370D;--warn-line:#F0D99A;--crit-bg:#FEE4E2;--crit:#B42318;--crit-line:#F2C7C2;--info-bg:#E3ECFB;--info:#1D4F91;--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:#00843F;--dot:#00A651;--grid:rgba(10,60,30,.055);color-scheme:light}
+.tc.dark{--bg:#060B08;--text:#EEF2EF;--text2:#CBD4CE;--muted:#9AA59E;--faint:#7E8B83;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.2);--row-line:rgba(255,255,255,.06);--head:rgba(255,255,255,.03);--glass:rgba(16,24,19,.58);--glass-line:rgba(255,255,255,.08);--glass-sh:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -30px rgba(0,0,0,.85);--side-bg:linear-gradient(180deg,rgba(20,30,24,.66),rgba(14,24,18,.6));--menu:rgba(18,27,21,.96);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.14);--sel-row:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--green:#62D274;--btn:#17793D;--btn-h:#1E8A47;--bar:#37B34A;--brand:#1E5A36;--tint:rgba(55,179,74,.16);--dot-ring:#101813;--ok-bg:rgba(55,179,74,.16);--ok:#8BE29A;--ok-line:rgba(55,179,74,.35);--warn-bg:rgba(245,180,60,.14);--warn:#F5C26B;--warn-line:rgba(245,180,60,.35);--crit-bg:rgba(255,107,94,.15);--crit:#FF9A8F;--crit-line:rgba(255,107,94,.35);--info-bg:rgba(120,160,255,.15);--info:#A9C1FF;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--grid:rgba(120,255,160,.045);color-scheme:dark}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--glass-line);box-shadow:var(--glass-sh)}
+.nv{transition:background .2s,transform .2s}.nv:hover{background:var(--hover)!important;transform:translateX(2px)}
+.lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}.lift:hover{transform:translateY(-3px)}
+.qa:hover{filter:brightness(1.04)}.mi{transition:background .15s}.mi:hover{background:var(--chip)}
+@keyframes mo{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}.menu{animation:mo .18s cubic-bezier(.2,.7,.2,1) both;transform-origin:top right}
+.flow{stroke-dasharray:4 10;animation:af 2.6s linear infinite}@keyframes af{to{stroke-dashoffset:-140}}
+.mover{stroke-dasharray:.001 99.999;animation:am 8s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}@keyframes am{to{stroke-dashoffset:-100}}
+@keyframes ri{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:ri .6s cubic-bezier(.2,.7,.2,1) both}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.1s}main>:nth-child(n+4){animation-delay:.15s}
+@media (prefers-reduced-motion:reduce){main>*,.flow,.mover,.menu{animation:none!important}}
+@media (max-width:900px){.side{display:none!important}}
+body{margin:0}
+.app *{box-sizing:border-box}
+.app a{color:var(--green);text-decoration:none;font-weight:600}.app a:hover{text-decoration:underline}
+.app button:focus-visible,.app a:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav:hover{background:var(--chip)!important;text-decoration:none!important}
+.hov:hover{background:var(--hover)}.btn2:hover{background:var(--hover)!important}.btn1:hover{background:var(--btn-h)!important}
+@media (max-width:1180px){.wrap{flex-direction:column!important}.panel{width:100%!important}}
+@media (max-width:900px){.side{display:none!important}}
+</style>
+</helmet>
+<div class="app tc {{themeClass}}" style="position: relative; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+<dc-import name="Backdrop" hint-size="100%,100vh"></dc-import>
+<div style="position: relative; height: 100%; display: flex; gap: 16px; padding: 16px">
+<dc-import name="Sidebar" active="planning" hint-size="248px,868px"></dc-import>
+<main style="flex: 1 1 auto; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 8px 0">
+<dc-import name="Topbar" eyebrow="WORK" heading="Planning" hint-size="100%,76px"></dc-import>
+<div class="tiles" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">{{totalNeeded}}</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Shifts this week</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">{{openTotal}}</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Shifts still open</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">{{coverPct}}</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Covered</div></div></div>
+</div>
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+<div style="display: flex; align-items: center; gap: 8px">
+<button type="button" class="btn2" aria-label="Previous week" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); color: var(--text); cursor: pointer; display: grid; place-items: center"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px"><path d="M15 18l-6-6 6-6"></path></svg></button>
+<div style="padding: 0 10px; color: var(--text)"><div style="font: 700 17px Unbounded, sans-serif">Week 50</div><div style="font-size: 13px; color: var(--muted)">Mon 7 – Sun 13 December 2026</div></div>
+<button type="button" class="btn2" aria-label="Next week" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); color: var(--text); cursor: pointer; display: grid; place-items: center"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px"><path d="M9 18l6-6-6-6"></path></svg></button>
+</div>
+
+</div>
+
+<div class="wrap" style="display: flex; gap: 16px; align-items: flex-start">
+<section style="flex: 1; min-width: 0; border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 18px; overflow-x: auto">
+<div style="min-width: 760px; display: grid; grid-template-columns: 170px repeat(7, minmax(0, 1fr)); gap: 8px">
+<div style="font-size: 12px; color: var(--muted); padding: 6px 4px">Depot</div>
+<sc-for list="{{days}}" as="dy" hint-placeholder-count="7"><div style="text-align: center; padding: 6px 0"><div style="font: 500 11px 'Geist Mono', monospace; letter-spacing: .1em; color: var(--faint)">{{dy.d}}</div><div style="font-size: 15px; font-weight: 600">{{dy.n}}</div></div></sc-for>
+<sc-for list="{{grid}}" as="row" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; justify-content: center; padding: 0 4px"><div style="font-size: 14px; font-weight: 600">{{row.name}}</div><div style="font-size: 12px; color: var(--muted)">{{row.area}}</div></div>
+<sc-for list="{{row.cells}}" as="c" hint-placeholder-count="7">
+<div title="{{c.tip}}" style="height: 88px; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; background: {{c.bg}}; border: 1px solid {{c.line}}">
+<div style="font: 700 16px Unbounded, sans-serif; color: {{c.numFg}}">{{c.num}}</div>
+<div style="font-size: 11px; font-weight: 600; color: {{c.fg}}"><span aria-hidden="true">{{c.icon}}</span> {{c.label}}</div>
+</div>
+</sc-for>
+</sc-for>
+</div>
+<div style="display: flex; gap: 18px; margin-top: 14px; font-size: 12px; color: var(--muted)">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; background: var(--ok-bg); border: 1px solid var(--ok-line)"></span>✓ Fully covered</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; background: var(--warn-bg); border: 1px solid var(--warn-line)"></span>! Shifts open</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; background: var(--head); border: 1px solid var(--row-line)"></span>No shifts</span>
+</div>
+</section>
+
+<aside class="panel" style="width: 320px; flex: none; border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Open shifts</h2>
+<p style="margin: 0 0 4px; font-size: 13px; line-height: 1.45; color: var(--muted)">Assign drivers from the available pool. The roster updates straight away.</p>
+<sc-for list="{{open}}" as="o" hint-placeholder-count="4">
+<div style="border-radius: 14px; border: 1px solid var(--row-line); padding: 12px; display: flex; flex-direction: column; gap: 10px; background: {{o.cardBg}}">
+<div style="display: flex; justify-content: space-between; gap: 8px"><div><div style="font-size: 14px; font-weight: 600">{{o.depot}}</div><div style="font-size: 13px; color: var(--muted)">{{o.when}}</div></div><span style="font-size: 12px; font-weight: 600; color: {{o.fg}}; white-space: nowrap">{{o.count}}</span></div>
+<sc-if value="{{o.pending}}" hint-placeholder-val="{{ true }}"><button type="button" class="btn1" onClick="{{o.assign}}" style="height: 40px; border: 0; border-radius: 10px; background: var(--btn); color: #FFFFFF; font: 600 13px Inter, sans-serif; cursor: pointer">Assign from pool</button></sc-if>
+<sc-if value="{{o.done}}" hint-placeholder-val="{{ false }}"><div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: var(--ok)">✓ Assigned<button type="button" onClick="{{o.undo}}" style="border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: var(--text2); text-decoration: underline; cursor: pointer; min-height: 32px">Undo</button></div></sc-if>
+</div>
+</sc-for>
+</aside>
+</div>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return Object.assign({ themeClass: (this.props.theme ?? 'light') === 'dark' ? 'dark' : '' }, this._vals()); }
+  constructor(props) { super(props); this.state = { done: {} }; }
+  _vals() {
+    const s = this.state;
+    const days = [['MON', 7], ['TUE', 8], ['WED', 9], ['THU', 10], ['FRI', 11], ['SAT', 12], ['SUN', 13]].map(([d, n]) => ({ d, n }));
+    const W = (v) => v;
+    const depots = [
+      { id: 'amz', name: 'Amazon', area: 'Amsterdam', w: [[48, 48], [48, 48], [48, 48], [48, 48], [48, 48], [48, 46], [30, 30]] },
+      { id: 'dpd', name: 'DPD', area: 'Amsterdam-West', w: [[30, 28], [30, 30], [30, 30], [30, 30], [30, 30], [24, 24], [0, 0]] },
+      { id: 'fdx', name: 'FedEx', area: 'Schiphol', w: [[26, 26], [26, 26], [26, 26], [26, 26], [26, 26], [18, 18], [0, 0]] },
+      { id: 'gls', name: 'GLS', area: 'Schiphol', w: [[20, 20], [20, 20], [20, 20], [20, 20], [20, 20], [16, 16], [12, 10]] },
+      { id: 'trm', name: 'Transmission', area: 'Zaandam', w: [[9, 9], [9, 9], [6, 5], [9, 9], [9, 9], [0, 0], [0, 0]] }
+    ];
+    const openDef = [
+      { key: 'dpd-0', depot: 'DPD · Amsterdam-West', when: 'Mon 7 Dec · 06:00–14:30' },
+      { key: 'trm-2', depot: 'Transmission · Zaandam', when: 'Wed 9 Dec · 08:00–16:30' },
+      { key: 'amz-5', depot: 'Amazon · Amsterdam', when: 'Sat 12 Dec · 07:00–15:30' },
+      { key: 'gls-6', depot: 'GLS · Schiphol', when: 'Sun 13 Dec · 05:30–14:00' }
+    ];
+    const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    let totalNeeded = 0, openTotal = 0;
+    const gapOf = {};
+    const grid = depots.map((dp) => ({
+      name: dp.name, area: dp.area,
+      cells: dp.w.map(([need, fill], i) => {
+        const key = dp.id + '-' + i;
+        const f = s.done[key] ? need : fill;
+        const gap = need - f;
+        gapOf[key] = need - fill;
+        totalNeeded += need; openTotal += gap;
+        if (need === 0) return { num: '—', label: 'No shifts', icon: '', bg: 'var(--head)', line: 'var(--row-line)', fg: 'var(--faint)', numFg: 'var(--faint)', tip: dp.name + ', ' + dayNames[i] + ': no shifts' };
+        if (gap > 0) return { num: f + '/' + need, label: gap + ' open', icon: '!', bg: 'var(--warn-bg)', line: 'var(--warn-line)', fg: 'var(--warn)', numFg: 'var(--text)', tip: dp.name + ', ' + dayNames[i] + ': ' + f + ' of ' + need + ' shifts filled' };
+        return { num: f + '/' + need, label: 'Covered', icon: '✓', bg: 'var(--ok-bg)', line: 'var(--ok-line)', fg: 'var(--ok)', numFg: 'var(--text)', tip: dp.name + ', ' + dayNames[i] + ': all ' + need + ' shifts filled' };
+      })
+    }));
+    const open = openDef.map((o) => {
+      const done = !!s.done[o.key];
+      const n = gapOf[o.key];
+      return Object.assign({}, o, {
+        done, pending: !done, count: done ? n + ' filled' : n + (n === 1 ? ' shift' : ' shifts') + ' open',
+        fg: done ? 'var(--ok)' : 'var(--warn)', cardBg: done ? 'var(--sel-row)' : '#FFFFFF',
+        assign: () => this.setState({ done: Object.assign({}, s.done, { [o.key]: true }) }),
+        undo: () => this.setState({ done: Object.assign({}, s.done, { [o.key]: false }) })
+      });
+    });
+    return {
+      days, grid, open, totalNeeded, openTotal, coverPct: Math.round((totalNeeded - openTotal) / totalNeeded * 100) + '%',
+      openBg: openTotal ? 'var(--warn-bg)' : 'var(--ok-bg)', openLine: openTotal ? 'var(--warn-line)' : 'var(--ok-line)', openFg: openTotal ? 'var(--warn)' : 'var(--ok)'
+    };
+  }
+}
+</script>
+</body>
+</html>

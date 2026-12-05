@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Header</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; z-index: 10; width: 100%; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: var(--text, #0F1712)">
+<sc-if value="{{open}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Close menu" onClick="{{close}}" style="position: fixed; inset: 0; z-index: 1; border: 0; background: rgba(15,23,18,.04); cursor: default"></button></sc-if>
+<header style="position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 16px 14px 24px; border-radius: 24px; background: var(--glass, rgba(255,255,255,.56)); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); border: 1px solid var(--glass-line, rgba(255,255,255,.75)); box-shadow: var(--glass-sh, inset 0 1px 0 rgba(255,255,255,.95), 0 24px 50px -28px rgba(6,40,20,.32))">
+<div style="min-width: 0">
+<div style="font: 500 11px 'Geist Mono', monospace; letter-spacing: .14em; color: var(--muted, #4F5B53)">{{eyebrow}} · <span style="color: var(--warn, #93370D)">SAMPLE DATA</span></div>
+<h1 style="margin: 4px 0 0; font: 700 26px Unbounded, sans-serif; letter-spacing: -.025em; line-height: 1.15">{{heading}}</h1>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 14px; background: var(--field, rgba(255,255,255,.55)); font: 500 12px 'Geist Mono', monospace; color: var(--muted, #4F5B53)"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #00A651; box-shadow: 0 0 0 4px rgba(0,166,81,.18)"></span>AMS {{clock}}</span>
+<label style="position: relative; display: block">
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search</span>
+<svg viewBox="0 0 24 24" aria-hidden="true" style="position: absolute; left: 14px; top: 13px; width: 18px; height: 18px; fill: none; stroke: var(--muted, #4F5B53); stroke-width: 1.8; stroke-linecap: round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+<input type="search" placeholder="Search or jump to…" style="width: 240px; max-width: 100%; height: 44px; box-sizing: border-box; padding: 0 48px 0 42px; border-radius: 14px; border: 1px solid var(--glass-line, rgba(255,255,255,.85)); background: var(--field, rgba(255,255,255,.5)); font: 400 14px Inter, sans-serif; color: var(--text, #0F1712)">
+<span style="position: absolute; right: 10px; top: 11px; font: 500 11px 'Geist Mono', monospace; padding: 3px 6px; border-radius: 6px; background: var(--chip, rgba(15,23,18,.06)); color: var(--muted, #4F5B53)">⌘K</span>
+</label>
+<button type="button" aria-label="Notifications, 3 unread" style="position: relative; width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--glass-line, rgba(255,255,255,.85)); background: var(--field, rgba(255,255,255,.5)); cursor: pointer; display: grid; place-items: center; color: var(--text, #0F1712)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg><span style="position: absolute; top: 10px; right: 11px; width: 8px; height: 8px; border-radius: 50%; background: #D92D20; box-shadow: 0 0 0 2px var(--dot-ring, #FFFFFF)"></span></button>
+<div style="position: relative">
+<button type="button" class="qa" onClick="{{toggle}}" aria-haspopup="menu" aria-expanded="{{open}}" style="height: 44px; padding: 0 14px 0 16px; border: 0; border-radius: 14px; background: #D4F25A; color: #1B2A06; font: 600 14px Inter, sans-serif; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 20px -10px rgba(110,140,10,.7)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round"><path d="M12 5v14M5 12h14"></path></svg>Quick add<svg viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; transform: {{chev}}"><path d="M6 9l6 6 6-6"></path></svg></button>
+<sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+<div class="menu" role="menu" aria-label="Quick add" style="position: absolute; right: 0; top: 52px; width: 300px; padding: 8px; border-radius: 20px; background: var(--menu, rgba(255,255,255,.94)); border: 1px solid var(--glass-line, rgba(255,255,255,.95)); box-shadow: 0 30px 60px -24px rgba(6,40,20,.45)">
+<div style="font: 500 10px 'Geist Mono', monospace; letter-spacing: .16em; color: var(--muted, #4F5B53); padding: 8px 10px 6px">QUICK ADD</div>
+<sc-for list="{{quick}}" as="q" hint-placeholder-count="5">
+<a href="{{q.href}}" role="menuitem" class="mi" style="display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; text-decoration: none; color: var(--text, #0F1712)">
+<span style="width: 34px; height: 34px; border-radius: 11px; flex: none; display: grid; place-items: center; background: #063A1F; color: #D4F25A"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="{{q.d}}"></path></svg></span>
+<span style="flex: 1; min-width: 0"><span style="display: block; font-size: 14px; font-weight: 600">{{q.label}}</span><span style="display: block; font-size: 12px; color: var(--muted, #4F5B53)">{{q.hint}}</span></span>
+<span style="font: 500 11px 'Geist Mono', monospace; padding: 3px 7px; border-radius: 6px; background: var(--chip, rgba(15,23,18,.06)); color: var(--muted, #4F5B53)">{{q.key}}</span>
+</a>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</div>
+</header>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"eyebrow":{"editor":null,"default":"OVERVIEW"},"heading":{"editor":null,"default":"Page title"},"$preview":{"width":1144,"height":76}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: false, clock: this.time() }; }
+  time() {
+    try { return new Date().toLocaleTimeString('nl-NL', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  componentDidMount() { this._c = setInterval(() => this.setState({ clock: this.time() }), 15000); }
+  componentWillUnmount() { clearInterval(this._c); }
+  renderVals() {
+    const s = this.state;
+    const quick = [
+      { label: 'New driver', hint: 'Add someone to the driver pool', key: 'D', href: 'Drivers.dc.html', d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6' },
+      { label: 'New placement', hint: 'Place a driver at a partner depot', key: 'P', href: 'Placements.dc.html', d: 'M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18' },
+      { label: 'Add shift', hint: 'Open a shift on the roster', key: 'S', href: 'Planning.dc.html', d: 'M3 5h18v16H3zM16 3v4M8 3v4M3 10h18M12 13v5M9.5 15.5h5' },
+      { label: 'Upload document', hint: 'ID, licence, permit or VOG', key: 'U', href: 'Documents.dc.html', d: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M12 18v-6M9 15l3-3 3 3' },
+      { label: 'Create invoice', hint: 'Bill a partner from approved hours', key: 'I', href: 'Invoicing.dc.html', d: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3' }
+    ];
+    return {
+      eyebrow: this.props.eyebrow ?? 'OVERVIEW', heading: this.props.heading ?? 'Page title',
+      clock: s.clock, open: s.open, chev: s.open ? 'rotate(180deg)' : 'none', quick,
+      toggle: () => this.setState({ open: !s.open }), close: () => this.setState({ open: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

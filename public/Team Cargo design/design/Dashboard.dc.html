@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard · Team Cargo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+.tc{--bg:#E8EFE6;--text:var(--text);--text2:var(--text2);--muted:var(--muted);--faint:#69756D;--line:rgba(15,23,18,.12);--line-strong:rgba(15,23,18,.22);--row-line:rgba(15,23,18,.07);--head:rgba(255,255,255,.35);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32);--side-bg:linear-gradient(180deg,rgba(255,255,255,.62),rgba(240,247,238,.56));--menu:rgba(255,255,255,.94);--field:rgba(255,255,255,.55);--chip:rgba(15,23,18,.06);--hover:rgba(255,255,255,.55);--sel:#FFFFFF;--sel-row:rgba(255,255,255,.6);--track:rgba(15,23,18,.07);--green:var(--green);--btn:var(--green);--btn-h:var(--green);--bar:var(--bar);--brand:var(--brand);--tint:rgba(0,132,63,.1);--dot-ring:#FFFFFF;--ok-bg:var(--ok-bg);--ok:var(--ok);--ok-line:#BFE3CB;--warn-bg:var(--warn-bg);--warn:var(--warn);--warn-line:var(--warn-line);--crit-bg:var(--crit-bg);--crit:var(--crit);--crit-line:#F2C7C2;--info-bg:var(--info-bg);--info:var(--info);--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:var(--bar);--dot:#00A651;--grid:rgba(10,60,30,.055);color-scheme:light}
+.tc.dark{--bg:#060B08;--text:#EEF2EF;--text2:#CBD4CE;--muted:#9AA59E;--faint:#7E8B83;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.2);--row-line:rgba(255,255,255,.06);--head:rgba(255,255,255,.03);--glass:rgba(16,24,19,.58);--glass-line:rgba(255,255,255,.08);--glass-sh:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -30px rgba(0,0,0,.85);--side-bg:linear-gradient(180deg,rgba(20,30,24,.66),rgba(14,24,18,.6));--menu:rgba(18,27,21,.96);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.14);--sel-row:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--green:#62D274;--btn:#17793D;--btn-h:#1E8A47;--bar:#37B34A;--brand:#1E5A36;--tint:rgba(55,179,74,.16);--dot-ring:#101813;--ok-bg:rgba(55,179,74,.16);--ok:#8BE29A;--ok-line:rgba(55,179,74,.35);--warn-bg:rgba(245,180,60,.14);--warn:#F5C26B;--warn-line:rgba(245,180,60,.35);--crit-bg:rgba(255,107,94,.15);--crit:#FF9A8F;--crit-line:rgba(255,107,94,.35);--info-bg:rgba(120,160,255,.15);--info:#A9C1FF;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--grid:rgba(120,255,160,.045);color-scheme:dark}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--glass-line);box-shadow:var(--glass-sh)}
+.nv{transition:background .2s,transform .2s}.nv:hover{background:var(--hover)!important;transform:translateX(2px)}
+.lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}.lift:hover{transform:translateY(-3px)}
+.qa:hover{filter:brightness(1.04)}.mi{transition:background .15s}.mi:hover{background:var(--chip)}
+@keyframes mo{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}.menu{animation:mo .18s cubic-bezier(.2,.7,.2,1) both;transform-origin:top right}
+.flow{stroke-dasharray:4 10;animation:af 2.6s linear infinite}@keyframes af{to{stroke-dashoffset:-140}}
+.mover{stroke-dasharray:.001 99.999;animation:am 8s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}@keyframes am{to{stroke-dashoffset:-100}}
+@keyframes ri{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:ri .6s cubic-bezier(.2,.7,.2,1) both}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.1s}main>:nth-child(n+4){animation-delay:.15s}
+@media (prefers-reduced-motion:reduce){main>*,.flow,.mover,.menu{animation:none!important}}
+@media (max-width:900px){.side{display:none!important}}
+body{margin:0}
+.ga *{box-sizing:border-box}
+.ga a{color:var(--green);text-decoration:none;font-weight:600}
+.ga button:focus-visible,.ga a:focus-visible,.ga input:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.row{transition:background .2s,transform .2s}.row:hover{background:var(--hover);transform:translateX(3px)}
+.ring{animation:ar 1.2s cubic-bezier(.2,.7,.2,1) both}@keyframes ar{from{stroke-dashoffset:100}}
+.ring2{animation:ar2 1.2s cubic-bezier(.2,.7,.2,1) both}@keyframes ar2{from{stroke-dashoffset:125.7}}
+.btnl{transition:transform .2s,filter .2s}.btnl:hover{filter:brightness(1.05);transform:translateY(-1px)}
+@media (prefers-reduced-motion:reduce){.ring,.ring2{animation:none!important}}
+</style>
+</helmet>
+<div class="ga tc {{themeClass}}" style="position: relative; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+
+<dc-import name="Backdrop" hint-size="100%,100vh"></dc-import>
+
+<div style="position: relative; height: 100%; display: flex; gap: 16px; padding: 16px">
+
+<dc-import name="Sidebar" active="dashboard" hint-size="248px,868px"></dc-import>
+
+<main style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 16px; overflow: auto; padding: 0 4px 8px 0">
+<dc-import name="Topbar" eyebrow="FRIDAY 4 DECEMBER 2026" heading="Good evening, Badr" hint-size="100%,76px"></dc-import>
+
+<div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px">
+<section class="glass lift" style="grid-column: span 7; position: relative; overflow: hidden; border-radius: 28px; padding: 26px 28px; display: flex; flex-direction: column; gap: 18px; animation-delay: .1s">
+<svg viewBox="0 0 200 180" aria-hidden="true" style="position: absolute; right: -16px; top: -18px; width: 210px; height: 190px; opacity: .95">
+<g transform="translate(60 70)"><path d="M0 0L-34.64 -20L0 -40L34.64 -20Z" fill="#37B34A"></path><path d="M0 0L-34.64 -20V20L0 40Z" fill="#006838"></path><path d="M0 0L34.64 -20V20L0 40Z" fill="#009345"></path></g>
+<g transform="translate(129.28 70)"><path d="M0 0L-34.64 -20L0 -40L34.64 -20Z" fill="#37B34A"></path><path d="M0 0L-34.64 -20V20L0 40Z" fill="#006838"></path><path d="M0 0L34.64 -20V20L0 40Z" fill="#009345"></path></g>
+<g transform="translate(94.64 110)"><path d="M0 0L-34.64 -20L0 -40L34.64 -20Z" fill="#4CC85F"></path><path d="M0 0L-34.64 -20V20L0 40Z" fill="#00592F"></path><path d="M0 0L34.64 -20V20L0 40Z" fill="var(--bar)"></path></g>
+<g transform="translate(94.64 80)"><path d="M0 0L-8.66 -5L0 -10L8.66 -5Z" fill="#FFFFFF"></path><path d="M0 0L-8.66 -5V5L0 10Z" fill="#D0D2D3"></path><path d="M0 0L8.66 -5V5L0 10Z" fill="#929497"></path></g>
+</svg>
+<div style="position: relative; display: flex; flex-direction: column; gap: 8px; max-width: 420px">
+<div style="font: 500 11px 'Geist Mono', monospace; letter-spacing: .16em; color: var(--green)">TOMORROW · SATURDAY 5 DECEMBER</div>
+<h2 style="margin: 0; font: 700 28px Unbounded, sans-serif; line-height: 1.1; letter-spacing: -.025em">3 drivers start at partner depots</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted)">All documents are complete. Welcome packs go out tonight at 20:00.</p>
+</div>
+<div style="position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{starters}}" as="st" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 16px; background: var(--field); border: 1px solid var(--glass-line)">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 12px; flex: none; display: grid; place-items: center; background: {{st.bg}}; color: {{st.fg}}; font: 700 12px Unbounded, sans-serif">{{st.ini}}</span>
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 600">{{st.name}}</div><div style="font-size: 12px; color: var(--muted)">{{st.where}}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="position: relative; display: flex; gap: 10px">
+<a href="#" class="btnl" style="height: 44px; padding: 0 18px; border-radius: 14px; background: #D4F25A; color: #1B2A06; display: inline-flex; align-items: center; gap: 8px; font-size: 14px">Review placements<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px; stroke-width: 2.2"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+<a href="#" class="btnl" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: var(--text); display: inline-flex; align-items: center; font-size: 14px">Send welcome packs</a>
+</div>
+</section>
+
+<div style="grid-column: span 5; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+<div class="glass lift" style="border-radius: 24px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; animation-delay: {{k.delay}}">
+<div style="display: flex; justify-content: space-between; align-items: flex-start"><span style="font-size: 13px; color: var(--muted); font-weight: 500">{{k.label}}</span>
+<svg viewBox="0 0 28 28" aria-hidden="true" style="width: 26px; height: 26px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg></div>
+<div style="font: 700 32px Unbounded, sans-serif; letter-spacing: -.035em">{{k.value}}</div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted)"><span style="font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #E6F6B0; color: #2E4304">{{k.delta}}</span>{{k.note}}</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px">
+<section class="glass" style="grid-column: span 7; border-radius: 28px; padding: 18px 14px 12px; display: flex; flex-direction: column; gap: 6px; animation-delay: .25s">
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0 10px 6px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Open partner requests</h2><span style="font-size: 13px; color: var(--muted)">7 drivers still to find · <a href="#">All placements</a></span></div>
+<sc-for list="{{requests}}" as="r" hint-placeholder-count="5">
+<div class="row" style="display: grid; grid-template-columns: 40px minmax(0, 1fr) 56px 92px 110px; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 16px">
+<span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; background: var(--brand); color: #FFFFFF; font: 700 12px Unbounded, sans-serif">{{r.mono}}</span>
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 600">{{r.partner}}</div><div style="font-size: 12px; color: var(--muted)">{{r.depot}} · starts {{r.start}}</div></div>
+<div title="{{r.tip}}" style="position: relative; width: 44px; height: 44px"><svg viewBox="0 0 44 44" aria-hidden="true" style="width: 44px; height: 44px; transform: rotate(-90deg)"><circle cx="22" cy="22" r="18" style="fill: none; stroke: var(--track); stroke-width: 5"></circle><circle class="ring" pathLength="100" cx="22" cy="22" r="18" style="fill: none; stroke: {{r.ringC}}; stroke-width: 5; stroke-linecap: round; stroke-dasharray: {{r.dash}}"></circle></svg><span style="position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: 700">{{r.fill}}</span></div>
+<div aria-hidden="true" style="display: flex; padding-left: 6px">
+<sc-for list="{{r.avatars}}" as="av" hint-placeholder-count="3"><span style="width: 26px; height: 26px; border-radius: 50%; margin-left: -6px; display: grid; place-items: center; background: {{av.bg}}; border: 2px solid var(--dot-ring); font-size: 9px; font-weight: 700; color: {{av.fg}}">{{av.t}}</span></sc-for>
+</div>
+<span style="justify-self: end; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: {{r.bg}}; color: {{r.fg}}"><span aria-hidden="true">{{r.icon}}</span>{{r.status}}</span>
+</div>
+</sc-for>
+</section>
+
+<section class="glass" style="grid-column: span 5; border-radius: 28px; padding: 18px 14px 12px; display: flex; flex-direction: column; gap: 6px; animation-delay: .3s">
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0 10px 6px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Expiring documents</h2><a href="#" style="font-size: 13px">View all 9</a></div>
+<sc-for list="{{docs}}" as="d" hint-placeholder-count="5">
+<div class="row" style="display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 16px">
+<div title="{{d.tip}}" style="position: relative; width: 48px; height: 48px; flex: none"><svg viewBox="0 0 48 48" aria-hidden="true" style="width: 48px; height: 48px; transform: rotate(-90deg)"><circle cx="24" cy="24" r="20" style="fill: var(--field); stroke: {{d.track}}; stroke-width: 4"></circle><circle class="ring2" cx="24" cy="24" r="20" style="fill: none; stroke: {{d.c}}; stroke-width: 4; stroke-linecap: round; stroke-dasharray: {{d.dash}}"></circle></svg><span style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1"><span style="font: 700 14px Unbounded, sans-serif; color: {{d.c}}">{{d.days}}</span><span style="font: 600 8px Inter, sans-serif; letter-spacing: .08em; color: var(--muted); margin-top: 3px">DAYS</span></span></div>
+<div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">{{d.name}}</div><div style="font-size: 12px; color: var(--muted)">{{d.doc}}</div></div>
+<sc-if value="{{d.open}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{d.remind}}" style="height: 34px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--field); font: 600 12px Inter, sans-serif; color: var(--text); cursor: pointer">Remind</button></sc-if>
+<sc-if value="{{d.sent}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 600; color: var(--ok)">✓ Sent</span></sc-if>
+</div>
+</sc-for>
+</section>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return Object.assign({ themeClass: (this.props.theme ?? 'light') === 'dark' ? 'dark' : '' }, this._vals()); }
+  constructor(props) { super(props); this.state = { sent: {}, menu: false }; }
+  _vals() {
+    const s = this.state;
+    const it = (label, d, opt) => Object.assign({ label, d, cur: undefined, marker: false, w: 500, fg: 'var(--text2)', icFg: '#33423A', bg: 'transparent', sh: 'none', badge: null, bb: 'rgba(15,23,18,.08)', bf: 'var(--text2)' }, opt || {});
+    const nav = [
+      { label: 'OVERVIEW', items: [it('Dashboard', 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z', { cur: 'page', w: 700, fg: 'var(--btn)', icFg: 'var(--btn)', bg: 'transparent', sh: 'none', marker: true })] },
+      { label: 'PEOPLE', items: [it('Drivers', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75', { badge: '412' }), it('Applications', 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z', { badge: '6', bb: '#D4F25A', bf: '#1B2A06' })] },
+      { label: 'WORK', items: [it('Partners', 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6'), it('Placements', 'M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18'), it('Planning', 'M3 5h18v16H3zM16 3v4M8 3v4M3 10h18')] },
+      { label: 'ADMIN', items: [it('Documents', 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 15l2 2 4-4', { badge: '9', bb: 'var(--crit-bg)', bf: 'var(--crit)' }), it('Hours', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'), it('Invoicing', 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3')] },
+      { label: 'INSIGHTS', items: [it('Reports', 'M4 20V10M10 20V4M16 20v-7M22 20H2'), it('Settings', 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6')] }
+    ];
+    const starters = [
+      { ini: 'MR', name: 'Marco Rossi', where: 'DPD Amsterdam-West · 06:00', bg: '#D4F25A', fg: '#1B2A06' },
+      { ini: 'PN', name: 'Piotr Nowak', where: 'GLS Schiphol · 05:30', bg: '#B7E2C2', fg: 'var(--brand)' },
+      { ini: 'YK', name: 'Yusuf Kaya', where: 'Amazon Amsterdam · 07:00', bg: 'var(--brand)', fg: '#D4F25A' }
+    ];
+    const kpis = [
+      { label: 'Active drivers', value: '412', delta: '+12', note: 'this month', delay: '.12s' },
+      { label: 'Starting this week', value: '5', delta: '3', note: 'tomorrow', delay: '.16s' },
+      { label: 'Open requests', value: '14', delta: '7 filled', note: '5 partners', delay: '.2s' },
+      { label: 'Placed in November', value: '31', delta: '+5', note: 'vs October', delay: '.24s' }
+    ];
+    const ST = { urgent: ['Urgent', '!', 'var(--crit-bg)', 'var(--crit)', '#D92D20'], track: ['On track', '→', 'var(--warn-bg)', 'var(--warn)', 'var(--bar)'], filled: ['Filled', '✓', 'var(--ok-bg)', 'var(--ok)', 'var(--bar)'], open: ['Open', '○', 'var(--chip)', 'var(--text2)', 'var(--bar)'] };
+    const tones = ['#D4F25A', '#B7E2C2', '#9FD8AE', '#E6F6B0', '#CBE8D3', '#D4F25A'];
+    const R = (mono, partner, depot, start, f, n, k) => ({ mono, partner, depot, start, fill: f + '/' + n, dash: (f / n * 100).toFixed(0) + ' 100', status: ST[k][0], icon: ST[k][1], bg: ST[k][2], fg: ST[k][3], ringC: ST[k][4], tip: f + ' of ' + n + ' drivers assigned', avatars: Array.from({ length: Math.min(f, 3) }, (_, i) => (i === 2 && f > 3 ? { t: '+' + (f - 2), bg: 'var(--brand)', fg: '#D4F25A' } : { t: ['MR', 'SM', 'KA'][i], bg: tones[(i + 1) % 6], fg: 'var(--brand)' })) });
+    const requests = [
+      R('DP', 'DPD', 'Amsterdam-West', 'Sat 5 Dec', 1, 3, 'urgent'),
+      R('GL', 'GLS', 'Schiphol', 'Sun 6 Dec', 0, 2, 'urgent'),
+      R('AM', 'Amazon', 'Amsterdam', 'Mon 7 Dec', 4, 6, 'track'),
+      R('FX', 'FedEx', 'Schiphol', 'Wed 9 Dec', 2, 2, 'filled'),
+      R('TR', 'Transmission', 'Zaandam', 'Mon 14 Dec', 0, 1, 'open')
+    ];
+    const dd = [['Ahmed El Idrissi', 'Residence permit', 6], ['Luca Bianchi', 'Driving licence', 11], ['Andrei Popescu', 'VOG certificate', 18], ['Joana Silva', 'ID card', 23], ['Daan de Vries', 'Driving licence', 29]];
+    const docs = dd.map(([name, doc, days], i) => {
+      const sent = !!s.sent[i];
+      const C = 2 * Math.PI * 20; const crit = days <= 14;
+      return { name, doc, days, sent, open: !sent, c: crit ? 'var(--crit)' : 'var(--warn)', track: crit ? 'rgba(180,35,24,.14)' : 'rgba(181,71,8,.14)', dash: (C * Math.max(days, 1) / 30).toFixed(1) + ' ' + C.toFixed(1), tip: doc + ' expires in ' + days + ' days. The ring shows time left out of 30 days.', remind: () => this.setState({ sent: Object.assign({}, s.sent, { [i]: true }) }) };
+    });
+    const quick = [
+      { label: 'New driver', hint: 'Add someone to the driver pool', key: 'D', d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6' },
+      { label: 'New placement', hint: 'Place a driver at a partner depot', key: 'P', d: 'M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18' },
+      { label: 'Add shift', hint: 'Open a shift on the roster', key: 'S', d: 'M3 5h18v16H3zM16 3v4M8 3v4M3 10h18M12 13v5M9.5 15.5h5' },
+      { label: 'Upload document', hint: 'ID, licence, permit or VOG', key: 'U', d: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M12 18v-6M9 15l3-3 3 3' },
+      { label: 'Create invoice', hint: 'Bill a partner from approved hours', key: 'I', d: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3' }
+    ];
+    return { nav, starters, kpis, requests, docs, quick, menuOpen: s.menu, chev: s.menu ? 'rotate(180deg)' : 'none',
+      toggleMenu: () => this.setState({ menu: !s.menu }), closeMenu: () => this.setState({ menu: false }) };
+  }
+}
+</script>
+</body>
+</html>

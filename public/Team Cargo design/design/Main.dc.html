@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Team Cargo sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.tc{--bg:#E8EFE6;--text:#0F1712;--muted:#4F5B53;--line:rgba(15,23,18,.12);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--field:rgba(255,255,255,.6);--chip:rgba(15,23,18,.06);--sel:#FFFFFF;--primary:#D4F25A;--primary-h:#C9EB44;--on-primary:#1B2A06;--link:#00773C;--accent:#00843F;--ring:rgba(0,147,69,.22);--err:#B42318;--ok-bg:rgba(223,243,229,.8);--ok:#0B5B30;--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:#00843F;--dot:#00A651;--label:#42514A;--grid:rgba(10,60,30,.055);--shadow:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32)}
+.tc.dark{--bg:#050906;--text:#EEF2EF;--muted:#94A199;--line:rgba(255,255,255,.1);--glass:rgba(14,20,16,.55);--glass-line:rgba(255,255,255,.09);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--sel:rgba(255,255,255,.14);--primary:#D4F25A;--primary-h:#E0F77A;--on-primary:#1B2A06;--link:#66D778;--accent:#4CC85F;--ring:rgba(55,179,74,.28);--err:#FF8A80;--ok-bg:rgba(55,179,74,.14);--ok:#8BE29A;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--label:#6F8778;--grid:rgba(120,255,160,.045);--shadow:inset 0 1px 0 rgba(255,255,255,.06),0 30px 90px -20px rgba(0,0,0,.7)}
+.tc *{box-sizing:border-box;transition:background-color .3s,border-color .3s,color .3s,box-shadow .2s}
+.tc a{color:var(--link);text-decoration:none;font-weight:600}.tc a:hover{text-decoration:underline}
+.tc button:focus-visible,.tc a:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.fl input{outline:none}.fl input:focus{border-color:var(--primary)!important;box-shadow:0 0 0 4px var(--ring)}
+.fl label{position:absolute;left:46px;top:18px;font-size:15px;color:var(--muted);pointer-events:none;transition:all .18s ease}
+.fl input:focus+label,.fl input:not(:placeholder-shown)+label{top:8px;font-size:11px;letter-spacing:.04em;color:var(--accent)}
+.sw{appearance:none;-webkit-appearance:none;width:40px;height:24px;margin:0;border-radius:99px;background:var(--line);position:relative;cursor:pointer;flex:none}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}.sw:checked{background:var(--accent)}.sw:checked::after{transform:translateX(16px)}
+.tc-btn:hover{background:var(--primary-h)!important}.tc-btn:hover .arr{transform:translateX(4px)}.arr{transition:transform .2s}.tc-ghost:hover{background:var(--chip)!important}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.flow{stroke-dasharray:4 10;animation:tcflow 2.4s linear infinite}.mover{stroke-dasharray:.001 99.999;animation:tcmove 7s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}
+.pulse{transform-box:fill-box;transform-origin:center;animation:tcpulse 2.6s ease-out infinite}
+.marq{display:flex;gap:48px;width:max-content;animation:tcmarq 38s linear infinite}
+@keyframes tcflow{to{stroke-dashoffset:-140}}@keyframes tcmove{to{stroke-dashoffset:-100}}@keyframes tcpulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(4.5);opacity:0}}@keyframes tcmarq{to{transform:translateX(-50%)}}@keyframes tcspin{to{transform:rotate(360deg)}}@keyframes tcin{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.tc-spin{animation:tcspin .8s linear infinite}.rise{animation:tcin .7s cubic-bezier(.2,.7,.2,1) both}
+@media (max-width:980px){.tc-grid{grid-template-columns:minmax(0,1fr)!important;padding:16px!important;gap:20px!important}.tc-hide{display:none!important}.tc-h1{font-size:40px!important}.tc-card{padding:28px 22px!important}}
+@media (prefers-reduced-motion:reduce){.flow,.mover,.pulse,.marq,.rise{animation:none!important}}
+</style>
+</helmet>
+<div class="tc {{themeClass}}" style="position: relative; min-height: 100vh; width: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+
+<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none">
+<defs><pattern id="tcgrid" width="34.64" height="20" patternUnits="userSpaceOnUse"><path d="M0 0L34.64 20M0 20L34.64 0M17.32 0V20" style="fill: none; stroke: var(--grid); stroke-width: 1"></path></pattern></defs>
+<rect width="1440" height="900" fill="url(#tcgrid)"></rect>
+<path d="M-40 210C180 250 380 170 600 200S960 260 1180 190S1400 150 1480 170" style="fill: none; stroke: var(--water); stroke-width: 44; stroke-linecap: round"></path>
+<path d="M600 222C640 330 700 420 720 560S760 760 800 940" style="fill: none; stroke: var(--water); stroke-width: 10"></path>
+<g style="fill: none; stroke: var(--canal); stroke-width: 3">
+<path d="M510 225A90 70 0 0 0 690 225"></path><path d="M460 225A140 110 0 0 0 740 225"></path><path d="M410 225A190 150 0 0 0 790 225"></path><path d="M360 225A240 190 0 0 0 840 225"></path>
+</g>
+<g style="fill: none; stroke: var(--road); stroke-width: 1.2">
+<path d="M600 225V560M600 225L420 480M600 225L780 480M600 225L320 380M600 225L880 380"></path>
+<ellipse cx="610" cy="390" rx="480" ry="300" style="stroke-dasharray: 2 7; stroke-width: 2"></ellipse>
+</g>
+<g style="fill: none; stroke: var(--route); stroke-width: 2">
+<path d="M230 250C280 400 400 500 480 540S560 580 590 590"></path><path d="M230 250C330 170 460 120 600 115S720 112 760 110"></path><path d="M230 250C400 300 520 350 680 370S800 400 860 410"></path><path d="M230 250C200 380 150 520 80 640"></path><path d="M860 410C1000 380 1150 340 1300 300"></path>
+</g>
+<g class="flow" style="fill: none; stroke: var(--flow); stroke-width: 2">
+<path d="M230 250C280 400 400 500 480 540S560 580 590 590"></path><path d="M230 250C330 170 460 120 600 115S720 112 760 110"></path><path d="M230 250C400 300 520 350 680 370S800 400 860 410"></path><path d="M230 250C200 380 150 520 80 640"></path><path d="M860 410C1000 380 1150 340 1300 300"></path>
+</g>
+<g style="fill: none; stroke: var(--dot); stroke-width: 8; stroke-linecap: round">
+<path class="mover" pathLength="100" d="M230 250C280 400 400 500 480 540S560 580 590 590"></path>
+<path class="mover" pathLength="100" d="M230 250C330 170 460 120 600 115S720 112 760 110" style="animation-delay: -2.3s; animation-duration: 6s"></path>
+<path class="mover" pathLength="100" d="M230 250C400 300 520 350 680 370S800 400 860 410" style="animation-delay: -4.1s; animation-duration: 9s"></path>
+<path class="mover" pathLength="100" d="M230 250C200 380 150 520 80 640" style="animation-delay: -1s; animation-duration: 5s"></path>
+</g>
+<g style="fill: var(--flow)">
+<circle cx="760" cy="110" r="5"></circle><circle class="pulse" cx="760" cy="110" r="5" style="animation-delay: -1.4s"></circle>
+<circle cx="860" cy="410" r="5"></circle><circle class="pulse" cx="860" cy="410" r="5" style="animation-delay: -2s"></circle>
+<circle class="pulse" cx="230" cy="250" r="9"></circle><circle cx="230" cy="250" r="9" style="stroke: var(--bg); stroke-width: 4"></circle>
+</g>
+<g style="font-family: 'Geist Mono', monospace; font-size: 11px; letter-spacing: .12em; fill: var(--label)">
+<text x="250" y="238" style="font-weight: 500; fill: var(--text)">TEAM CARGO HQ</text><text x="250" y="254">POORTLAND 146</text>
+<text x="774" y="106">NOORD</text><text x="836" y="392">OOST</text>
+<text x="572" y="300">CENTRUM</text><text x="430" y="196" style="font-style: italic">IJ</text><text x="140" y="372">A10</text>
+</g>
+</svg>
+<div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 45%, var(--bg) 96%)"></div>
+
+<div class="tc-grid" style="position: relative; min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 460px; grid-template-rows: auto 1fr auto; column-gap: 56px; row-gap: 24px; padding: 28px 44px 24px">
+
+<header style="grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap">
+<a href="https://teamcargoweb.vercel.app" aria-label="Team Cargo website" style="display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none">
+<img src="/_blob/42f3fdce51a0518bc1235ba01f373a53" alt="" style="height: 38px; width: auto">
+<span style="font-family: Unbounded, sans-serif; font-weight: 700; font-size: 16px; letter-spacing: .14em">TEAM <span style="color: var(--accent)">CARGO</span></span>
+<span class="tc-hide" style="font: 500 11px 'Geist Mono', monospace; letter-spacing: .12em; padding: 5px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted)">{{t.portal}}</span>
+</a>
+<div style="display: flex; align-items: center; gap: 10px">
+<div class="tc-hide" style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 99px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(20px) saturate(1.5); font: 500 12px 'Geist Mono', monospace; letter-spacing: .08em; color: var(--muted)">
+<span style="width: 7px; height: 7px; border-radius: 50%; background: var(--flow); box-shadow: 0 0 0 4px var(--ring)"></span>AMS {{clock}}
+</div>
+<div role="group" aria-label="{{t.langLabel}}" style="position: relative; display: flex; padding: 4px; height: 44px; border-radius: 99px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(20px) saturate(1.5)">
+<span aria-hidden="true" style="position: absolute; top: 4px; left: 4px; width: 46px; height: 34px; border-radius: 99px; background: var(--sel); box-shadow: 0 2px 8px rgba(0,0,0,.12); transition: transform .3s cubic-bezier(.3,.7,.2,1); transform: {{langX}}"></span>
+<button type="button" onClick="{{setEn}}" aria-pressed="{{isEn}}" style="position: relative; width: 46px; border: 0; background: transparent; cursor: pointer; border-radius: 99px; font: 600 13px Inter, sans-serif; color: var(--text)">EN</button>
+<button type="button" onClick="{{setNl}}" aria-pressed="{{isNl}}" style="position: relative; width: 46px; border: 0; background: transparent; cursor: pointer; border-radius: 99px; font: 600 13px Inter, sans-serif; color: var(--text)">NL</button>
+</div>
+<button type="button" class="tc-ghost" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" title="{{themeLabel}}" style="width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--glass-line); background: var(--glass); backdrop-filter: blur(20px) saturate(1.5); color: var(--text); cursor: pointer; display: grid; place-items: center">
+<sc-if value="{{isDark}}" hint-placeholder-val="{{ false }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 19px; height: 19px"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg></sc-if>
+<sc-if value="{{isLight}}" hint-placeholder-val="{{ true }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 19px; height: 19px"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></sc-if>
+</button>
+</div>
+</header>
+
+<section class="tc-hide rise" style="align-self: end; display: flex; flex-direction: column; gap: 22px; max-width: 760px; padding-bottom: 8px">
+<div style="font: 500 12px 'Geist Mono', monospace; letter-spacing: .16em; color: var(--accent)">{{t.eyebrow}}</div>
+<h2 class="tc-h1" style="margin: 0; font-family: Unbounded, sans-serif; font-weight: 700; font-size: 84px; line-height: .98; letter-spacing: -.035em">{{t.line1}}<br><span style="color: var(--accent)">{{t.line2}}</span></h2>
+<p style="margin: 0; max-width: 520px; font-size: 18px; line-height: 1.55; color: var(--muted)">{{t.sub}}</p>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<div style="padding: 12px 18px; border-radius: 18px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(20px) saturate(1.5)"><div style="font: 700 22px Unbounded, sans-serif">500+</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">{{t.stat1}}</div></div>
+<div style="padding: 12px 18px; border-radius: 18px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(20px) saturate(1.5)"><div style="font: 700 22px Unbounded, sans-serif">7+</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">{{t.stat2}}</div></div>
+<div style="padding: 12px 18px; border-radius: 18px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(20px) saturate(1.5)"><div style="font: 700 22px Unbounded, sans-serif">24/7</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">{{t.stat3}}</div></div>
+</div>
+</section>
+
+<section class="tc-card rise" style="align-self: center; width: 100%; padding: 40px; border-radius: 32px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--shadow); animation-delay: .12s">
+<sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 48px 0">
+<div style="width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 10px var(--ring)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 34px; height: 34px; stroke-width: 2.4"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></div>
+<div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.02em">{{t.doneTitle}}</div>
+<div style="font-size: 15px; color: var(--muted)">{{t.doneSub}}</div>
+<button type="button" class="tc-ghost" onClick="{{reset}}" style="margin-top: 8px; height: 44px; padding: 0 18px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--text); font: 600 14px Inter, sans-serif; cursor: pointer">{{t.back}}</button>
+</div>
+</sc-if>
+<sc-if value="{{notDone}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 26px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font: 500 11px 'Geist Mono', monospace; letter-spacing: .16em; color: var(--muted)">{{t.kicker}}</div>
+<h1 style="margin: 0; font-family: Unbounded, sans-serif; font-weight: 700; font-size: 30px; letter-spacing: -.025em">{{t.title}}</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted)">{{t.lead}}</p>
+</div>
+
+<sc-if value="{{notice}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="display: flex; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--ok-bg); color: var(--ok); font-size: 14px; line-height: 1.45; font-weight: 500"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px; flex: none; margin-top: 1px"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"></path><path d="M22 4 12 14l-3-3"></path></svg><span>{{notice}}</span></div>
+</sc-if>
+
+<form onSubmit="{{submit}}" noValidate="{{ true }}" style="display: flex; flex-direction: column; gap: 14px">
+<div>
+<div class="fl" style="position: relative">
+<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="position: absolute; left: 16px; top: 19px; width: 18px; height: 18px; color: var(--muted)"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg>
+<input id="tc-email" type="email" autoComplete="username" placeholder=" " value="{{email}}" onChange="{{onEmail}}" aria-invalid="{{emailInvalid}}" style="width: 100%; height: 58px; padding: 20px 16px 4px 46px; border-radius: 16px; border: 1px solid {{emailBorder}}; background: var(--field); color: var(--text); font: 500 15px Inter, sans-serif">
+<label for="tc-email">{{t.email}}</label>
+</div>
+<sc-if value="{{emailError}}" hint-placeholder-val="{{ false }}"><div role="alert" style="font-size: 13px; color: var(--err); font-weight: 500; margin: 6px 0 0 4px">{{emailError}}</div></sc-if>
+</div>
+<div>
+<div class="fl" style="position: relative">
+<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="position: absolute; left: 16px; top: 19px; width: 18px; height: 18px; color: var(--muted)"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+<input id="tc-pw" type="{{pwType}}" autoComplete="current-password" placeholder=" " value="{{password}}" onChange="{{onPw}}" onKeyUp="{{onPwKey}}" aria-invalid="{{pwInvalid}}" style="width: 100%; height: 58px; padding: 20px 56px 4px 46px; border-radius: 16px; border: 1px solid {{pwBorder}}; background: var(--field); color: var(--text); font: 500 15px Inter, sans-serif">
+<label for="tc-pw">{{t.password}}</label>
+<button type="button" class="tc-ghost" onClick="{{togglePw}}" aria-label="{{pwToggleLabel}}" aria-pressed="{{showPw}}" style="position: absolute; right: 7px; top: 7px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center">
+<sc-if value="{{showPw}}" hint-placeholder-val="{{ false }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg></sc-if>
+<sc-if value="{{hidePw}}" hint-placeholder-val="{{ true }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></sc-if>
+</button>
+</div>
+<sc-if value="{{caps}}" hint-placeholder-val="{{ false }}"><div style="font-size: 13px; color: var(--muted); margin: 6px 0 0 4px">⇪ {{t.caps}}</div></sc-if>
+<sc-if value="{{pwError}}" hint-placeholder-val="{{ false }}"><div role="alert" style="font-size: 13px; color: var(--err); font-weight: 500; margin: 6px 0 0 4px">{{pwError}}</div></sc-if>
+</div>
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 6px">
+<label style="display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; min-height: 32px">
+<input class="sw" type="checkbox" role="switch" checked="{{remember}}" onChange="{{toggleRemember}}">{{t.remember}}
+</label>
+<a href="#" onClick="{{forgot}}" style="font-size: 14px">{{t.forgot}}</a>
+</div>
+
+<button type="submit" class="tc-btn" disabled="{{loading}}" style="height: 58px; border: 0; border-radius: 16px; background: var(--primary); color: var(--on-primary); font: 600 16px Inter, sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px">
+<sc-if value="{{loading}}" hint-placeholder-val="{{ false }}"><svg class="ic tc-spin" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px; stroke-width: 2.4"><circle cx="12" cy="12" r="9" style="opacity: .3"></circle><path d="M21 12a9 9 0 0 0-9-9"></path></svg></sc-if>
+{{submitLabel}}
+<sc-if value="{{notLoading}}" hint-placeholder-val="{{ true }}"><svg class="ic arr" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px; stroke-width: 2.2"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></sc-if>
+</button>
+</form>
+
+<div style="display: flex; align-items: center; gap: 14px; color: var(--muted); font: 500 11px 'Geist Mono', monospace; letter-spacing: .14em"><div style="flex: 1; height: 1px; background: var(--line)"></div>{{t.or}}<div style="flex: 1; height: 1px; background: var(--line)"></div></div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<button type="button" class="tc-ghost" onClick="{{passkey}}" style="height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: var(--text); font: 600 14px Inter, sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px"><path d="M12 11v4M8.6 7.6A5 5 0 0 1 17 11v1.5M7 14.5V11a5 5 0 0 1 .3-1.7M10 21a8 8 0 0 0 2-5.5M14.6 20.5c.6-1.5.9-3.3.9-5.5V14M4 13v-2a8 8 0 0 1 13.5-5.8M20 11v1"></path></svg>{{t.passkey}}</button>
+<button type="button" class="tc-ghost" onClick="{{sendLink}}" style="height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: var(--text); font: 600 14px Inter, sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"></path></svg>{{t.link}}</button>
+</div>
+
+<div style="font-size: 14px; color: var(--muted); line-height: 1.5; text-align: center">{{t.help}} <a href="https://wa.me/31685352412">{{t.wa}}</a></div>
+</div>
+</sc-if>
+</section>
+
+<footer class="tc-hide" style="grid-column: 1 / -1; display: flex; align-items: center; gap: 24px; font: 500 11px 'Geist Mono', monospace; letter-spacing: .12em; color: var(--muted)">
+<span style="flex: none">{{t.partners}}</span>
+<div style="flex: 1; min-width: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)">
+<div class="marq" style="font: 600 13px Unbounded, sans-serif; letter-spacing: .1em; color: var(--text); opacity: .55">
+<span>AMAZON</span><span>◆</span><span>FEDEX</span><span>◆</span><span>DPD</span><span>◆</span><span>GLS</span><span>◆</span><span>TRANSMISSION</span><span>◆</span><span>STRUNIX TECH</span><span>◆</span>
+<span>AMAZON</span><span>◆</span><span>FEDEX</span><span>◆</span><span>DPD</span><span>◆</span><span>GLS</span><span>◆</span><span>TRANSMISSION</span><span>◆</span><span>STRUNIX TECH</span><span>◆</span>
+</div>
+</div>
+<span style="flex: none">© 2026 · KVK 84820667</span>
+</footer>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Start state"},"locale":{"editor":"enum","options":["en","nl"],"default":"en","section":"Start state"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  strings() { return {
+  en: {
+    portal: 'MANAGEMENT PORTAL', eyebrow: '1 TEAM · 1 MISSION · AMSTERDAM',
+    line1: 'One team.', line2: 'One mission.',
+    sub: 'Drivers, placements and paperwork for every route out of Poortland, together in one system.',
+    stat1: 'drivers placed', stat2: 'years active', stat3: 'reachable',
+    kicker: 'SIGN IN', title: 'Welcome back', lead: 'Sign in to keep Team Cargo moving.',
+    email: 'Work email', password: 'Password',
+    show: 'Show password', hide: 'Hide password', caps: 'Caps Lock is on',
+    remember: 'Keep me signed in', forgot: 'Forgot password?',
+    signin: 'Sign in', signing: 'Signing in…', or: 'OR', passkey: 'Passkey', link: 'Email link',
+    help: 'Trouble signing in?', wa: 'WhatsApp us',
+    errEmail: 'Enter a valid email address.', errPw: 'Enter your password.',
+    doneTitle: 'You’re in', doneSub: 'Opening your dashboard…', back: 'Back to sign in',
+    partners: 'PARTNERS', langLabel: 'Language', toDark: 'Switch to dark mode', toLight: 'Switch to light mode',
+    sent: (e) => 'If an account exists for ' + e + ', a sign-in link is on its way.',
+    reset: (e) => 'If an account exists for ' + e + ', we sent reset instructions.',
+    pk: 'Follow the prompt on your device to use your passkey.'
+  },
+  nl: {
+    portal: 'BEHEERPORTAAL', eyebrow: '1 TEAM · 1 MISSIE · AMSTERDAM',
+    line1: 'Eén team.', line2: 'Eén missie.',
+    sub: 'Chauffeurs, plaatsingen en papierwerk voor elke route vanuit Poortland, samen in één systeem.',
+    stat1: 'chauffeurs geplaatst', stat2: 'jaar actief', stat3: 'bereikbaar',
+    kicker: 'INLOGGEN', title: 'Welkom terug', lead: 'Log in en houd Team Cargo in beweging.',
+    email: 'Zakelijk e-mailadres', password: 'Wachtwoord',
+    show: 'Wachtwoord tonen', hide: 'Wachtwoord verbergen', caps: 'Caps Lock staat aan',
+    remember: 'Ingelogd blijven', forgot: 'Wachtwoord vergeten?',
+    signin: 'Inloggen', signing: 'Bezig met inloggen…', or: 'OF', passkey: 'Passkey', link: 'Inloglink',
+    help: 'Problemen met inloggen?', wa: 'Stuur ons een WhatsApp',
+    errEmail: 'Voer een geldig e-mailadres in.', errPw: 'Voer je wachtwoord in.',
+    doneTitle: 'Je bent binnen', doneSub: 'Je dashboard wordt geopend…', back: 'Terug naar inloggen',
+    partners: 'PARTNERS', langLabel: 'Taal', toDark: 'Schakel naar donkere modus', toLight: 'Schakel naar lichte modus',
+    sent: (e) => 'Als er een account bestaat voor ' + e + ', is er een inloglink onderweg.',
+    reset: (e) => 'Als er een account bestaat voor ' + e + ', hebben we herstelinstructies gestuurd.',
+    pk: 'Volg de melding op je apparaat om je passkey te gebruiken.'
+  }
+  }; }
+  constructor(props) {
+    super(props);
+    this.state = { email: '', password: '', showPw: false, remember: true, loading: false, done: false, caps: false, errs: {}, notice: null, clock: this.time() };
+  }
+  time() {
+    try { return new Date().toLocaleTimeString('nl-NL', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  componentDidMount() { this._c = setInterval(() => this.setState({ clock: this.time() }), 15000); }
+  componentWillUnmount() { clearTimeout(this._t); clearInterval(this._c); }
+  validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()); }
+  renderVals() {
+    const s = this.state;
+    const theme = s.theme ?? this.props.theme ?? 'light';
+    const locale = s.locale ?? this.props.locale ?? 'en';
+    const S = this.strings();
+    const t = S[locale] || S.en;
+    const isDark = theme === 'dark';
+    const isEn = locale === 'en';
+    const em = s.email.trim();
+    const notice = s.notice === 'sent' ? t.sent(em) : s.notice === 'reset' ? t.reset(em) : s.notice === 'pk' ? t.pk : null;
+    const checkEmail = () => {
+      if (!this.validEmail(s.email)) { this.setState({ errs: { email: true }, notice: null }); return false; }
+      return true;
+    };
+    return {
+      t, clock: s.clock, isDark, isLight: !isDark, themeClass: isDark ? 'dark' : '',
+      themeLabel: isDark ? t.toLight : t.toDark,
+      isEn, isNl: !isEn, langX: isEn ? 'translateX(0)' : 'translateX(46px)',
+      setEn: () => this.setState({ locale: 'en' }),
+      setNl: () => this.setState({ locale: 'nl' }),
+      toggleTheme: () => this.setState({ theme: isDark ? 'light' : 'dark' }),
+      email: s.email, password: s.password,
+      onEmail: (e) => this.setState({ email: e.target.value, errs: { ...s.errs, email: false } }),
+      onPw: (e) => this.setState({ password: e.target.value, errs: { ...s.errs, pw: false } }),
+      onPwKey: (e) => { const c = !!(e.getModifierState && e.getModifierState('CapsLock')); if (c !== s.caps) this.setState({ caps: c }); },
+      caps: s.caps,
+      emailError: s.errs.email ? t.errEmail : null, emailInvalid: !!s.errs.email,
+      pwError: s.errs.pw ? t.errPw : null, pwInvalid: !!s.errs.pw,
+      emailBorder: s.errs.email ? 'var(--err)' : 'var(--line)',
+      pwBorder: s.errs.pw ? 'var(--err)' : 'var(--line)',
+      showPw: s.showPw, hidePw: !s.showPw, pwType: s.showPw ? 'text' : 'password',
+      pwToggleLabel: s.showPw ? t.hide : t.show,
+      togglePw: () => this.setState({ showPw: !s.showPw }),
+      remember: s.remember, toggleRemember: () => this.setState({ remember: !s.remember }),
+      loading: s.loading, notLoading: !s.loading, submitLabel: s.loading ? t.signing : t.signin,
+      done: s.done, notDone: !s.done, notice,
+      submit: (e) => {
+        e.preventDefault();
+        const errs = { email: !this.validEmail(s.email), pw: !s.password };
+        if (errs.email || errs.pw) { this.setState({ errs, notice: null }); return; }
+        this.setState({ loading: true, errs: {}, notice: null });
+        clearTimeout(this._t);
+        this._t = setTimeout(() => this.setState({ loading: false, done: true }), 1400);
+      },
+      reset: () => this.setState({ done: false, password: '' }),
+      passkey: () => this.setState({ errs: {}, notice: 'pk' }),
+      sendLink: () => { if (checkEmail()) this.setState({ errs: {}, notice: 'sent' }); },
+      forgot: (e) => { e.preventDefault(); if (checkEmail()) this.setState({ errs: {}, notice: 'reset' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

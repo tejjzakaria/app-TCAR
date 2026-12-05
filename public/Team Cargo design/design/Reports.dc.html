@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reports · Team Cargo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&amp;family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+.tc{--bg:#E8EFE6;--text:#0F1712;--text2:#2C3830;--muted:#4F5B53;--faint:#69756D;--line:rgba(15,23,18,.12);--line-strong:rgba(15,23,18,.22);--row-line:rgba(15,23,18,.07);--head:rgba(255,255,255,.35);--glass:rgba(255,255,255,.56);--glass-line:rgba(255,255,255,.75);--glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 24px 50px -28px rgba(6,40,20,.32);--side-bg:linear-gradient(180deg,rgba(255,255,255,.62),rgba(240,247,238,.56));--menu:rgba(255,255,255,.94);--field:rgba(255,255,255,.55);--chip:rgba(15,23,18,.06);--hover:rgba(255,255,255,.55);--sel:#FFFFFF;--sel-row:rgba(255,255,255,.6);--track:rgba(15,23,18,.07);--green:#00773C;--btn:#00773C;--btn-h:#00602F;--bar:#00843F;--brand:#063A1F;--tint:rgba(0,132,63,.1);--dot-ring:#FFFFFF;--ok-bg:#DFF3E5;--ok:#0B5B30;--ok-line:#BFE3CB;--warn-bg:#FEF0C7;--warn:#93370D;--warn-line:#F0D99A;--crit-bg:#FEE4E2;--crit:#B42318;--crit-line:#F2C7C2;--info-bg:#E3ECFB;--info:#1D4F91;--water:#CFE2D3;--canal:#B9D0BF;--road:#AFC6B5;--route:rgba(0,119,60,.22);--flow:#00843F;--dot:#00A651;--grid:rgba(10,60,30,.055);color-scheme:light}
+.tc.dark{--bg:#060B08;--text:#EEF2EF;--text2:#CBD4CE;--muted:#9AA59E;--faint:#7E8B83;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.2);--row-line:rgba(255,255,255,.06);--head:rgba(255,255,255,.03);--glass:rgba(16,24,19,.58);--glass-line:rgba(255,255,255,.08);--glass-sh:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -30px rgba(0,0,0,.85);--side-bg:linear-gradient(180deg,rgba(20,30,24,.66),rgba(14,24,18,.6));--menu:rgba(18,27,21,.96);--field:rgba(255,255,255,.05);--chip:rgba(255,255,255,.07);--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.14);--sel-row:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--green:#62D274;--btn:#17793D;--btn-h:#1E8A47;--bar:#37B34A;--brand:#1E5A36;--tint:rgba(55,179,74,.16);--dot-ring:#101813;--ok-bg:rgba(55,179,74,.16);--ok:#8BE29A;--ok-line:rgba(55,179,74,.35);--warn-bg:rgba(245,180,60,.14);--warn:#F5C26B;--warn-line:rgba(245,180,60,.35);--crit-bg:rgba(255,107,94,.15);--crit:#FF9A8F;--crit-line:rgba(255,107,94,.35);--info-bg:rgba(120,160,255,.15);--info:#A9C1FF;--water:#0B1A11;--canal:#163020;--road:#1F3D29;--route:rgba(55,179,74,.22);--flow:#37B34A;--dot:#8CF59C;--grid:rgba(120,255,160,.045);color-scheme:dark}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--glass-line);box-shadow:var(--glass-sh)}
+.nv{transition:background .2s,transform .2s}.nv:hover{background:var(--hover)!important;transform:translateX(2px)}
+.lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}.lift:hover{transform:translateY(-3px)}
+.qa:hover{filter:brightness(1.04)}.mi{transition:background .15s}.mi:hover{background:var(--chip)}
+@keyframes mo{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}.menu{animation:mo .18s cubic-bezier(.2,.7,.2,1) both;transform-origin:top right}
+.flow{stroke-dasharray:4 10;animation:af 2.6s linear infinite}@keyframes af{to{stroke-dashoffset:-140}}
+.mover{stroke-dasharray:.001 99.999;animation:am 8s linear infinite;filter:drop-shadow(0 0 5px var(--dot))}@keyframes am{to{stroke-dashoffset:-100}}
+@keyframes ri{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:ri .6s cubic-bezier(.2,.7,.2,1) both}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.1s}main>:nth-child(n+4){animation-delay:.15s}
+@media (prefers-reduced-motion:reduce){main>*,.flow,.mover,.menu{animation:none!important}}
+@media (max-width:900px){.side{display:none!important}}
+body{margin:0}
+.app *{box-sizing:border-box}
+.app a{color:var(--green);text-decoration:none;font-weight:600}.app a:hover{text-decoration:underline}
+.app button:focus-visible,.app a:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav:hover{background:var(--chip)!important;text-decoration:none!important}
+.hov:hover{background:var(--hover)}.btn2:hover{background:var(--hover)!important}.btn1:hover{background:var(--btn-h)!important}
+.bar{transition:opacity .15s}.bar:hover{opacity:.75}.dot{transition:transform .15s}.dot:hover{transform:translate(-50%,-50%) scale(1.5)!important}
+@media (max-width:1100px){.g2{grid-template-columns:minmax(0,1fr)!important}}
+@media (max-width:900px){.side{display:none!important}}
+</style>
+</helmet>
+<div class="app tc {{themeClass}}" style="position: relative; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif">
+<dc-import name="Backdrop" hint-size="100%,100vh"></dc-import>
+<div style="position: relative; height: 100%; display: flex; gap: 16px; padding: 16px">
+<dc-import name="Sidebar" active="reports" hint-size="248px,868px"></dc-import>
+<main style="flex: 1 1 auto; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 8px 0">
+<dc-import name="Topbar" eyebrow="INSIGHTS" heading="Reports" hint-size="100%,76px"></dc-import>
+<div class="tiles" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">280</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Placed in 2026</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">10 days</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Application to placement <span style="font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: #E6F6B0; color: #2E4304">Nov</span></div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">86%</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Still working after 90 days</div></div></div>
+<div class="glass lift" style="border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px"><svg viewBox="0 0 28 28" aria-hidden="true" style="width: 28px; height: 28px; flex: none"><path d="M14 2L26 9L14 16L2 9Z" fill="#37B34A"></path><path d="M2 9L14 16V27L2 20Z" fill="#006838"></path><path d="M26 9L14 16V27L26 20Z" fill="#009345"></path></svg><div style="min-width: 0"><div style="font: 700 24px Unbounded, sans-serif; letter-spacing: -.03em; color: var(--text)">412</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px">Active drivers <span style="font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: #E6F6B0; color: #2E4304">+94</span></div></div></div>
+</div>
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<div role="group" aria-label="Period" style="display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--chip)">
+<button type="button" onClick="{{setYtd}}" aria-pressed="{{isYtd}}" style="height: 36px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer; font: 600 13px Inter, sans-serif; color: var(--text); background: {{ytdBg}}">2026 so far</button>
+<button type="button" onClick="{{setQ4}}" aria-pressed="{{isQ4}}" style="height: 36px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer; font: 600 13px Inter, sans-serif; color: var(--text); background: {{q4Bg}}">Last 6 months</button>
+</div>
+<label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); font-size: 13px; color: var(--muted)">Partner
+<select style="border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: var(--text)"><option>All partners</option><option>Amazon</option><option>DPD</option><option>FedEx</option><option>GLS</option><option>Transmission</option></select></label>
+</div>
+<button type="button" class="btn2" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); font: 600 13px Inter, sans-serif; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 8px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>Download PDF</button>
+</div>
+
+<div class="g2" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Drivers placed per month</h2><span style="font: 700 18px Unbounded, sans-serif">{{placedSum}}</span></div>
+<div style="position: relative; height: 210px; padding-left: 28px">
+<sc-for list="{{ticks40}}" as="tk" hint-placeholder-count="5"><div style="position: absolute; left: 28px; right: 0; bottom: {{tk.b}}; border-top: 1px solid var(--row-line)"><span style="position: absolute; left: -28px; top: -8px; font: 400 11px 'Geist Mono', monospace; color: var(--faint)">{{tk.v}}</span></div></sc-for>
+<div style="position: absolute; left: 28px; right: 0; top: 0; bottom: 0; display: flex; align-items: flex-end; gap: 10px">
+<sc-for list="{{placed}}" as="m" hint-placeholder-count="11"><div title="{{m.tip}}" style="flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center"><sc-if value="{{m.last}}" hint-placeholder-val="{{ false }}"><span style="font: 600 12px Inter, sans-serif; margin-bottom: 4px">{{m.v}}</span></sc-if><div class="bar" style="width: 100%; max-width: 32px; height: {{m.h}}; border-radius: 4px 4px 0 0; background: var(--bar)"></div></div></sc-for>
+</div>
+</div>
+<div style="display: flex; gap: 10px; padding-left: 28px"><sc-for list="{{placed}}" as="m" hint-placeholder-count="11"><div style="flex: 1; text-align: center; font: 400 11px 'Geist Mono', monospace; color: var(--faint)">{{m.m}}</div></sc-for></div>
+</section>
+
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Days from application to placement</h2><span style="font-size: 13px; color: var(--ok); font-weight: 600">Faster by {{daysGain}} days</span></div>
+<div style="position: relative; height: 210px; margin-left: 28px">
+<sc-for list="{{ticksDays}}" as="tk" hint-placeholder-count="3"><div style="position: absolute; left: 0; right: 0; bottom: {{tk.b}}; border-top: 1px solid var(--row-line)"><span style="position: absolute; left: -28px; top: -8px; font: 400 11px 'Geist Mono', monospace; color: var(--faint)">{{tk.v}}</span></div></sc-for>
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible"><path d="{{daysPath}}" style="fill: none; stroke: var(--bar); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round"></path></svg>
+<sc-for list="{{daysPts}}" as="p" hint-placeholder-count="11"><div class="dot" title="{{p.tip}}" style="position: absolute; left: {{p.x}}; top: {{p.y}}; width: 10px; height: 10px; border-radius: 50%; background: var(--bar); box-shadow: 0 0 0 2px var(--dot-ring); transform: translate(-50%, -50%)"></div></sc-for>
+<span style="position: absolute; right: -4px; top: {{daysLastY}}; transform: translate(0, -160%); font: 600 12px Inter, sans-serif">{{daysLast}} days</span>
+</div>
+<div style="display: flex; justify-content: space-between; margin-left: 28px"><sc-for list="{{daysPts}}" as="p" hint-placeholder-count="11"><span style="font: 400 11px 'Geist Mono', monospace; color: var(--faint); width: 0; display: flex; justify-content: center">{{p.m}}</span></sc-for></div>
+</section>
+
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div><h2 style="margin: 0; font-size: 15px; font-weight: 600">Still working after 90 days</h2><div style="font-size: 13px; color: var(--muted); margin-top: 4px">Share of drivers placed in 2026, by partner</div></div>
+<div style="display: flex; flex-direction: column; gap: 14px; margin-top: 4px">
+<sc-for list="{{retention}}" as="r" hint-placeholder-count="5">
+<div title="{{r.tip}}" style="display: grid; grid-template-columns: 110px minmax(0, 1fr) 44px; align-items: center; gap: 12px; font-size: 14px">
+<span style="font-weight: 500">{{r.name}}</span>
+<div style="height: 12px; border-radius: 99px; background: var(--chip)"><div class="bar" style="height: 12px; border-radius: 99px; background: var(--bar); width: {{r.w}}"></div></div>
+<span style="font-weight: 600; text-align: right; font-variant-numeric: tabular-nums">{{r.v}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section style="border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-sh); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Active drivers at month end</h2><span style="font-size: 13px; color: var(--ok); font-weight: 600">+{{activeGain}} in this period</span></div>
+<div style="position: relative; height: 170px; margin-left: 28px">
+<sc-for list="{{ticksAct}}" as="tk" hint-placeholder-count="3"><div style="position: absolute; left: 0; right: 0; bottom: {{tk.b}}; border-top: 1px solid var(--row-line)"><span style="position: absolute; left: -28px; top: -8px; font: 400 11px 'Geist Mono', monospace; color: var(--faint)">{{tk.v}}</span></div></sc-for>
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible"><path d="{{actPath}}" style="fill: none; stroke: var(--bar); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round"></path></svg>
+<sc-for list="{{actPts}}" as="p" hint-placeholder-count="12"><div class="dot" title="{{p.tip}}" style="position: absolute; left: {{p.x}}; top: {{p.y}}; width: 10px; height: 10px; border-radius: 50%; background: var(--bar); box-shadow: 0 0 0 2px var(--dot-ring); transform: translate(-50%, -50%)"></div></sc-for>
+<span style="position: absolute; right: -4px; top: {{actLastY}}; transform: translate(0, -160%); font: 600 12px Inter, sans-serif">{{actLast}}</span>
+</div>
+<div style="display: flex; justify-content: space-between; margin-left: 28px"><sc-for list="{{actPts}}" as="p" hint-placeholder-count="12"><span style="font: 400 11px 'Geist Mono', monospace; color: var(--faint); width: 0; display: flex; justify-content: center">{{p.m}}</span></sc-for></div>
+</section>
+
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return Object.assign({ themeClass: (this.props.theme ?? 'light') === 'dark' ? 'dark' : '' }, this._vals()); }
+  constructor(props) { super(props); this.state = { p: 'ytd' }; }
+  line(data, lo, hi, unit) {
+    const n = data.length;
+    const pts = data.map(([m, v], i) => {
+      const x = n === 1 ? 50 : i / (n - 1) * 100;
+      const y = 100 - (v - lo) / (hi - lo) * 100;
+      return { m: m[0], x: x.toFixed(2) + '%', y: y.toFixed(2) + '%', rx: x, ry: y, tip: m + ' 2026: ' + v + unit };
+    });
+    const path = pts.map((p, i) => (i ? 'L' : 'M') + p.rx.toFixed(2) + ' ' + p.ry.toFixed(2)).join(' ');
+    return { pts, path };
+  }
+  _vals() {
+    const s = this.state;
+    const cut = (a) => s.p === 'ytd' ? a : a.slice(-6);
+    const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const placedRaw = cut([18, 21, 24, 19, 26, 29, 33, 28, 25, 26, 31].map((v, i) => [M[i], v]));
+    const placed = placedRaw.map(([m, v], i) => ({ m: m.toUpperCase(), v, h: (v / 40 * 100) + '%', last: i === placedRaw.length - 1, tip: m + ' 2026: ' + v + ' drivers placed' }));
+    const daysRaw = cut([16, 15, 14, 15, 13, 12, 12, 13, 11, 11, 10].map((v, i) => [M[i], v]));
+    const d = this.line(daysRaw, 8, 18, ' days on average');
+    const actRaw = cut([318, 327, 336, 341, 352, 364, 377, 383, 389, 394, 400, 412].map((v, i) => [M[i], v]));
+    const a = this.line(actRaw, 300, 420, ' active drivers');
+    const ret = [['FedEx', 91], ['Amazon', 88], ['Transmission', 86], ['DPD', 84], ['GLS', 79]];
+    return {
+      isYtd: s.p === 'ytd', isQ4: s.p !== 'ytd', ytdBg: s.p === 'ytd' ? 'var(--sel)' : 'transparent', q4Bg: s.p !== 'ytd' ? 'var(--sel)' : 'transparent',
+      setYtd: () => this.setState({ p: 'ytd' }), setQ4: () => this.setState({ p: 'h2' }),
+      placed, placedSum: placed.reduce((t, m) => t + m.v, 0) + ' placed',
+      ticks40: [0, 10, 20, 30, 40].map((v) => ({ v, b: (v / 40 * 100) + '%' })),
+      daysPts: d.pts, daysPath: d.path, daysLast: daysRaw[daysRaw.length - 1][1], daysLastY: d.pts[d.pts.length - 1].y,
+      daysGain: daysRaw[0][1] - daysRaw[daysRaw.length - 1][1],
+      ticksDays: [8, 13, 18].map((v) => ({ v, b: ((v - 8) / 10 * 100) + '%' })),
+      actPts: a.pts, actPath: a.path, actLast: actRaw[actRaw.length - 1][1], actLastY: a.pts[a.pts.length - 1].y,
+      activeGain: actRaw[actRaw.length - 1][1] - actRaw[0][1],
+      ticksAct: [300, 360, 420].map((v) => ({ v, b: ((v - 300) / 120 * 100) + '%' })),
+      retention: ret.map(([name, v]) => ({ name, v: v + '%', w: v + '%', tip: name + ': ' + v + '% still working after 90 days' }))
+    };
+  }
+}
+</script>
+</body>
+</html>
