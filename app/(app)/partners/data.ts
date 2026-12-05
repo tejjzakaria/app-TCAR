@@ -5,13 +5,13 @@
  */
 
 import "server-only";
-import { addDays, daysBetween, todayIso } from "@/lib/dates";
+import { addDays, daysBetween, mondayOf, todayIso } from "@/lib/dates";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
-import { resolveWeek } from "../planning/week";
+import { loadCoverage } from "@/lib/planning/coverage";
 import type { Depot, Partner, PartnersData, ReqKey } from "./view";
 
 type PartnerRow = {
@@ -36,7 +36,6 @@ type RequestRow = {
   needed: number;
   filled: number;
 };
-type RosterRow = { depot_id: string; needed: number; filled: number };
 
 /** Badge for a depot's next request that still has drivers to find. */
 function requestState(requests: RequestRow[], today: string, t: Messages<"partners">, f: Formatters): { req: string; st: ReqKey } {
@@ -58,30 +57,21 @@ export async function loadPartners(): Promise<PartnersData> {
   const today = todayIso();
   const [t, f] = await Promise.all([getT("partners"), getFormat()]);
 
-  const [partnersRes, depotsRes, placementsRes, requestsRes, nav] = await Promise.all([
+  const [partnersRes, depotsRes, placementsRes, requestsRes, roster] = await Promise.all([
     supabase.from("partners").select("id, name, mono, account_manager, contract_renews_on").order("sort"),
     supabase.from("depots").select("id, partner_id, city, district, shift_times, shift_window, contact").order("sort"),
     // Placements running today. A driver can hold several, one per partner depot.
     supabase.from("placements").select("driver_id, depot_id").lte("starts_on", today).or(`ends_on.is.null,ends_on.gte.${today}`),
     supabase.from("partner_requests").select("depot_id, starts_on, needed, filled").gte("starts_on", today).order("starts_on"),
-    // Fill rate uses the same roster week the Planning page opens on.
-    resolveWeek(supabase, "roster_days", "day", today, null, "upcoming"),
+    // Fill rate: planned against needed drivers this week (the week the Planning page opens on).
+    loadCoverage(supabase, mondayOf(today), addDays(mondayOf(today), 6)).catch((e: Error) => e),
   ]);
   if (partnersRes.error) throw new Error(t.errors.loadPartners(partnersRes.error.message));
   if (depotsRes.error) throw new Error(t.errors.loadDepots(depotsRes.error.message));
   if (placementsRes.error) throw new Error(t.errors.loadPlacements(placementsRes.error.message));
   if (requestsRes.error) throw new Error(t.errors.loadRequests(requestsRes.error.message));
 
-  let roster: RosterRow[] = [];
-  if (nav) {
-    const { data, error } = await supabase
-      .from("roster_days")
-      .select("depot_id, needed, filled")
-      .gte("day", nav.week)
-      .lte("day", addDays(nav.week, 6));
-    if (error) throw new Error(t.errors.loadRoster(error.message));
-    roster = (data ?? []) as RosterRow[];
-  }
+  if (roster instanceof Error) throw new Error(t.errors.loadRoster(roster.message));
 
   const partnerRows = (partnersRes.data ?? []) as PartnerRow[];
   const depotRows = (depotsRes.data ?? []) as DepotRow[];
@@ -107,9 +97,9 @@ export async function loadPartners(): Promise<PartnersData> {
     let needed = 0;
     let filled = 0;
     for (const r of roster) {
-      if (!depotIds.has(r.depot_id)) continue;
+      if (!depotIds.has(r.depotId)) continue;
       needed += r.needed;
-      filled += r.filled;
+      filled += Math.min(r.planned, r.needed);
     }
     const fillPct = needed > 0 ? Math.round((filled / needed) * 100) : null;
     return {

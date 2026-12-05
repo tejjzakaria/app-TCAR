@@ -6,10 +6,11 @@
  */
 
 import { NOTIFS, type NotifKey } from "@/app/(app)/settings/config";
-import { addDays, eur, todayIso } from "@/lib/dates";
+import { addDays, eur, mondayOf, todayIso } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
 import type { AppNotification, NotificationKind, ShellData } from "@/lib/notifications";
 import { may, type AreaKey, type Level } from "@/lib/access";
+import { loadCoverage } from "@/lib/planning/coverage";
 import { requireUser } from "@/lib/supabase/server";
 
 /** Who gets which kind: people who can act on it (full access gets all). */
@@ -70,13 +71,13 @@ export async function shellContext(): Promise<ShellData> {
           .order("created_at", { ascending: false })
           .limit(30)
       : skip,
+    // Planned against needed drivers for today and the next two days (the Planning board).
     wants("shift")
-      ? supabase
-          .from("roster_days")
-          .select("depot_id, day, needed, filled, depot:depots(city, partner:partners(name))")
-          .gte("day", today)
-          .lte("day", addDays(today, 2))
-      : skip,
+      ? Promise.all([
+          loadCoverage(supabase, today, addDays(today, 2)),
+          supabase.from("depots").select("id, city, partner:partners(name)"),
+        ]).catch(() => null)
+      : null,
     wants("shift")
       ? supabase
           .from("partner_requests")
@@ -144,15 +145,17 @@ export async function shellContext(): Promise<ShellData> {
     const d = one(dep);
     return d ? `${one(d.partner)?.name ?? ""} ${d.city}`.trim() : t.aDepot;
   };
-  for (const r of (roster.data ?? []) as unknown as { depot_id: string; day: string; needed: number; filled: number; depot: DepotRef }[]) {
-    const open = r.needed - r.filled;
+  const [cover, depotList] = roster ?? [[], { data: null }];
+  const depotRef = new Map(((depotList.data ?? []) as unknown as ({ id: string } & NonNullable<DepotRef>)[]).map((d) => [d.id, d]));
+  for (const r of cover) {
+    const open = r.needed - r.planned;
     if (open <= 0) continue;
     list.push({
-      key: `shift:${r.depot_id}:${r.day}`,
+      key: `shift:${r.depotId}:${r.day}`,
       kind: "shift",
-      title: t.shiftsOpen(open, where(r.depot)),
-      body: t.shiftsBody(f.weekdayDay(r.day), r.filled, r.needed),
-      href: "/planning",
+      title: t.shiftsOpen(open, where(depotRef.get(r.depotId) ?? null)),
+      body: t.shiftsBody(f.weekdayDay(r.day), r.planned, r.needed),
+      href: `/planning?week=${mondayOf(r.day)}`,
       at: at(addDays(r.day, -2)),
       tone: r.day === today ? "crit" : "warn",
     });
