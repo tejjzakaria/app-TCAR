@@ -5,6 +5,7 @@
  * Phone: +31682057991
  */
 
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { may } from "@/lib/access";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
@@ -385,4 +386,49 @@ export async function renewLink(driverId: string, monday: string): Promise<Actio
   if (error) return { ok: false, error: t.errors.save(error.message) };
   refresh();
   return { ok: true, token: (data as { token: string }).token };
+}
+
+// ── SMS ───────────────────────────────────────────────────────────────────
+
+export type TextKind = "ask" | "schedule";
+export type TextCount = { count: number; noPhone: number; configured: boolean };
+export type TextResult = { sent: number; failed: number; noPhone: number };
+
+/**
+ * Texts drivers their link through the send-links Edge Function (Twilio):
+ * "ask" for availability, "schedule" once the week is published. Without
+ * driver ids it texts everyone the kind is for. dryRun only counts.
+ */
+export async function textDrivers(
+  monday: string,
+  kind: TextKind,
+  driverIds: string[] | null,
+  dryRun: boolean,
+): Promise<ActionResult<{ result: TextCount | TextResult }>> {
+  const { supabase, t, denied } = await editor();
+  if (denied) return { ok: false, error: denied };
+  if (!isMonday(monday) || (kind !== "ask" && kind !== "schedule")) return { ok: false, error: t.errors.invalidDay };
+  if (driverIds !== null && (!Array.isArray(driverIds) || driverIds.length > 400 || !driverIds.every(isId)))
+    return { ok: false, error: t.errors.unknownDriver };
+
+  const { data, error } = await supabase.functions.invoke("send-links", {
+    body: { weekStart: monday, kind, driverIds: driverIds ?? undefined, dryRun },
+  });
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const res = error.context as Response;
+      const body = (await res.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+      if (body?.code === "setup") return { ok: false, error: t.sms.notSetUp };
+      if (body?.code === "unpublished") return { ok: false, error: t.sms.unpublished };
+      if (body?.code === "denied" || res.status === 403) return { ok: false, error: t.errors.notAllowed };
+      if (res.status === 401) return { ok: false, error: t.sms.session };
+      if (res.status === 404) return { ok: false, error: t.sms.notDeployed };
+      if (typeof body?.error === "string") return { ok: false, error: body.error };
+    }
+    return { ok: false, error: t.unreachable };
+  }
+  const d = data as { count?: number; noPhone?: number; configured?: boolean; sent?: number; failed?: unknown[] };
+  if (dryRun) return { ok: true, result: { count: d.count ?? 0, noPhone: d.noPhone ?? 0, configured: Boolean(d.configured) } };
+  refresh();
+  return { ok: true, result: { sent: d.sent ?? 0, failed: Array.isArray(d.failed) ? d.failed.length : 0, noPhone: d.noPhone ?? 0 } };
 }
