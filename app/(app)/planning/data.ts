@@ -5,100 +5,260 @@
  */
 
 import "server-only";
-import { addDays, todayIso } from "@/lib/dates";
+import { may } from "@/lib/access";
+import { addDays, mondayOf, todayIso } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
+import { isoWeekday } from "@/lib/planning/coverage";
 import { requireUser } from "@/lib/supabase/server";
-import { isoWeek, resolveWeek, weekRangeLabel } from "./week";
-import type { Day, Depot, OpenShift, PlanningData } from "./view";
+import type { PlanDay, PlanDepot, PlanDriver, PlanShift, PlanVehicle, PlanningData } from "./types";
+import { isoWeek, weekRangeLabel } from "./week";
 
-type DepotRow = {
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Documents a driver needs to drive; an expired one is a warning on the board. */
+export const DRIVING_DOCS = ["Driving licence", "ID card", "Residence permit"];
+
+const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
+
+type DepotRow = { id: string; city: string; partner_id: string; partner: { name: string; sort: number } | null; sort: number };
+type ShiftRow = {
   id: string;
-  city: string;
-  shift_window: string;
-  partner: { name: string } | null;
-};
-type RosterRow = {
-  depot_id: string;
   day: string;
-  needed: number;
-  filled: number;
+  depot_id: string;
+  driver_id: string;
+  route: string | null;
+  vehicle_id: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  note: string | null;
+  status: PlanShift["status"] | "cancelled";
+  updated_at: string;
 };
 
-/** Everything the Planning page shows for one roster week, read as the signed-in user. */
+/** Everything the Planning board shows for one week (Monday to Sunday). */
 export async function loadPlanning(requestedWeek: string | null): Promise<PlanningData> {
-  const { supabase } = await requireUser();
-  const today = todayIso();
+  const { supabase, user } = await requireUser();
   const [t, f] = await Promise.all([getT("planning"), getFormat()]);
+  const today = todayIso();
+  const monday = mondayOf(requestedWeek && ISO_DATE.test(requestedWeek) ? requestedWeek : today);
+  const sunday = addDays(monday, 6);
+  const fail = (what: string, e: { message: string } | null) => {
+    if (e) throw new Error(t.errors.load(what, e.message));
+  };
 
-  const [nav, depotsRes] = await Promise.all([
-    resolveWeek(supabase, "roster_days", "day", today, requestedWeek, "upcoming"),
-    supabase.from("depots").select("id, city, shift_window, partner:partners(name)").order("sort"),
+  const [
+    depotsRes,
+    standardRes,
+    daysRes,
+    shiftsRes,
+    placementsRes,
+    driversRes,
+    vansRes,
+    vehiclesRes,
+    docsRes,
+    availRes,
+    linksRes,
+    weekRes,
+  ] = await Promise.all([
+    supabase.from("depots").select("id, city, partner_id, sort, partner:partners(name, sort)"),
+    supabase.from("depot_week").select("depot_id, weekday, needed, starts_at, ends_at"),
+    supabase.from("roster_days").select("depot_id, day, needed, starts_at, ends_at, note").gte("day", monday).lte("day", sunday),
+    supabase
+      .from("plan_shifts")
+      .select("id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at")
+      .gte("day", monday)
+      .lte("day", sunday),
+    supabase
+      .from("placements")
+      .select("driver_id, depot_id, route, starts_on")
+      .lte("starts_on", sunday)
+      .or(`ends_on.is.null,ends_on.gte.${monday}`)
+      .order("starts_on"),
+    supabase.from("drivers").select("id, full_name, phone, status").order("full_name").limit(5000),
+    supabase
+      .from("vehicle_assignments")
+      .select("vehicle_id, driver_id, starts_on")
+      .not("driver_id", "is", null)
+      .lte("starts_on", sunday)
+      .or(`ends_on.is.null,ends_on.gte.${monday}`)
+      .order("starts_on"),
+    supabase.from("vehicles").select("id, plate, make, model, vehicle_class, apk_expires_on").eq("status", "Active").order("plate"),
+    supabase
+      .from("driver_documents")
+      .select("driver_id, doc_type, expires_on")
+      .in("doc_type", DRIVING_DOCS)
+      .not("expires_on", "is", null)
+      .lte("expires_on", sunday),
+    supabase.from("driver_availability").select("driver_id, day, available, source").gte("day", monday).lte("day", sunday),
+    // Only people who may edit Planning can read the links (Row Level Security).
+    supabase.from("availability_links").select("driver_id, token, answered_at, sent_at, note").eq("week_start", monday),
+    supabase.from("plan_weeks").select("published_at, published_by").eq("week_start", monday).maybeSingle(),
   ]);
-  if (depotsRes.error) throw new Error(t.errors.loadDepots(depotsRes.error.message));
-  const depotRows = (depotsRes.data ?? []) as unknown as DepotRow[];
+  fail("depots", depotsRes.error);
+  fail("standard week", standardRes.error);
+  fail("days", daysRes.error);
+  fail("shifts", shiftsRes.error);
+  fail("placements", placementsRes.error);
+  fail("drivers", driversRes.error);
+  fail("van assignments", vansRes.error);
+  fail("vehicles", vehiclesRes.error);
+  fail("documents", docsRes.error);
+  fail("availability", availRes.error);
+  fail("links", linksRes.error);
+  fail("week", weekRes.error);
 
-  if (!nav)
-    return {
-      week: null,
-      prevWeek: null,
-      nextWeek: null,
-      days: [],
-      depots: [],
-      openShifts: [],
-    };
-
-  const { data, error } = await supabase
-    .from("roster_days")
-    .select("depot_id, day, needed, filled")
-    .gte("day", nav.week)
-    .lte("day", addDays(nav.week, 6));
-  if (error) throw new Error(t.errors.loadRoster(error.message));
-
-  const dates = Array.from({ length: 7 }, (_, i) => addDays(nav.week, i));
-  const days: Day[] = dates.map((iso) => ({
-    iso,
-    d: f.weekday(iso).toUpperCase(),
-    n: +iso.slice(8, 10),
-  }));
-
-  const cell = new Map<string, [number, number]>();
-  for (const r of (data ?? []) as RosterRow[]) cell.set(`${r.depot_id}|${r.day}`, [r.needed, r.filled]);
-
-  const depots: Depot[] = depotRows.map((d) => ({
+  // ── Depots and their week ──
+  const depotRows = ((depotsRes.data ?? []) as unknown as DepotRow[]).sort(
+    (a, b) => (a.partner?.sort ?? 0) - (b.partner?.sort ?? 0) || a.sort - b.sort,
+  );
+  const standard = new Map<string, { needed: number; starts_at: string | null; ends_at: string | null }>();
+  for (const r of (standardRes.data ?? []) as {
+    depot_id: string;
+    weekday: number;
+    needed: number;
+    starts_at: string | null;
+    ends_at: string | null;
+  }[])
+    standard.set(`${r.depot_id}|${r.weekday}`, r);
+  const depots: PlanDepot[] = depotRows.map((d) => ({
     id: d.id,
-    name: d.partner?.name ?? d.city,
-    area: d.city,
-    w: dates.map((iso) => cell.get(`${d.id}|${iso}`) ?? [0, 0]),
+    partnerId: d.partner_id,
+    partner: d.partner?.name ?? d.city,
+    city: d.city,
+    standard: Array.from({ length: 7 }, (_, i) => {
+      const s = standard.get(`${d.id}|${i + 1}`);
+      return { needed: s?.needed ?? 0, startsAt: hhmm(s?.starts_at ?? null), endsAt: hhmm(s?.ends_at ?? null) };
+    }),
   }));
 
-  // Open shifts in day order, then depot order.
-  const openShifts: OpenShift[] = [];
-  dates.forEach((iso, i) => {
-    depotRows.forEach((d, j) => {
-      const [need, fill] = depots[j].w[i];
-      if (fill >= need) return;
-      openShifts.push({
-        key: `${d.id}-${i}`,
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const changed = new Map<string, { needed: number; starts_at: string | null; ends_at: string | null; note: string | null }>();
+  for (const r of (daysRes.data ?? []) as {
+    depot_id: string;
+    day: string;
+    needed: number;
+    starts_at: string | null;
+    ends_at: string | null;
+    note: string | null;
+  }[])
+    changed.set(`${r.depot_id}|${r.day}`, r);
+  const days: PlanDay[] = [];
+  for (const d of depots)
+    for (const day of dates) {
+      const c = changed.get(`${d.id}|${day}`);
+      const s = d.standard[isoWeekday(day) - 1];
+      days.push({
         depotId: d.id,
-        day: iso,
-        depot: d.partner ? `${d.partner.name} · ${d.city}` : d.city,
-        when: `${f.weekdayDay(iso)} · ${d.shift_window}`,
-        need,
-        fill,
+        day,
+        needed: c ? c.needed : s.needed,
+        startsAt: hhmm(c?.starts_at ?? null) ?? s.startsAt,
+        endsAt: hhmm(c?.ends_at ?? null) ?? s.endsAt,
+        note: c?.note ?? null,
+        changed: Boolean(c),
       });
-    });
-  });
+    }
+
+  // ── Shifts ──
+  const week = weekRes.data as { published_at: string | null; published_by: string | null } | null;
+  const publishedAt = week?.published_at ?? null;
+  const shiftRows = (shiftsRes.data ?? []) as ShiftRow[];
+  const since = (r: ShiftRow) => Boolean(publishedAt && r.updated_at > publishedAt);
+  const shifts: PlanShift[] = shiftRows
+    .filter((r) => r.status !== "cancelled")
+    .map((r) => ({
+      id: r.id,
+      day: r.day,
+      depotId: r.depot_id,
+      driverId: r.driver_id,
+      route: r.route,
+      vehicleId: r.vehicle_id,
+      startsAt: hhmm(r.starts_at),
+      endsAt: hhmm(r.ends_at),
+      note: r.note,
+      status: r.status as PlanShift["status"],
+      changedSincePublish: since(r),
+    }));
+
+  // ── Drivers ──
+  const placements = new Map<string, { depotId: string; route: string | null }[]>();
+  for (const p of (placementsRes.data ?? []) as { driver_id: string; depot_id: string; route: string | null }[]) {
+    const list = placements.get(p.driver_id) ?? [];
+    if (!list.some((x) => x.depotId === p.depot_id)) list.push({ depotId: p.depot_id, route: p.route });
+    placements.set(p.driver_id, list);
+  }
+  // The latest assignment wins when a van changed hands during the week.
+  const usualVan = new Map<string, string>();
+  for (const a of (vansRes.data ?? []) as { vehicle_id: string; driver_id: string }[]) usualVan.set(a.driver_id, a.vehicle_id);
+  const docs = new Map<string, { type: string; expiresOn: string }[]>();
+  for (const d of (docsRes.data ?? []) as { driver_id: string; doc_type: string; expires_on: string }[]) {
+    const list = docs.get(d.driver_id) ?? [];
+    list.push({ type: d.doc_type, expiresOn: d.expires_on });
+    docs.set(d.driver_id, list);
+  }
+  const avail = new Map<string, { a: Record<string, boolean>; s: Record<string, "Driver" | "Office"> }>();
+  for (const r of (availRes.data ?? []) as { driver_id: string; day: string; available: boolean; source: "Driver" | "Office" }[]) {
+    const v = avail.get(r.driver_id) ?? { a: {}, s: {} };
+    v.a[r.day] = r.available;
+    v.s[r.day] = r.source;
+    avail.set(r.driver_id, v);
+  }
+  const links = new Map<string, PlanDriver["link"]>();
+  for (const l of (linksRes.data ?? []) as {
+    driver_id: string;
+    token: string;
+    answered_at: string | null;
+    sent_at: string | null;
+    note: string | null;
+  }[])
+    links.set(l.driver_id, { token: l.token, answeredAt: l.answered_at, sentAt: l.sent_at, note: l.note });
+
+  const drivers: PlanDriver[] = ((driversRes.data ?? []) as { id: string; full_name: string; phone: string | null; status: string }[]).map(
+    (d) => ({
+      id: d.id,
+      name: d.full_name,
+      phone: d.phone,
+      status: d.status,
+      placements: placements.get(d.id) ?? [],
+      usualVehicleId: usualVan.get(d.id) ?? null,
+      documents: docs.get(d.id) ?? [],
+      availability: avail.get(d.id)?.a ?? {},
+      availabilitySource: avail.get(d.id)?.s ?? {},
+      link: links.get(d.id) ?? null,
+    }),
+  );
+
+  const vehicles: PlanVehicle[] = (
+    (vehiclesRes.data ?? []) as {
+      id: string;
+      plate: string;
+      make: string | null;
+      model: string | null;
+      vehicle_class: string | null;
+      apk_expires_on: string | null;
+    }[]
+  ).map((v) => ({
+    id: v.id,
+    plate: v.plate,
+    label: [v.make, v.model].filter(Boolean).join(" "),
+    vehicleClass: v.vehicle_class,
+    apkExpiresOn: v.apk_expires_on,
+  }));
 
   return {
     week: {
-      monday: nav.week,
-      label: t.weekLabel(isoWeek(nav.week)),
-      range: weekRangeLabel(nav.week, f),
+      monday,
+      label: t.weekLabel(isoWeek(monday)),
+      range: weekRangeLabel(monday, f),
+      days: dates.map((iso) => ({ iso, short: f.weekday(iso), n: +iso.slice(8, 10) })),
+      today,
+      publishedAt,
+      publishedBy: week?.published_by ?? null,
+      changesSincePublish: publishedAt ? shiftRows.filter(since).length : 0,
     },
-    prevWeek: nav.prev,
-    nextWeek: nav.next,
-    days,
     depots,
-    openShifts,
+    days,
+    shifts,
+    drivers,
+    vehicles,
+    canEdit: may(user, "planning", 2),
   };
 }

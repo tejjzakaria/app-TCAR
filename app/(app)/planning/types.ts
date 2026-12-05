@@ -1,0 +1,92 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+/** Data for the Planning board (loaded in ./data.ts, shown in ./view.tsx). */
+
+export type PlanDepot = {
+  id: string;
+  partnerId: string;
+  partner: string;
+  city: string;
+  /** Standard week: index 0 = Monday … 6 = Sunday. */
+  standard: { needed: number; startsAt: string | null; endsAt: string | null }[];
+};
+
+/** One depot on one day of the week. */
+export type PlanDay = {
+  depotId: string;
+  day: string;
+  needed: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  note: string | null;
+  /** True when the day was changed from the standard week. */
+  changed: boolean;
+};
+
+export type PlanShift = {
+  id: string;
+  day: string;
+  depotId: string;
+  driverId: string;
+  route: string | null;
+  vehicleId: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  note: string | null;
+  status: "planned" | "confirmed" | "no_show";
+  /** Changed after the week was published. */
+  changedSincePublish: boolean;
+};
+
+export type PlanDriver = {
+  id: string;
+  name: string;
+  phone: string | null;
+  status: string;
+  /** Depots the driver is placed at this week, with the usual route there. */
+  placements: { depotId: string; route: string | null }[];
+  /** Their current van (from the Fleet page). */
+  usualVehicleId: string | null;
+  /** Expired or expiring documents that matter for driving: type and expiry date. */
+  documents: { type: string; expiresOn: string }[];
+  /** Availability per day of the week: true, false, or missing (no answer). */
+  availability: Record<string, boolean>;
+  /** Who gave the answer per day. */
+  availabilitySource: Record<string, "Driver" | "Office">;
+  link: { token: string; answeredAt: string | null; sentAt: string | null; note: string | null } | null;
+};
+
+export type PlanVehicle = {
+  id: string;
+  plate: string;
+  label: string;
+  vehicleClass: string | null;
+  apkExpiresOn: string | null;
+};
+
+export type PlanWeek = {
+  monday: string;
+  label: string;
+  range: string;
+  days: { iso: string; short: string; n: number }[];
+  /** Today in the Netherlands; days before it are read-only. */
+  today: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  /** Shifts changed, added or cancelled since publishing. */
+  changesSincePublish: number;
+};
+
+export type PlanningData = {
+  week: PlanWeek;
+  depots: PlanDepot[];
+  days: PlanDay[];
+  shifts: PlanShift[];
+  drivers: PlanDriver[];
+  vehicles: PlanVehicle[];
+  canEdit: boolean;
+};
