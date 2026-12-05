@@ -1,0 +1,179 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import "server-only";
+import { daysBetween, todayIso } from "@/lib/dates";
+import { fetchAll } from "@/lib/fetch-all";
+import { requireUser } from "@/lib/supabase/server";
+import { pickRaw } from "@/lib/tables/types";
+import type { Assignment, DateState, FleetData, FuelCard, Vehicle } from "./view";
+
+/** A date this close (in days) counts as "due soon". */
+const SOON_DAYS = 30;
+
+type One<T> = T | null;
+
+/** Where a deadline such as the APK stands today. */
+export function dateState(iso: string | null, today: string): DateState {
+  if (!iso) return "none";
+  const left = daysBetween(today, iso);
+  if (left < 0) return "expired";
+  return left <= SOON_DAYS ? "soon" : "ok";
+}
+
+/** Everything the Fleet page shows, read as the signed-in user. */
+export async function loadFleet(): Promise<FleetData> {
+  const { supabase } = await requireUser();
+  const today = todayIso();
+
+  type VehicleRow = {
+    id: string;
+    plate: string;
+    make: string | null;
+    model: string | null;
+    vehicle_class: string | null;
+    build_year: number | null;
+    apk_expires_on: string | null;
+    rvv_permit_until: string | null;
+    ownership: string | null;
+    provider: string | null;
+    rent_per_month: number | null;
+    rent_until: string | null;
+    insurer: string | null;
+    status: string;
+    notes: string | null;
+  };
+  type AssignmentRow = {
+    id: string;
+    vehicle_id: string;
+    route: string | null;
+    starts_on: string;
+    ends_on: string | null;
+    driver: One<{ id: string; full_name: string }>;
+    depot: One<{ city: string; partner: One<{ name: string }> }>;
+  };
+  type CardRow = {
+    id: string;
+    provider: string | null;
+    card_last4: string | null;
+    issued_on: string | null;
+    returned_on: string | null;
+    status: string;
+    notes: string | null;
+    driver: One<{ id: string; full_name: string }>;
+    vehicle: One<{ plate: string }>;
+  };
+
+  const [vehicleRows, assignmentRows, cardRows] = await Promise.all([
+    fetchAll<VehicleRow>(
+      (from, to) =>
+        supabase
+          .from("vehicles")
+          .select(
+            "id, plate, make, model, vehicle_class, build_year, apk_expires_on, rvv_permit_until, ownership, provider, rent_per_month, rent_until, insurer, status, notes",
+          )
+          .order("plate")
+          .range(from, to),
+      "vehicles",
+    ),
+    fetchAll<AssignmentRow>(
+      (from, to) =>
+        supabase
+          .from("vehicle_assignments")
+          .select("id, vehicle_id, route, starts_on, ends_on, driver:drivers(id, full_name), depot:depots(city, partner:partners(name))")
+          .order("starts_on", { ascending: false })
+          .order("id")
+          .range(from, to),
+      "vehicle assignments",
+    ),
+    fetchAll<CardRow>(
+      (from, to) =>
+        supabase
+          .from("fuel_cards")
+          .select("id, provider, card_last4, issued_on, returned_on, status, notes, driver:drivers(id, full_name), vehicle:vehicles(plate)")
+          .order("id")
+          .range(from, to),
+      "fuel cards",
+    ),
+  ]);
+
+  const plateOf = new Map(vehicleRows.map((v) => [v.id, v.plate]));
+  const isCurrent = (a: { starts_on: string; ends_on: string | null }) => a.starts_on <= today && (!a.ends_on || a.ends_on >= today);
+  const where = (a: AssignmentRow) => (a.depot ? (a.depot.partner ? `${a.depot.partner.name} · ${a.depot.city}` : a.depot.city) : null);
+
+  const assignments: Assignment[] = assignmentRows.map((a) => ({
+    id: a.id,
+    plate: plateOf.get(a.vehicle_id) ?? "—",
+    driverId: a.driver?.id ?? null,
+    driver: a.driver?.full_name ?? null,
+    depot: where(a),
+    route: a.route,
+    startsOn: a.starts_on,
+    endsOn: a.ends_on,
+    current: isCurrent(a),
+    raw: pickRaw(a, ["route", "starts_on", "ends_on"]),
+  }));
+
+  const vehicles: Vehicle[] = vehicleRows.map((v) => {
+    // Everyone driving it now (a van can be shared), newest first.
+    const now = assignmentRows.filter((a) => a.vehicle_id === v.id && isCurrent(a));
+    return {
+      id: v.id,
+      plate: v.plate,
+      model: [v.make, v.model].filter(Boolean).join(" ") || null,
+      vehicleClass: v.vehicle_class,
+      buildYear: v.build_year,
+      apk: v.apk_expires_on,
+      apkState: v.status === "Active" ? dateState(v.apk_expires_on, today) : "none",
+      rvv: v.rvv_permit_until,
+      rvvState: v.status === "Active" ? dateState(v.rvv_permit_until, today) : "none",
+      ownership: v.ownership,
+      provider: v.provider,
+      rentPerMonth: v.rent_per_month === null ? null : Number(v.rent_per_month),
+      rentUntil: v.rent_until,
+      insurer: v.insurer,
+      status: v.status,
+      notes: v.notes,
+      drivers: now.filter((a) => a.driver).map((a) => ({ id: a.driver!.id, name: a.driver!.full_name })),
+      depot: now.map(where).find(Boolean) ?? null,
+      route: now.map((a) => a.route).find(Boolean) ?? null,
+      raw: pickRaw(v, [
+        "plate",
+        "make",
+        "model",
+        "vehicle_class",
+        "build_year",
+        "apk_expires_on",
+        "rvv_permit_until",
+        "ownership",
+        "provider",
+        "rent_per_month",
+        "rent_until",
+        "insurer",
+        "status",
+        "notes",
+      ]),
+    };
+  });
+
+  const fuelCards: FuelCard[] = cardRows
+    .map((c) => ({
+      id: c.id,
+      provider: c.provider,
+      last4: c.card_last4,
+      driverId: c.driver?.id ?? null,
+      driver: c.driver?.full_name ?? null,
+      plate: c.vehicle?.plate ?? null,
+      issuedOn: c.issued_on,
+      returnedOn: c.returned_on,
+      status: c.status,
+      notes: c.notes,
+      raw: pickRaw(c, ["provider", "card_last4", "issued_on", "returned_on", "status", "notes"]),
+    }))
+    .sort((a, b) => Number(a.status !== "Active") - Number(b.status !== "Active") || (a.driver ?? "~").localeCompare(b.driver ?? "~"));
+
+  return { vehicles, assignments, fuelCards };
+}
