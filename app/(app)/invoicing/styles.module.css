@@ -1,0 +1,37 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+/* Placeholder link rendered as a button: matches `.app a` hover. */
+.linkBtn:hover {
+  text-decoration: underline;
+}
+
+/* Upload: spinner and a light sweeping along the drop zone while the PDF is read. */
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.scan {
+  animation: scan 1.6s ease-in-out infinite;
+}
+@keyframes scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .scan {
+    animation-duration: 3s;
+  }
+}

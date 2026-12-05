@@ -1,0 +1,34 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { AreaGate } from "@/components/AreaGate";
+import { ICONS } from "@/components/Icon";
+import { PageSkeleton } from "@/components/PageSkeleton";
+import { loadInvoicing, loadStatements } from "./data";
+import { InvoicingView } from "./view";
+
+export const metadata: Metadata = { title: "Invoicing" };
+
+export default function InvoicingPage({ searchParams }: PageProps<"/invoicing">) {
+  return (
+    <Suspense fallback={<PageSkeleton eyebrow="ADMIN" heading="Invoicing" tiles={3} />}>
+      <AreaGate area="invoicing" eyebrow="ADMIN" heading="Invoicing" icon={ICONS.invoicing}>
+        <InvoicingLoader searchParams={searchParams} />
+      </AreaGate>
+    </Suspense>
+  );
+}
+
+async function InvoicingLoader({ searchParams }: Pick<PageProps<"/invoicing">, "searchParams">) {
+  const sp = await searchParams;
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+  const statementId = one(sp.statement);
+  const tab = one(sp.tab) === "statements" || statementId ? "statements" : "invoices";
+  const [invoicing, statements] = await Promise.all([loadInvoicing(), loadStatements(statementId)]);
+  return <InvoicingView {...invoicing} statements={statements} initialTab={tab} />;
+}
