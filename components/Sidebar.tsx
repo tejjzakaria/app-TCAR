@@ -28,7 +28,8 @@ type Item = {
   area?: AreaKey;
 };
 
-const GROUPS: { label: string; items: Item[] }[] = [
+/** Sections in order. A pinned section stays at the bottom while the others scroll. */
+const GROUPS: { label: string; items: Item[]; pinned?: boolean }[] = [
   {
     label: "OVERVIEW",
     items: [{ href: "/dashboard", label: "Dashboard", d: ICONS.dashboard }],
@@ -79,6 +80,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   },
   {
     label: "SYSTEM",
+    pinned: true,
     items: [
       { href: "/logs", label: "Logs", d: ICONS.logs, area: "logs" },
       { href: "/settings", label: "Settings", d: ICONS.settings },
@@ -143,6 +145,7 @@ export function Sidebar(props: SidebarProps) {
  */
 export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pathname: string | null }) {
   const navRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
   const placed = useRef(false);
   const folded = useSyncExternalStore(subscribeFolded, readFolded, () => NONE);
@@ -150,7 +153,9 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
   // While the sidebar loads (no user yet) every page but the log is listed.
   const visible = (it: Item) => !it.area || (user ? may(user, it.area) : it.area !== "logs");
   const isOn = (it: Item) => pathname !== null && (pathname === it.href || pathname.startsWith(it.href + "/"));
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
+  const shown = GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
+  const groups = shown.filter((g) => !g.pinned);
+  const pinned = shown.filter((g) => g.pinned).flatMap((g) => g.items);
   const activeGroup = groups.find((g) => g.items.some(isOn))?.label;
 
   // Going to a page in a folded section opens that section.
@@ -166,15 +171,17 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
   // One indicator bar that slides to the active link, and follows it while sections fold.
   useLayoutEffect(() => {
     const nav = navRef.current;
+    const list = listRef.current;
     const bar = barRef.current;
-    if (!nav || !bar) return;
+    if (!nav || !list || !bar) return;
     const place = (animate: boolean) => {
       const active = nav.querySelector<HTMLElement>('a[aria-current="page"]');
       if (!active || active.closest('[data-open="false"]')) {
         bar.style.opacity = "0";
         return;
       }
-      const top = active.getBoundingClientRect().top - nav.getBoundingClientRect().top + 11;
+      // The bar scrolls with the links, so measure from the top of the scrolled content.
+      const top = active.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop + 11;
       bar.style.transition = animate && placed.current ? "transform .5s var(--ease-spring), opacity .2s" : "opacity .2s";
       bar.style.transform = `translateY(${top}px)`;
       bar.style.opacity = "1";
@@ -182,9 +189,58 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
     };
     place(true);
     const ro = new ResizeObserver(() => place(false));
-    ro.observe(nav);
+    ro.observe(list);
     return () => ro.disconnect();
   }, [pathname, folded]);
+
+  /** One link. `mark`: draws its own indicator, for links outside the scrolling list. */
+  const navLink = (it: Item, mark = false) => {
+    const on = isOn(it);
+    return (
+      <Link
+        key={it.href}
+        href={it.href}
+        className="nv"
+        aria-current={on ? "page" : undefined}
+        style={{
+          position: "relative",
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          height: 40,
+          flex: "none",
+          padding: "0 12px",
+          borderRadius: 13,
+          textDecoration: "none",
+          fontSize: 14,
+          fontWeight: on ? 700 : 500,
+          color: on ? "var(--green)" : "var(--text2)",
+        }}
+      >
+        {mark && on && (
+          <span
+            aria-hidden="true"
+            style={{ position: "absolute", left: -2, top: 11, width: 4, height: 18, borderRadius: 4, background: "var(--bar)" }}
+          />
+        )}
+        <Icon d={it.d} style={{ color: on ? "var(--green)" : "var(--muted)" }} />
+        <span style={{ flex: 1 }}>{it.label}</span>
+        {it.badgeKey && counts[it.badgeKey] ? (
+          <span
+            style={{
+              font: `600 11px ${F.body}`,
+              padding: "2px 7px",
+              borderRadius: 99,
+              background: it.badgeBg ?? "var(--chip)",
+              color: it.badgeFg ?? "var(--text)",
+            }}
+          >
+            {counts[it.badgeKey]!.toLocaleString("en-US")}
+          </span>
+        ) : null}
+      </Link>
+    );
+  };
 
   return (
     <aside
@@ -198,7 +254,7 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
         display: "flex",
         flexDirection: "column",
         gap: 20,
-        overflowY: "auto",
+        overflow: "hidden",
         background: "var(--side-bg)",
         backdropFilter: "blur(28px) saturate(1.6)",
         WebkitBackdropFilter: "blur(28px) saturate(1.6)",
@@ -224,13 +280,27 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
         </span>
       </Link>
 
-      <nav ref={navRef} aria-label="Main" style={{ position: "relative", flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
+      {/* Only the sections scroll: the logo stays on top and the pinned links at the bottom.
+          The padding (cancelled by the margin) keeps the indicator bar and focus rings unclipped. */}
+      <nav
+        ref={navRef}
+        aria-label="Main"
+        className="side-scroll"
+        style={{
+          position: "relative",
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+          padding: "2px 2px 2px 4px",
+          margin: "-2px -2px -2px -4px",
+        }}
+      >
         <span
           ref={barRef}
           aria-hidden="true"
           style={{
             position: "absolute",
-            left: -2,
+            left: 2,
             top: 0,
             width: 4,
             height: 18,
@@ -240,109 +310,86 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
             transition: "transform .5s var(--ease-spring), opacity .2s",
           }}
         />
-        {groups.map((g) => {
-          const open = !folded.includes(g.label);
-          const id = `side-${g.label.toLowerCase()}`;
-          // While folded, the badges that ask for attention (not plain totals) show on its heading.
-          const hidden = open ? [] : g.items.filter((it) => it.badgeKey && it.badgeBg && counts[it.badgeKey]);
-          return (
-            <div key={g.label} style={{ display: "flex", flexDirection: "column" }}>
-              <button
-                type="button"
-                className="side-head"
-                onClick={() => toggle(g.label)}
-                aria-expanded={open}
-                aria-controls={id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: 26,
-                  margin: "0 4px 4px",
-                  padding: "0 8px",
-                  border: 0,
-                  borderRadius: 8,
-                  background: "transparent",
-                  font: `500 10px ${F.mono}`,
-                  letterSpacing: ".16em",
-                  color: "var(--muted)",
-                  cursor: "pointer",
-                  textAlign: "left",
-                }}
-              >
-                <span style={{ flex: 1 }}>{g.label}</span>
-                {hidden.map((it) => (
-                  <span
-                    key={it.href}
-                    title={it.label}
-                    style={{
-                      font: `600 10px ${F.body}`,
-                      letterSpacing: 0,
-                      padding: "1px 6px",
-                      borderRadius: 99,
-                      background: it.badgeBg,
-                      color: it.badgeFg,
-                    }}
-                  >
-                    {counts[it.badgeKey!]!.toLocaleString("en-US")}
-                  </span>
-                ))}
-                <Icon
-                  d={ICONS.chevronDown}
-                  size={13}
-                  strokeWidth={2.2}
-                  style={{ transition: "transform .25s", transform: open ? "none" : "rotate(-90deg)" }}
-                />
-              </button>
-              <div id={id} className="side-fold" data-open={open}>
-                <div inert={!open} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                  {g.items.map((it) => {
-                    const on = isOn(it);
-                    return (
-                      <Link
-                        key={it.href}
-                        href={it.href}
-                        className="nv"
-                        aria-current={on ? "page" : undefined}
-                        style={{
-                          position: "relative",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 12,
-                          height: 40,
-                          flex: "none",
-                          padding: "0 12px",
-                          borderRadius: 13,
-                          textDecoration: "none",
-                          fontSize: 14,
-                          fontWeight: on ? 700 : 500,
-                          color: on ? "var(--green)" : "var(--text2)",
-                        }}
-                      >
-                        <Icon d={it.d} style={{ color: on ? "var(--green)" : "var(--muted)" }} />
-                        <span style={{ flex: 1 }}>{it.label}</span>
-                        {it.badgeKey && counts[it.badgeKey] ? (
-                          <span
-                            style={{
-                              font: `600 11px ${F.body}`,
-                              padding: "2px 7px",
-                              borderRadius: 99,
-                              background: it.badgeBg ?? "var(--chip)",
-                              color: it.badgeFg ?? "var(--text)",
-                            }}
-                          >
-                            {counts[it.badgeKey]!.toLocaleString("en-US")}
-                          </span>
-                        ) : null}
-                      </Link>
-                    );
-                  })}
+        <div ref={listRef} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {groups.map((g) => {
+            const open = !folded.includes(g.label);
+            const id = `side-${g.label.toLowerCase()}`;
+            // While folded, the badges that ask for attention (not plain totals) show on its heading.
+            const hidden = open ? [] : g.items.filter((it) => it.badgeKey && it.badgeBg && counts[it.badgeKey]);
+            return (
+              <div key={g.label} style={{ display: "flex", flexDirection: "column" }}>
+                <button
+                  type="button"
+                  className="side-head"
+                  onClick={() => toggle(g.label)}
+                  aria-expanded={open}
+                  aria-controls={id}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    height: 26,
+                    margin: "0 4px 4px",
+                    padding: "0 8px",
+                    border: 0,
+                    borderRadius: 8,
+                    background: "transparent",
+                    font: `500 10px ${F.mono}`,
+                    letterSpacing: ".16em",
+                    color: "var(--muted)",
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <span style={{ flex: 1 }}>{g.label}</span>
+                  {hidden.map((it) => (
+                    <span
+                      key={it.href}
+                      title={it.label}
+                      style={{
+                        font: `600 10px ${F.body}`,
+                        letterSpacing: 0,
+                        padding: "1px 6px",
+                        borderRadius: 99,
+                        background: it.badgeBg,
+                        color: it.badgeFg,
+                      }}
+                    >
+                      {counts[it.badgeKey!]!.toLocaleString("en-US")}
+                    </span>
+                  ))}
+                  <Icon
+                    d={ICONS.chevronDown}
+                    size={13}
+                    strokeWidth={2.2}
+                    style={{ transition: "transform .25s", transform: open ? "none" : "rotate(-90deg)" }}
+                  />
+                </button>
+                <div id={id} className="side-fold" data-open={open}>
+                  <div inert={!open} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                    {g.items.map((it) => navLink(it))}
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </nav>
+
+      {pinned.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            marginTop: -8,
+            paddingTop: 10,
+            borderTop: "1px solid var(--row-line)",
+          }}
+        >
+          {pinned.map((it) => navLink(it, true))}
+        </div>
+      )}
     </aside>
   );
 }
