@@ -6,6 +6,7 @@
  */
 
 import { useState, type CSSProperties, type DragEvent } from "react";
+import { Icon, ICONS } from "@/components/Icon";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { DRAG_DRIVER, warnDot } from "./DriverPanel";
@@ -209,33 +210,59 @@ export function Board({
 /** A planned driver in a cell: short name, route and van. Drag it to move them. */
 function Chip({ shift, look, canEdit, onOpen }: { shift: PlanShift; look: Lookup; canEdit: boolean; onOpen: () => void }) {
   const t = useT("planning");
+  const f = useFormat();
   const driver = look.drivers.get(shift.driverId);
   const van = shift.vehicleId ? look.vehicles.get(shift.vehicleId) : undefined;
   const serious = shiftWarnings(shift, look).some(isSerious);
   const name = driver?.name ?? "—";
+  // Confirmed or no-show: settled under Confirm hours, so it no longer moves.
+  const settled = shift.status !== "planned";
+  const worked = shift.status === "confirmed" ? t.cell.worked(shift.worked ? f.num(shift.worked.hours, 2) : "?") : null;
+  const noShow = shift.status === "no_show";
+  const movable = canEdit && !settled;
   return (
     <button
       type="button"
-      draggable={canEdit}
+      draggable={movable}
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_SHIFT, shift.id);
         e.dataTransfer.effectAllowed = "move";
       }}
       onClick={onOpen}
-      aria-label={`${t.cell.shift(name)}${serious ? ` · ${t.cell.warning}` : ""}${shift.changedSincePublish ? ` · ${t.cell.changedSince}` : ""}`}
-      title={name}
-      style={{ ...chip, cursor: canEdit ? "grab" : "pointer" }}
+      aria-label={[
+        t.cell.shift(name),
+        serious && !settled ? t.cell.warning : null,
+        shift.changedSincePublish ? t.cell.changedSince : null,
+        worked,
+        noShow ? t.cell.noShow : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      title={worked ?? (noShow ? `${name} · ${t.cell.noShow}` : name)}
+      style={{ ...chip, cursor: movable ? "grab" : "pointer", opacity: noShow ? 0.7 : 1 }}
     >
       <span style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
-        {serious && <span aria-hidden="true" style={warnDot} />}
+        {worked && <Icon d={ICONS.check} size={12} strokeWidth={3} style={{ color: "var(--ok)" }} />}
+        {serious && !settled && <span aria-hidden="true" style={warnDot} />}
         {shift.changedSincePublish && <span aria-hidden="true" style={{ ...dot, background: "var(--info)" }} />}
-        <span style={{ fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span
+          style={{
+            fontSize: 12,
+            fontWeight: 600,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            textDecoration: noShow ? "line-through" : undefined,
+          }}
+        >
           {shortName(name)}
         </span>
       </span>
       <span style={{ display: "flex", gap: 6, font: `500 10.5px ${F.mono}`, color: "var(--muted)", minWidth: 0 }}>
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shift.route ?? t.cell.noRoute}</span>
-        <span style={{ marginLeft: "auto", flex: "none" }}>{van?.plate ?? t.cell.noVan}</span>
+        <span style={{ marginLeft: "auto", flex: "none", color: worked ? "var(--ok)" : noShow ? "var(--crit)" : undefined }}>
+          {shift.worked ? `${f.num(shift.worked.hours, 2)}h` : noShow ? t.cell.noShow : (van?.plate ?? t.cell.noVan)}
+        </span>
       </span>
     </button>
   );
