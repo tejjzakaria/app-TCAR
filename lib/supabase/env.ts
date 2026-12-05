@@ -1,0 +1,13 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+// Public Supabase settings, read from .env.local.
+// The publishable (anon) key is safe in the browser: Row Level Security
+// in the database decides what each signed-in user may read or change.
+export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+
+export const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
