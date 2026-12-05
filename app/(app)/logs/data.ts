@@ -34,7 +34,7 @@ const AREA_GROUPS: { key: keyof Messages<"logs">["groups"]; tables: string[] }[]
       "applications",
     ],
   },
-  { key: "work", tables: ["partners", "depots", "placements", "partner_requests", "roster_days"] },
+  { key: "work", tables: ["partners", "depots", "placements", "partner_requests", "roster_days", "depot_week", "plan_shifts", "plan_weeks"] },
   { key: "hours", tables: ["timesheets", "shifts"] },
   { key: "fleet", tables: ["vehicles", "vehicle_assignments", "fuel_cards"] },
   {
