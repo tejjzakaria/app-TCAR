@@ -33,5 +33,5 @@ export default function PlanningPage({ searchParams }: { searchParams: SearchPar
 async function PlanningLoader({ searchParams }: { searchParams: SearchParams }) {
   const { week } = await searchParams;
   const data = await loadPlanning(typeof week === "string" ? week : null);
-  return <PlanningView key={data.week?.monday ?? "none"} {...data} />;
+  return <PlanningView key={data.week.monday} {...data} />;
 }

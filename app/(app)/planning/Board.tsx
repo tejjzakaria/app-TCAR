@@ -1,0 +1,307 @@
+"use client";
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import { useState, type CSSProperties, type DragEvent } from "react";
+import { F } from "@/lib/fonts";
+import { useFormat, useT } from "@/lib/i18n/client";
+import { DRAG_DRIVER, warnDot } from "./DriverPanel";
+import { dayKey } from "./plan";
+import type { PlanDay, PlanShift, PlanningData } from "./types";
+import { depotName, isSerious, shiftWarnings, shortName, type Lookup } from "./warnings";
+
+/** Drag data for a planned shift moved to another cell. */
+const DRAG_SHIFT = "application/x-tc-shift";
+
+/**
+ * The week as a grid: a row per depot, a column per day. Each cell shows how
+ * many drivers are planned against how many are needed, the planned drivers,
+ * and a + to plan one more. Drivers can be dragged between cells.
+ */
+export function Board({
+  data,
+  look,
+  days,
+  onDay,
+  onAdd,
+  onShift,
+  onDropDriver,
+  onMoveShift,
+}: {
+  data: PlanningData;
+  look: Lookup;
+  days: Map<string, PlanDay>;
+  onDay: (depotId: string, day: string) => void;
+  onAdd: (depotId: string, day: string) => void;
+  onShift: (shift: PlanShift) => void;
+  onDropDriver: (driverId: string, depotId: string, day: string) => void;
+  onMoveShift: (shift: PlanShift, depotId: string, day: string) => void;
+}) {
+  const t = useT("planning");
+  const f = useFormat();
+  const [over, setOver] = useState<string | null>(null);
+  const { week, depots, canEdit } = data;
+  const byCell = new Map<string, PlanShift[]>();
+  for (const s of data.shifts) {
+    const k = dayKey(s.depotId, s.day);
+    byCell.set(k, [...(byCell.get(k) ?? []), s]);
+  }
+
+  const accepts = (e: DragEvent) => canEdit && (e.dataTransfer.types.includes(DRAG_DRIVER) || e.dataTransfer.types.includes(DRAG_SHIFT));
+  const drop = (e: DragEvent, depotId: string, day: string) => {
+    setOver(null);
+    if (!accepts(e)) return;
+    e.preventDefault();
+    const driverId = e.dataTransfer.getData(DRAG_DRIVER);
+    const shiftId = e.dataTransfer.getData(DRAG_SHIFT);
+    if (driverId) onDropDriver(driverId, depotId, day);
+    else if (shiftId) {
+      const s = data.shifts.find((x) => x.id === shiftId);
+      if (s && (s.depotId !== depotId || s.day !== day)) onMoveShift(s, depotId, day);
+    }
+  };
+
+  const cols = "124px repeat(7, minmax(104px, 1fr))";
+
+  return (
+    <section className="glass" aria-label={week.label} style={{ borderRadius: 24, flex: 1, minWidth: 0, padding: 16, overflowX: "auto" }}>
+      <div
+        role="grid"
+        aria-label={`${week.label} · ${week.range}`}
+        style={{ minWidth: 900, display: "grid", gridTemplateColumns: cols, gap: 8 }}
+      >
+        <div role="row" style={{ display: "contents" }}>
+          <div role="columnheader" style={{ fontSize: 12, color: "var(--muted)", padding: "6px 4px", alignSelf: "end" }}>
+            {t.depot}
+          </div>
+          {week.days.map((d) => {
+            const isToday = d.iso === week.today;
+            return (
+              <div
+                key={d.iso}
+                role="columnheader"
+                aria-current={isToday ? "date" : undefined}
+                style={{
+                  textAlign: "center",
+                  padding: "6px 0",
+                  borderRadius: 12,
+                  background: isToday ? "var(--sel)" : undefined,
+                  opacity: d.iso < week.today ? 0.6 : 1,
+                }}
+              >
+                <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".1em", color: "var(--faint)", textTransform: "uppercase" }}>
+                  {d.short}
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 600 }}>{d.n}</div>
+              </div>
+            );
+          })}
+        </div>
+
+        {depots.map((dp) => (
+          <div key={dp.id} role="row" style={{ display: "contents" }}>
+            <div
+              role="rowheader"
+              style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", padding: "10px 4px", minWidth: 0 }}
+            >
+              <div style={{ fontSize: 14, fontWeight: 600 }}>{dp.city}</div>
+              <div style={{ fontSize: 12, color: "var(--muted)" }}>{dp.partner}</div>
+            </div>
+            {week.days.map((d) => {
+              const k = dayKey(dp.id, d.iso);
+              const settings = days.get(k);
+              const needed = settings?.needed ?? 0;
+              const shifts = (byCell.get(k) ?? []).sort((a, b) =>
+                (a.route ?? "~").localeCompare(b.route ?? "~", undefined, { numeric: true }),
+              );
+              const planned = shifts.length;
+              const tone = needed === 0 && planned === 0 ? "none" : planned < needed ? "open" : "full";
+              const name = depotName(dp);
+              const dayLabel = f.weekdayDay(d.iso);
+              const status =
+                tone === "none"
+                  ? t.cell.none
+                  : planned < needed
+                    ? t.cell.open(needed - planned)
+                    : planned > needed
+                      ? t.cell.over(planned - needed)
+                      : t.cell.full;
+              return (
+                <div
+                  key={k}
+                  role="gridcell"
+                  onDragOver={(e) => {
+                    if (!accepts(e)) return;
+                    e.preventDefault();
+                    if (over !== k) setOver(k);
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver((o) => (o === k ? null : o));
+                  }}
+                  onDrop={(e) => drop(e, dp.id, d.iso)}
+                  style={{
+                    ...cell,
+                    ...TONES[tone],
+                    opacity: d.iso < week.today ? 0.72 : 1,
+                    outline: over === k ? "2px solid var(--btn)" : undefined,
+                    outlineOffset: 1,
+                  }}
+                >
+                  <button type="button" onClick={() => onDay(dp.id, d.iso)} aria-label={t.cell.settings(name, dayLabel)} style={headBtn}>
+                    <span style={{ font: `700 16px ${F.display}`, color: "var(--text)" }}>
+                      {planned}/{needed}
+                    </span>
+                    <span
+                      style={{ fontSize: 11, fontWeight: 600, color: TONES[tone].color, display: "flex", alignItems: "center", gap: 4 }}
+                    >
+                      {settings?.changed && (
+                        <span aria-label={t.cell.changed} title={t.cell.changed} style={{ ...dot, background: "var(--info)" }} />
+                      )}
+                      {status}
+                    </span>
+                    {settings?.startsAt && (
+                      <span style={{ font: `500 11px ${F.mono}`, color: "var(--muted)" }}>
+                        {settings.startsAt}
+                        {settings.endsAt ? `–${settings.endsAt}` : ""}
+                      </span>
+                    )}
+                  </button>
+                  {shifts.map((s) => (
+                    <Chip key={s.id} shift={s} look={look} canEdit={canEdit} onOpen={() => onShift(s)} />
+                  ))}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => onAdd(dp.id, d.iso)}
+                      aria-label={t.cell.add(name, dayLabel)}
+                      title={t.cell.add(name, dayLabel)}
+                      style={addBtn}
+                    >
+                      +
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "flex", gap: 18, marginTop: 14, fontSize: 12, color: "var(--muted)", flexWrap: "wrap" }}>
+        <Legend swatch={TONES.full}>{t.legend.full}</Legend>
+        <Legend swatch={TONES.open}>{t.legend.open}</Legend>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span aria-hidden="true" style={warnDot} /> {t.legend.warning}
+        </span>
+        {week.publishedAt && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span aria-hidden="true" style={{ ...dot, background: "var(--info)" }} /> {t.legend.changed}
+          </span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** A planned driver in a cell: short name, route and van. Drag it to move them. */
+function Chip({ shift, look, canEdit, onOpen }: { shift: PlanShift; look: Lookup; canEdit: boolean; onOpen: () => void }) {
+  const t = useT("planning");
+  const driver = look.drivers.get(shift.driverId);
+  const van = shift.vehicleId ? look.vehicles.get(shift.vehicleId) : undefined;
+  const serious = shiftWarnings(shift, look).some(isSerious);
+  const name = driver?.name ?? "—";
+  return (
+    <button
+      type="button"
+      draggable={canEdit}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_SHIFT, shift.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onClick={onOpen}
+      aria-label={`${t.cell.shift(name)}${serious ? ` · ${t.cell.warning}` : ""}${shift.changedSincePublish ? ` · ${t.cell.changedSince}` : ""}`}
+      title={name}
+      style={{ ...chip, cursor: canEdit ? "grab" : "pointer" }}
+    >
+      <span style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
+        {serious && <span aria-hidden="true" style={warnDot} />}
+        {shift.changedSincePublish && <span aria-hidden="true" style={{ ...dot, background: "var(--info)" }} />}
+        <span style={{ fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {shortName(name)}
+        </span>
+      </span>
+      <span style={{ display: "flex", gap: 6, font: `500 10.5px ${F.mono}`, color: "var(--muted)", minWidth: 0 }}>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shift.route ?? t.cell.noRoute}</span>
+        <span style={{ marginLeft: "auto", flex: "none" }}>{van?.plate ?? t.cell.noVan}</span>
+      </span>
+    </button>
+  );
+}
+
+function Legend({ swatch, children }: { swatch: CSSProperties; children: string }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 4, background: swatch.background, border: swatch.border }} />
+      {children}
+    </span>
+  );
+}
+
+const TONES: Record<"none" | "open" | "full", CSSProperties> = {
+  none: { background: "var(--head)", border: "1px solid var(--row-line)", color: "var(--faint)" },
+  open: { background: "var(--warn-bg)", border: "1px solid var(--warn-line)", color: "var(--warn)" },
+  full: { background: "var(--ok-bg)", border: "1px solid var(--ok-line)", color: "var(--ok)" },
+};
+
+const cell: CSSProperties = {
+  minHeight: 96,
+  borderRadius: 14,
+  padding: 6,
+  display: "flex",
+  flexDirection: "column",
+  gap: 4,
+};
+
+const headBtn: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "flex-start",
+  gap: 1,
+  padding: "4px 6px",
+  border: 0,
+  borderRadius: 10,
+  background: "transparent",
+  textAlign: "left",
+  cursor: "pointer",
+  font: "inherit",
+};
+
+const chip: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 1,
+  width: "100%",
+  padding: "5px 7px",
+  borderRadius: 9,
+  border: "1px solid var(--row-line)",
+  background: "var(--sel)",
+  color: "var(--text)",
+  textAlign: "left",
+  font: "inherit",
+};
+
+const addBtn: CSSProperties = {
+  marginTop: "auto",
+  height: 26,
+  borderRadius: 8,
+  border: "1px dashed var(--line)",
+  background: "transparent",
+  color: "var(--text2)",
+  font: `600 15px ${F.body}`,
+  cursor: "pointer",
+};
+
+const dot: CSSProperties = { width: 7, height: 7, borderRadius: 99, flex: "none", display: "inline-block" };
