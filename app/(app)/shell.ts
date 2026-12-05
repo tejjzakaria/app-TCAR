@@ -1,0 +1,248 @@
+"use server";
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import { NOTIFS, type NotifKey } from "@/app/(app)/settings/config";
+import { addDays, eur, fmtDate, fmtWeekdayDay, todayIso } from "@/lib/dates";
+import type { AppNotification, NotificationKind, ShellData } from "@/lib/notifications";
+import { may, type AreaKey, type Level } from "@/lib/access";
+import { requireUser } from "@/lib/supabase/server";
+
+/** Who gets which kind: people who can act on it (full access gets all). */
+const FOR: Record<NotificationKind, [AreaKey, Level]> = {
+  doc: ["documents", 2],
+  application: ["applications", 2],
+  shift: ["planning", 2],
+  invoice: ["invoicing", 2],
+  flags: ["drivers", 3],
+};
+/** The Settings → Notifications switch that turns a kind off. */
+const PREF: Partial<Record<NotificationKind, NotifKey>> = {
+  doc: "doc_expiry",
+  application: "new_applications",
+  shift: "unfilled_shifts",
+  invoice: "overdue_invoices",
+};
+
+const MAX = 60;
+/** Expired documents stay listed this long; expiring ones show from 30 days ahead. */
+const EXPIRED_DAYS = 60;
+const EXPIRY_WINDOW = 30;
+
+const at = (iso: string) => `${iso}T07:00:00Z`;
+const one = <T>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
+
+/** The signed-in person and their notifications, built from live data. */
+export async function shellContext(): Promise<ShellData> {
+  const { supabase, user } = await requireUser();
+  const today = todayIso();
+  const now = new Date().toISOString();
+
+  const { data: prefRows } = await supabase.from("notification_prefs").select("key, enabled").eq("user_id", user.id);
+  const prefs = new Map((prefRows ?? []).map((r) => [r.key as string, r.enabled as boolean]));
+  const wants = (k: NotificationKind) => {
+    if (!may(user, ...FOR[k])) return false;
+    const p = PREF[k];
+    return !p || (prefs.get(p) ?? NOTIFS.find((n) => n.key === p)?.def ?? true);
+  };
+
+  const skip = Promise.resolve({ data: null, error: null, count: null });
+  const [docs, apps, roster, requests, invoices, flags] = await Promise.all([
+    wants("doc")
+      ? supabase
+          .from("driver_documents")
+          .select("id, doc_type, expires_on, driver_id, driver:drivers(full_name), partner:partners(name)")
+          .eq("uploaded", true)
+          .gte("expires_on", addDays(today, -EXPIRED_DAYS))
+          .lte("expires_on", addDays(today, EXPIRY_WINDOW))
+          .order("expires_on")
+          .limit(MAX)
+      : skip,
+    wants("application")
+      ? supabase
+          .from("applications")
+          .select("id, full_name, source, created_at")
+          .eq("state", "new")
+          .order("created_at", { ascending: false })
+          .limit(30)
+      : skip,
+    wants("shift")
+      ? supabase
+          .from("roster_days")
+          .select("depot_id, day, needed, filled, depot:depots(city, partner:partners(name))")
+          .gte("day", today)
+          .lte("day", addDays(today, 2))
+      : skip,
+    wants("shift")
+      ? supabase
+          .from("partner_requests")
+          .select("id, starts_on, needed, filled, depot:depots(city, partner:partners(name))")
+          .gte("starts_on", today)
+          .lte("starts_on", addDays(today, 7))
+      : skip,
+    wants("invoice")
+      ? supabase
+          .from("invoices")
+          .select("id, number, amount, due_on, partner:partners(name)")
+          .eq("status", "sent")
+          .is("paid_on", null)
+          .lt("due_on", today)
+          .order("due_on")
+          .limit(30)
+      : skip,
+    wants("flags")
+      ? supabase
+          .from("driver_flags")
+          .select("created_at", { count: "exact" })
+          .is("resolved_at", null)
+          .order("created_at", { ascending: false })
+          .limit(1)
+      : skip,
+  ]);
+
+  const list: Omit<AppNotification, "read">[] = [];
+
+  for (const d of (docs.data ?? []) as unknown as {
+    id: string;
+    doc_type: string;
+    expires_on: string;
+    driver_id: string;
+    driver: { full_name: string } | null;
+    partner: { name: string } | null;
+  }[]) {
+    const days = Math.round((Date.parse(d.expires_on) - Date.parse(today)) / 86_400_000);
+    const type = d.partner ? `${d.partner.name} badge` : d.doc_type;
+    list.push({
+      key: `doc:${d.id}:${d.expires_on}`,
+      kind: "doc",
+      title: days < 0 ? `${type} expired` : days === 0 ? `${type} expires today` : `${type} expires in ${days} day${days === 1 ? "" : "s"}`,
+      body: `${one(d.driver)?.full_name ?? "A driver"} · ${days < 0 ? "expired" : "valid until"} ${fmtDate(d.expires_on)}`,
+      href: `/drivers/${d.driver_id}`,
+      at: at(days < 0 ? d.expires_on : addDays(d.expires_on, -EXPIRY_WINDOW)),
+      tone: days < 0 ? "crit" : days <= 7 ? "warn" : "info",
+    });
+  }
+
+  for (const a of (apps.data ?? []) as { id: string; full_name: string; source: string; created_at: string }[]) {
+    list.push({
+      key: `app:${a.id}`,
+      kind: "application",
+      title: "New application",
+      body: `${a.full_name} · via ${a.source}`,
+      href: "/applications",
+      at: a.created_at,
+      tone: "info",
+    });
+  }
+
+  type DepotRef = { city: string; partner: { name: string } | null } | null;
+  const where = (dep: DepotRef | DepotRef[]) => {
+    const d = one(dep);
+    return d ? `${one(d.partner)?.name ?? ""} ${d.city}`.trim() : "a depot";
+  };
+  for (const r of (roster.data ?? []) as unknown as { depot_id: string; day: string; needed: number; filled: number; depot: DepotRef }[]) {
+    const open = r.needed - r.filled;
+    if (open <= 0) continue;
+    list.push({
+      key: `shift:${r.depot_id}:${r.day}`,
+      kind: "shift",
+      title: `${open} shift${open === 1 ? "" : "s"} still open at ${where(r.depot)}`,
+      body: `${fmtWeekdayDay(r.day)} · ${r.filled} of ${r.needed} filled`,
+      href: "/planning",
+      at: at(addDays(r.day, -2)),
+      tone: r.day === today ? "crit" : "warn",
+    });
+  }
+  for (const r of (requests.data ?? []) as unknown as {
+    id: string;
+    starts_on: string;
+    needed: number;
+    filled: number;
+    depot: DepotRef;
+  }[]) {
+    const open = r.needed - r.filled;
+    if (open <= 0) continue;
+    list.push({
+      key: `req:${r.id}`,
+      kind: "shift",
+      title: `${where(r.depot)} still needs ${open} driver${open === 1 ? "" : "s"}`,
+      body: `Starting ${fmtWeekdayDay(r.starts_on)} · ${r.filled} of ${r.needed} placed`,
+      href: "/placements",
+      at: at(addDays(r.starts_on, -7)),
+      tone: "warn",
+    });
+  }
+
+  for (const i of (invoices.data ?? []) as unknown as {
+    id: string;
+    number: string;
+    amount: number;
+    due_on: string;
+    partner: { name: string } | null;
+  }[]) {
+    list.push({
+      key: `inv:${i.id}`,
+      kind: "invoice",
+      title: `Invoice ${i.number} is overdue`,
+      body: `${one(i.partner)?.name ?? "Partner"} · ${eur(Number(i.amount))} · due ${fmtDate(i.due_on)}`,
+      href: "/invoicing",
+      at: at(addDays(i.due_on, 1)),
+      tone: "crit",
+    });
+  }
+
+  const latestFlag = (flags.data as { created_at: string }[] | null)?.[0]?.created_at;
+  if (flags.count && latestFlag) {
+    list.push({
+      key: `flags:${latestFlag}`,
+      kind: "flags",
+      title: `${flags.count.toLocaleString("en-US")} review flag${flags.count === 1 ? "" : "s"} to check`,
+      body: "Things the spreadsheet import was not sure about",
+      href: "/drivers",
+      at: latestFlag,
+      tone: "warn",
+    });
+  }
+
+  // Newest first; nothing dated in the future.
+  list.forEach((n) => n.at > now && (n.at = now));
+  list.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  const shown = list.slice(0, MAX);
+
+  let readKeys = new Set<string>();
+  let canMarkRead = true;
+  if (shown.length) {
+    const { data, error } = await supabase
+      .from("notification_reads")
+      .select("key")
+      .in(
+        "key",
+        shown.map((n) => n.key),
+      );
+    if (error) canMarkRead = false;
+    else readKeys = new Set(data.map((r) => r.key as string));
+  }
+
+  return {
+    user: { name: user.name, initials: user.initials, email: user.email, fullAccess: user.fullAccess, access: user.access },
+    notifications: shown.map((n) => ({ ...n, read: readKeys.has(n.key) })),
+    canMarkRead,
+  };
+}
+
+/** Marks notifications as read (or unread again) for the signed-in person. */
+export async function setNotificationsRead(keys: string[], read = true): Promise<{ ok: boolean }> {
+  const clean = [...new Set(keys)].filter((k) => typeof k === "string" && k.length > 0 && k.length <= 200).slice(0, 200);
+  if (!clean.length) return { ok: true };
+  const { supabase, user } = await requireUser();
+  const { error } = read
+    ? await supabase.from("notification_reads").upsert(
+        clean.map((key) => ({ user_id: user.id, key })),
+        { onConflict: "user_id,key", ignoreDuplicates: true },
+      )
+    : await supabase.from("notification_reads").delete().eq("user_id", user.id).in("key", clean);
+  return { ok: !error };
+}
