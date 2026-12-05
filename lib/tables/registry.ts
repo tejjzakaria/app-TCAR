@@ -142,7 +142,6 @@ export const TABLES = {
       rel("depots", "partner_id", "depot"),
       rel("driver_documents", "partner_id", "partner badge"),
       rel("partner_work", "partner_id", "partner work row"),
-      rel("partner_retention", "partner_id", "retention figure"),
     ],
     unlinks: [rel("bank_transactions", "partner_id", "bank transaction"), rel("partner_statements", "partner_id", "statement")],
     blockers: [rel("invoices", "partner_id", "invoice")],
