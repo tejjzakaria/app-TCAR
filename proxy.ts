@@ -9,7 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/env";
 
 // Pages anyone can open without signing in.
-const PUBLIC = ["/", "/auth/callback", "/reset-password"];
+const PUBLIC = ["/", "/auth/callback", "/auth/invite", "/reset-password"];
 // Two-step sign-in: set up or enter the authenticator app code.
 const MFA = "/mfa";
 
