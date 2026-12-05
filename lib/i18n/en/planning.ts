@@ -4,66 +4,211 @@
  * Phone: +31682057991
  */
 
-import { count, plural } from "@/lib/i18n/count";
+import { count } from "@/lib/i18n/count";
 
 /** English: The Planning page. Dutch is in ../nl/planning.ts with the same keys. */
 const en = {
   /** "Week 49" */
   weekLabel: (n: number) => `Week ${n}`,
   tiles: {
-    needed: "Shifts this week",
-    open: "Shifts still open",
-    covered: "Covered",
+    needed: "Drivers needed",
+    planned: "Planned",
+    open: "Still open",
+    answered: "Answered availability",
+    /** "12 of 40" */
+    of: (a: number, b: number) => `${a} of ${b}`,
   },
   prevWeek: "Previous week",
   nextWeek: "Next week",
-  noRoster: "No roster",
-  noWeeks: "No weeks planned yet",
+  thisWeek: "This week",
+  standardWeek: "Standard week",
+  fill: "Fill from usual",
+  publish: "Publish week",
+  /** "Publish 3 changes" */
+  publishChanges: (n: number) => `Publish ${count(n, "change", "changes")}`,
+  /** "Published Sat 5 Dec at 14:02 by Sara" */
+  published: (when: string, by: string | null) => `Published ${when}${by ? ` by ${by}` : ""}`,
+  notPublished: "Not published: drivers don't see this week yet.",
+  readOnly: 'You can view the planning. Changing it needs Planning "edit".',
+
   depot: "Depot",
   cell: {
-    noShifts: "No shifts",
-    /** "2 open" */
-    open: (gap: number) => `${gap} open`,
-    covered: "Covered",
-    /** Tooltips: "PostNL, Mon: no shifts" */
-    tipNone: (depot: string, day: string) => `${depot}, ${day}: no shifts`,
-    tipOpen: (depot: string, day: string, filled: number, needed: number) =>
-      `${depot}, ${day}: ${filled} of ${needed} ${plural(needed, "shift", "shifts")} filled`,
-    tipFull: (depot: string, day: string, needed: number) =>
-      needed === 1 ? `${depot}, ${day}: the one shift is filled` : `${depot}, ${day}: all ${needed} shifts filled`,
-  },
-  empty: {
-    noDepotsTitle: "No depots yet",
-    noDepotsBody: "Add depots to a partner to plan shifts for them here.",
-    noRosterTitle: "No roster planned yet",
-    noRosterBody: "Once a week is planned, each depot's shifts show up here.",
+    /** "6/8" is the count; these are the words under it. */
+    open: (n: number) => `${n} open`,
+    full: "Full",
+    over: (n: number) => `${n} extra`,
+    none: "Nobody needed",
+    changed: "Changed for this day",
+    add: (depot: string, day: string) => `Plan a driver at ${depot} on ${day}`,
+    settings: (depot: string, day: string) => `${depot} on ${day}: drivers needed and times`,
+    shift: (name: string) => `${name}: change or remove`,
+    warning: "Needs a look",
+    changedSince: "Changed since publishing",
+    noVan: "No van",
+    noRoute: "No route",
   },
   legend: {
-    full: "Fully covered",
-    open: "Shifts open",
-    none: "No shifts",
+    full: "Full",
+    open: "Drivers missing",
+    warning: "Warning on a driver",
+    changed: "Changed since publishing",
   },
-  openShifts: "Open shifts",
-  openIntro: "Assign drivers from the available pool. The roster updates straight away.",
-  noOpenTitle: "No open shifts",
-  noOpenBody: "Every shift this week has a driver.",
-  /** "2 filled" */
-  filledCount: (n: number) => `${n} filled`,
-  /** "1 shift open" / "3 shifts open" */
-  openCount: (n: number) => `${count(n, "shift", "shifts")} open`,
-  assigned: "Assigned",
-  assign: "Assign from pool",
+  noStandard: "No depot has a standard week yet, so the board does not know how many drivers you need.",
+  setStandard: "Set the standard week",
+  empty: {
+    noDepotsTitle: "No depots yet",
+    noDepotsBody: "Add depots to a partner on the Partners page to plan drivers for them here.",
+  },
+
+  // ── Side panel ──
+  panel: {
+    title: "Drivers",
+    dayLabel: "Day",
+    search: "Search drivers",
+    available: "Available, not planned",
+    noAnswer: "No answer yet",
+    unavailable: "Can't work",
+    planned: "Planned",
+    nobody: "Nobody here.",
+    plan: "Plan",
+    /** "Plan Jan on Sat 5 Dec" */
+    planAt: (name: string, day: string) => `Plan ${name} on ${day}`,
+    week: (name: string) => `${name}: availability and link`,
+    notPlaced: "No placement this week",
+    placedOnly: "Shows drivers with a placement this week. Find anyone else with + on the board.",
+  },
+  links: {
+    title: "Availability links",
+    /** "8 of 40 answered" */
+    answered: (a: number, b: number) => `${a} of ${b} answered`,
+    none: "No links for this week yet.",
+    make: "Make links",
+    /** "Make 12 links" */
+    makeCount: (n: number) => `Make ${count(n, "link", "links")}`,
+    made: (n: number) => (n === 0 ? "Every driver already has a link." : `Made ${count(n, "link", "links")}.`),
+    intro:
+      "Each driver placed this week gets a personal link to tap the days they can work. Copy a link from the driver's week; sending by SMS comes later.",
+  },
+
+  // ── Dialogs ──
+  shift: {
+    addTitle: "Plan a driver",
+    editTitle: (name: string) => `${name}`,
+    driver: "Driver",
+    pickDriver: "Choose a driver…",
+    groupHereYes: "Placed here, available",
+    groupHereNoAnswer: "Placed here, no answer yet",
+    groupOther: "Other drivers",
+    groupNo: "Said they can't work",
+    groupPlanned: "Already planned this day",
+    day: "Day",
+    depot: "Depot",
+    route: "Route",
+    routeHint: "Usual routes at this depot:",
+    van: "Van",
+    noVan: "No van",
+    usual: "usual",
+    /** "VDB14R · Ford Transit" */
+    vanLabel: (plate: string, label: string) => (label ? `${plate} · ${label}` : plate),
+    start: "Start",
+    end: "End",
+    note: "Note for the planning",
+    save: "Save",
+    add: "Plan driver",
+    saving: "Saving…",
+    remove: "Take off this day",
+    removing: "Taking off…",
+    removedPublished: "Taken off. Their link shows the shift as cancelled.",
+    removed: "Taken off this day.",
+    saved: "Saved.",
+    added: (name: string) => `${name} is planned.`,
+  },
+  day: {
+    title: (depot: string, day: string) => `${depot} · ${day}`,
+    needed: "Drivers needed",
+    start: "Start",
+    end: "End",
+    note: "Note",
+    standard: (n: number) => `Standard for this weekday: ${count(n, "driver", "drivers")}`,
+    reset: "Back to the standard week",
+    save: "Save day",
+  },
+  standard: {
+    title: "Standard week",
+    intro: "How many drivers each depot needs on a normal week, and its usual times. Change single days on the board.",
+    times: "Times",
+    save: "Save standard week",
+    saved: "Standard week saved.",
+  },
+  driverWeek: {
+    intro: "Their answer per day. Change it when they call or text you.",
+    yes: "Yes",
+    no: "No",
+    unknown: "?",
+    fromDriver: "From the driver",
+    fromOffice: "Entered by the office",
+    note: "Their note",
+    shifts: "Planned this week",
+    noShifts: "Not planned this week.",
+    link: "Their link",
+    noLink: "No link for this week yet.",
+    makeLink: "Make link",
+    copy: "Copy link",
+    copied: "Link copied",
+    renew: "New link",
+    renewHint: "Makes a new link; the old one stops working.",
+    answeredAt: (when: string) => `Answered ${when}`,
+    notAnswered: "Not answered yet",
+  },
+  fillDialog: {
+    title: "Fill from usual?",
+    body: "Each depot gets its own drivers (their placement there) on the days they said yes, with their usual route and van, until the depot has enough. Days before today are skipped and nobody is planned twice on a day.",
+    withUnanswered: "Also plan drivers who haven't answered",
+    withUnansweredHint: "Useful until drivers use their links.",
+    confirm: "Fill",
+    done: (n: number) => (n === 0 ? "Nothing to fill: no free drivers for the open spots." : `Planned ${count(n, "driver", "drivers")}.`),
+  },
+  publishDialog: {
+    title: (week: string) => `Publish ${week}?`,
+    body: "Drivers with a link then see their days, depot, route, van and times. Changes you make after this are marked on their link until you publish again.",
+    confirm: "Publish",
+    done: "Published. Drivers see this week on their link.",
+  },
+
+  docTypes: {
+    "Driving licence": "Driving licence",
+    "ID card": "ID card",
+    "Residence permit": "Residence permit",
+  },
+  warnings: {
+    doc: (type: string, date: string) => `${type} expired on ${date}`,
+    unavailable: "Said they can't work this day",
+    noAnswer: "Hasn't answered for this day",
+    onLeave: "On leave",
+    twice: (where: string) => `Also planned at ${where} this day`,
+    notPlaced: "No placement at this depot",
+    apk: (plate: string, date: string) => `APK of ${plate} expired on ${date}`,
+    vanTwice: (plate: string) => `${plate} is also planned for someone else this day`,
+    vanGone: "This van is no longer active",
+  },
+  /** "1 warning" / "3 warnings" */
+  warningCount: (n: number) => count(n, "warning", "warnings"),
+  driverCount: (n: number) => count(n, "driver", "drivers"),
+
   unreachable: "Could not reach the server. Try again.",
   errors: {
-    unknownDepot: "Unknown depot.",
-    invalidDay: "Invalid day.",
-    readRoster: (m: string) => `Could not read the roster: ${m}`,
-    gone: "That shift is no longer on the roster.",
-    invalidFilled: "Invalid number of filled shifts.",
-    saveRoster: (m: string) => `Could not save the roster: ${m}`,
-    loadDepots: (m: string) => `Could not load depots: ${m}`,
-    loadRoster: (m: string) => `Could not load the roster: ${m}`,
+    load: (what: string, m: string) => `Could not load the ${what}: ${m}`,
     loadWeeks: (m: string) => `Could not load weeks: ${m}`,
+    notAllowed: "You are not allowed to change the planning.",
+    invalidDay: "Invalid day.",
+    unknownDepot: "Unknown depot.",
+    unknownDriver: "Unknown driver.",
+    unknownVehicle: "Unknown van.",
+    invalidTime: "Enter times as hh:mm, for example 07:30.",
+    invalidNeeded: "Enter a number of drivers from 0 to 500.",
+    alreadyThere: "This driver is already planned at this depot that day.",
+    gone: "This shift no longer exists. Reload the page.",
+    save: (m: string) => `Could not save: ${m}`,
   },
 };
 
