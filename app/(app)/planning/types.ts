@@ -40,6 +40,8 @@ export type PlanShift = {
   status: "planned" | "confirmed" | "no_show";
   /** Changed after the week was published. */
   changedSincePublish: boolean;
+  /** The hours confirmed as worked (Dutch local times), once confirmed. */
+  worked: { startsAt: string; endsAt: string; breakMinutes: number; hours: number; approved: boolean } | null;
 };
 
 export type PlanDriver = {
@@ -89,4 +91,6 @@ export type PlanningData = {
   drivers: PlanDriver[];
   vehicles: PlanVehicle[];
   canEdit: boolean;
+  /** May confirm worked hours: Planning "edit" and Hours "edit". */
+  canConfirm: boolean;
 };

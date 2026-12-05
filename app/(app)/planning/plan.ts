@@ -53,6 +53,24 @@ export function routesAt(depotId: string, drivers: PlanDriver[]) {
   return [...set].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
+const minutes = (v: string) => +v.slice(0, 2) * 60 + +v.slice(3, 5);
+
+/** Minutes from start to end ("HH:MM"); an end at or before the start is the next morning. */
+export function spanMinutes(startsAt: string, endsAt: string) {
+  const span = minutes(endsAt) - minutes(startsAt);
+  return span <= 0 ? span + 24 * 60 : span;
+}
+
+/** Hours worked, without the break, rounded to two decimals as the database stores them. */
+export const workedHours = (startsAt: string, endsAt: string, breakMinutes: number) =>
+  Math.round(((spanMinutes(startsAt, endsAt) - breakMinutes) / 60) * 100) / 100;
+
+/** The break the Working Hours Act asks for: 30 minutes after 5.5 hours, 45 after 10. */
+export function usualBreak(startsAt: string, endsAt: string) {
+  const span = spanMinutes(startsAt, endsAt);
+  return span > 600 ? 45 : span > 330 ? 30 : 0;
+}
+
 /** Calls a server action; a network failure becomes an error result. */
 export async function run<T extends { ok: boolean }>(
   action: () => Promise<T>,

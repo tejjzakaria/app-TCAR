@@ -18,6 +18,17 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const DRIVING_DOCS = ["Driving licence", "ID card", "Residence permit"];
 
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
+/** "08:30" in Dutch time, from a timestamp. */
+const localTime = (ts: string) =>
+  new Date(ts).toLocaleTimeString("nl-NL", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", hour12: false });
+
+type WorkedRow = {
+  starts_at: string | null;
+  ends_at: string | null;
+  break_minutes: number;
+  hours: number | string | null;
+  approved: boolean;
+} | null;
 
 type DepotRow = { id: string; city: string; partner_id: string; partner: { name: string; sort: number } | null; sort: number };
 type ShiftRow = {
@@ -32,6 +43,8 @@ type ShiftRow = {
   note: string | null;
   status: PlanShift["status"] | "cancelled";
   updated_at: string;
+  /** Hidden by Row Level Security from people who may not see Hours. */
+  worked: WorkedRow;
 };
 
 /** Everything the Planning board shows for one week (Monday to Sunday). */
@@ -64,7 +77,9 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
     supabase.from("roster_days").select("depot_id, day, needed, starts_at, ends_at, note").gte("day", monday).lte("day", sunday),
     supabase
       .from("plan_shifts")
-      .select("id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at")
+      .select(
+        "id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at, worked:shifts(starts_at, ends_at, break_minutes, hours, approved)",
+      )
       .gte("day", monday)
       .lte("day", sunday),
     supabase
@@ -160,7 +175,7 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
   // ── Shifts ──
   const week = weekRes.data as { published_at: string | null; published_by: string | null } | null;
   const publishedAt = week?.published_at ?? null;
-  const shiftRows = (shiftsRes.data ?? []) as ShiftRow[];
+  const shiftRows = (shiftsRes.data ?? []) as unknown as ShiftRow[];
   const since = (r: ShiftRow) => Boolean(publishedAt && r.updated_at > publishedAt);
   const shifts: PlanShift[] = shiftRows
     .filter((r) => r.status !== "cancelled")
@@ -176,6 +191,16 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
       note: r.note,
       status: r.status as PlanShift["status"],
       changedSincePublish: since(r),
+      worked:
+        r.status === "confirmed" && r.worked?.starts_at && r.worked.ends_at
+          ? {
+              startsAt: localTime(r.worked.starts_at),
+              endsAt: localTime(r.worked.ends_at),
+              breakMinutes: r.worked.break_minutes,
+              hours: Number(r.worked.hours) || 0,
+              approved: r.worked.approved,
+            }
+          : null,
     }));
 
   // ── Drivers ──
@@ -260,5 +285,6 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
     drivers,
     vehicles,
     canEdit: may(user, "planning", 2),
+    canConfirm: may(user, "planning", 2) && may(user, "hours", 2),
   };
 }

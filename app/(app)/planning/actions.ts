@@ -13,6 +13,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import { getT } from "@/lib/i18n/server";
 import { isoWeekday } from "@/lib/planning/coverage";
 import { requireUser } from "@/lib/supabase/server";
+import { workedHours } from "./plan";
 
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -104,9 +105,10 @@ export async function updateShift(id: string, input: ShiftInput): Promise<Action
   if (!isId(id)) return { ok: false, error: t.errors.gone };
   const c = cleanShift(input, t);
   if (!c.row) return { ok: false, error: c.error };
-  const { data, error } = await supabase.from("plan_shifts").update(c.row).eq("id", id).neq("status", "cancelled").select("id");
+  // A confirmed or no-show shift is settled: change it under Confirm hours.
+  const { data, error } = await supabase.from("plan_shifts").update(c.row).eq("id", id).eq("status", "planned").select("id");
   if (error) return { ok: false, error: shiftError(error, t) };
-  if (!data?.length) return { ok: false, error: t.errors.gone };
+  if (!data?.length) return { ok: false, error: t.errors.settled };
   refresh();
   return { ok: true };
 }
@@ -119,9 +121,10 @@ export async function removeShift(id: string): Promise<ActionResult> {
   const { supabase, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
   if (!isId(id)) return { ok: false, error: t.errors.gone };
-  const { data: row, error: readError } = await supabase.from("plan_shifts").select("day").eq("id", id).maybeSingle();
+  const { data: row, error: readError } = await supabase.from("plan_shifts").select("day, status").eq("id", id).maybeSingle();
   if (readError) return { ok: false, error: t.errors.save(readError.message) };
-  if (!row) return { ok: false, error: t.errors.gone };
+  if (!row || (row as { status: string }).status === "cancelled") return { ok: false, error: t.errors.gone };
+  if ((row as { status: string }).status !== "planned") return { ok: false, error: t.errors.settled };
   const { data: week } = await supabase
     .from("plan_weeks")
     .select("published_at")
@@ -134,6 +137,53 @@ export async function removeShift(id: string): Promise<ActionResult> {
   if (error) return { ok: false, error: t.errors.save(error.message) };
   refresh();
   return { ok: true };
+}
+
+// ── Worked hours ──────────────────────────────────────────────────────────
+
+export type Outcome = "worked" | "no_show" | "planned";
+export type SettleItem = { id: string; outcome: Outcome; startsAt?: string | null; endsAt?: string | null; breakMinutes?: number };
+
+const MAX_SETTLE = 500;
+
+/**
+ * Confirms planned shifts after the day: worked (with the real start, end and
+ * break; the hours go to the Hours page), a no-show, or back to planned. All or
+ * nothing, in one database call.
+ */
+export async function settleShifts(items: SettleItem[]): Promise<ActionResult<{ count: number }>> {
+  const { supabase, user } = await requireUser();
+  const t = await getT("planning");
+  if (!may(user, "planning", 2) || !may(user, "hours", 2)) return { ok: false, error: t.confirm.notAllowed };
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_SETTLE) return { ok: false, error: t.confirm.nothing };
+  const clean: SettleItem[] = [];
+  for (const it of items) {
+    if (!isId(it?.id)) return { ok: false, error: t.errors.gone };
+    if (it.outcome === "worked") {
+      const startsAt = time(it.startsAt);
+      const endsAt = time(it.endsAt);
+      const breakMinutes = Number(it.breakMinutes ?? 0);
+      if (!startsAt || !endsAt) return { ok: false, error: t.confirm.needTimes };
+      if (!Number.isInteger(breakMinutes) || breakMinutes < 0 || breakMinutes > 600) return { ok: false, error: t.confirm.badBreak };
+      if (workedHours(startsAt, endsAt, breakMinutes) <= 0) return { ok: false, error: t.confirm.badHours };
+      clean.push({ id: it.id, outcome: "worked", startsAt, endsAt, breakMinutes });
+    } else if (it.outcome === "no_show" || it.outcome === "planned") {
+      clean.push({ id: it.id, outcome: it.outcome });
+    } else return { ok: false, error: t.confirm.nothing };
+  }
+
+  const { data, error } = await supabase.rpc("settle_plan_shifts", { items: clean });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: t.confirm.notAllowed };
+    if (error.code === "P0002") return { ok: false, error: t.errors.gone };
+    if (error.code === "P0001" && error.message === "approved") return { ok: false, error: t.confirm.approvedError };
+    if (error.code === "22023" && error.message === "future") return { ok: false, error: t.confirm.future };
+    if (error.code === "22023") return { ok: false, error: t.confirm.badHours };
+    return { ok: false, error: t.errors.save(error.message) };
+  }
+  refresh();
+  revalidatePath("/hours");
+  return { ok: true, count: Number(data) || 0 };
 }
 
 // ── Fill from usual ───────────────────────────────────────────────────────

@@ -102,6 +102,7 @@ export function ShiftDialog({
           note: form.note ?? null,
           status: shift?.status ?? "planned",
           changedSincePublish: false,
+          worked: null,
         },
         look,
       ).map((w) => ({ text: describe(w, t, f, depots), serious: isSerious(w) }))
@@ -147,6 +148,14 @@ export function ShiftDialog({
     onDone(data.week.publishedAt ? t.shift.removedPublished : t.shift.removed);
   };
 
+  // Confirmed or no-show shifts are changed under Confirm hours.
+  const editable = data.canEdit && (!shift || shift.status === "planned");
+  const settledNote =
+    shift?.status === "confirmed"
+      ? t.shift.confirmedNote(shift.worked ? f.num(shift.worked.hours, 2) : "?")
+      : shift?.status === "no_show"
+        ? t.shift.noShowNote
+        : null;
   const depot = depots.get(form.depotId);
   return (
     <PlanDialog
@@ -158,7 +167,7 @@ export function ShiftDialog({
       onSubmit={() => void save()}
       footer={
         <>
-          {shift && data.canEdit && (
+          {shift && editable && (
             <button
               type="button"
               className="btn2"
@@ -170,9 +179,9 @@ export function ShiftDialog({
             </button>
           )}
           <button type="button" className="btn2" onClick={onClose} disabled={busy !== null} style={btn2}>
-            {data.canEdit ? tc.cancel : tc.close}
+            {editable ? tc.cancel : tc.close}
           </button>
-          {data.canEdit && (
+          {editable && (
             <button type="submit" className="btn1" disabled={busy !== null} style={{ ...btn1, opacity: busy ? 0.6 : 1 }}>
               {busy === "save" ? t.shift.saving : shift ? t.shift.save : t.shift.add}
             </button>
@@ -180,8 +189,16 @@ export function ShiftDialog({
         </>
       }
     >
+      {settledNote && (
+        <p
+          role="status"
+          style={{ margin: 0, padding: "8px 12px", borderRadius: 12, fontSize: 13, background: "var(--chip)", color: "var(--text2)" }}
+        >
+          {settledNote}
+        </p>
+      )}
       <fieldset
-        disabled={!data.canEdit || busy !== null}
+        disabled={!editable || busy !== null}
         style={{ border: 0, padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 14 }}
       >
         {!shift && !driverId && (
@@ -205,7 +222,7 @@ export function ShiftDialog({
               value={form.day}
               onChange={(v) => moveTo({ day: v })}
               options={data.week.days.map((d) => ({ value: d.iso, label: f.weekdayDay(d.iso) }))}
-              disabled={!data.canEdit}
+              disabled={!editable}
             />
           </div>
           <div style={label}>
@@ -215,7 +232,7 @@ export function ShiftDialog({
               value={form.depotId}
               onChange={(v) => moveTo({ depotId: v })}
               options={data.depots.map((d) => ({ value: d.id, label: depotName(d), group: d.partner }))}
-              disabled={!data.canEdit}
+              disabled={!editable}
             />
           </div>
         </div>
@@ -238,11 +255,11 @@ export function ShiftDialog({
               onChange={(v) => set({ vehicleId: v || null })}
               options={vanOptions}
               placeholder={t.shift.noVan}
-              disabled={!data.canEdit}
+              disabled={!editable}
             />
           </div>
         </div>
-        {routes.length > 0 && data.canEdit && (
+        {routes.length > 0 && editable && (
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: -6 }}>
             <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.shift.routeHint}</span>
             {routes.slice(0, 24).map((r) => (
