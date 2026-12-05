@@ -117,8 +117,17 @@ export async function inviteMember(email: unknown): Promise<Result> {
 
   if (error instanceof FunctionsHttpError) {
     const res = error.context as Response;
-    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    if (typeof body?.error === "string") return { ok: false, error: body.error };
+    const body = (await res.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+    // The function answers in English; show its common answers in the page's language.
+    if (body?.code === "exists") return { ok: false, error: t.inviteExists(address) };
+    if (body?.code === "smtp") return { ok: false, error: t.inviteSmtp };
+    if (body?.code === "rate") return { ok: false, error: t.inviteRate };
+    if (typeof body?.error === "string") {
+      if (res.status === 401) return { ok: false, error: t.inviteSession };
+      if (res.status === 403) return { ok: false, error: t.onlyFullInvite };
+      if (res.status === 404) return { ok: false, error: t.inviteNotOnTeam(address) };
+      return { ok: false, error: body.error };
+    }
     if (res.status === 404) return { ok: false, error: t.inviteNotSetUp };
   }
   return { ok: false, error: t.inviteUnreachable };
