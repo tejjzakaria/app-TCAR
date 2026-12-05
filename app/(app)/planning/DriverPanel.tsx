@@ -33,6 +33,7 @@ export function DriverPanel({
   onDay,
   onPlan,
   onOpen,
+  onText,
 }: {
   data: PlanningData;
   look: Lookup;
@@ -41,6 +42,8 @@ export function DriverPanel({
   onDay: (day: string) => void;
   onPlan: (driverId: string, day: string) => void;
   onOpen: (driverId: string) => void;
+  /** Text drivers their link (asks first). */
+  onText: () => void;
 }) {
   const t = useT("planning");
   const f = useFormat();
@@ -184,6 +187,14 @@ export function DriverPanel({
               {t.links.makeCount(withoutLink.length)}
             </button>
           )}
+          <button
+            type="button"
+            className="btn1"
+            onClick={onText}
+            style={{ ...linksBtn, border: 0, background: "var(--btn)", color: "#FFFFFF" }}
+          >
+            {t.sms.textLinks}
+          </button>
         </section>
       )}
     </aside>

@@ -12,6 +12,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { renewLink, setAvailability } from "./actions";
 import { btn2, PlanDialog, WarningList } from "./Dialog";
 import { run } from "./plan";
+import { TextDialog } from "./TextDialog";
 import type { PlanDepot, PlanDriver, PlanShift, PlanVehicle, PlanWeek } from "./types";
 import { depotName, describe, driverWarnings, isSerious } from "./warnings";
 
@@ -51,6 +52,7 @@ export function DriverWeekDialog({
   const [token, setToken] = useState(driver.link?.token ?? null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [texting, setTexting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mine = shifts.filter((s) => s.driverId === driver.id).sort((a, b) => a.day.localeCompare(b.day));
   const docWarnings = driverWarnings(driver, week.days[6].iso)
@@ -168,6 +170,7 @@ export function DriverWeekDialog({
             <>
               <div style={{ fontSize: 13, color: "var(--muted)" }}>
                 {link?.answeredAt ? t.driverWeek.answeredAt(f.ago(link.answeredAt)) : t.driverWeek.notAnswered}
+                {link?.sentAt && ` · ${t.sms.sentAt(f.ago(link.sentAt))}`}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <code
@@ -208,7 +211,21 @@ export function DriverWeekDialog({
               </button>
             </div>
           )}
+          <div>
+            <button type="button" className="btn2" onClick={() => setTexting(true)} disabled={busy} style={{ ...btn2, height: 38 }}>
+              {t.sms.textOne}
+            </button>
+          </div>
         </section>
+      )}
+      {texting && (
+        <TextDialog
+          monday={week.monday}
+          kind="ask"
+          driverIds={[driver.id]}
+          title={t.sms.oneTitle(driver.name)}
+          onClose={() => setTexting(false)}
+        />
       )}
     </PlanDialog>
   );

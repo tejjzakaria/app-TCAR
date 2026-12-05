@@ -17,7 +17,7 @@ import { addDays, todayIso } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { toast } from "@/lib/toast";
-import { addShift, fillFromUsual, publishWeek, updateShift } from "./actions";
+import { addShift, fillFromUsual, publishWeek, updateShift, type TextKind } from "./actions";
 import { Board } from "./Board";
 import { DayDialog } from "./DayDialog";
 import { DriverPanel } from "./DriverPanel";
@@ -25,6 +25,7 @@ import { DriverWeekDialog } from "./DriverWeekDialog";
 import { dayKey, dayMap, defaultsFor, inputOf, run } from "./plan";
 import { ShiftDialog } from "./ShiftDialog";
 import { StandardWeekDialog } from "./StandardWeekDialog";
+import { TextDialog } from "./TextDialog";
 import type { PlanShift, PlanningData } from "./types";
 import { lookup } from "./warnings";
 
@@ -35,6 +36,7 @@ type Open =
   | { kind: "driver"; driverId: string }
   | { kind: "fill" }
   | { kind: "publish" }
+  | { kind: "text"; textKind: TextKind }
   | null;
 
 const CUBE = (
@@ -190,6 +192,11 @@ export function PlanningView(data: PlanningData) {
               {t.fill}
             </button>
           )}
+          {canEdit && week.publishedAt && (
+            <button type="button" className="btn2" onClick={() => setOpen({ kind: "text", textKind: "schedule" })} style={toolBtn}>
+              {t.sms.textSchedule}
+            </button>
+          )}
           {showPublish && (
             <button
               type="button"
@@ -253,6 +260,7 @@ export function PlanningView(data: PlanningData) {
             onDay={setPanelDay}
             onPlan={planFromPanel}
             onOpen={(driverId) => setOpen({ kind: "driver", driverId })}
+            onText={() => setOpen({ kind: "text", textKind: "ask" })}
           />
         </div>
       )}
@@ -279,6 +287,15 @@ export function PlanningView(data: PlanningData) {
           onDone={done}
         />
       )}
+      {open?.kind === "text" && (
+        <TextDialog
+          monday={week.monday}
+          kind={open.textKind}
+          driverIds={null}
+          title={open.textKind === "ask" ? t.sms.askTitle : t.sms.scheduleTitle(week.label)}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {open?.kind === "standard" && <StandardWeekDialog depots={depots} canEdit={canEdit} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "driver" && look.drivers.get(open.driverId) && (
         <DriverWeekDialog
@@ -294,6 +311,7 @@ export function PlanningView(data: PlanningData) {
       <ConfirmDialog
         open={open?.kind === "fill"}
         title={t.fillDialog.title}
+        icon={ICONS.planning}
         confirmLabel={t.fillDialog.confirm}
         cancelLabel={tc.cancel}
         confirmDisabled={busy}
@@ -311,6 +329,7 @@ export function PlanningView(data: PlanningData) {
       <ConfirmDialog
         open={open?.kind === "publish"}
         title={t.publishDialog.title(week.label)}
+        icon={ICONS.checkAll}
         confirmLabel={t.publishDialog.confirm}
         cancelLabel={tc.cancel}
         confirmDisabled={busy}
