@@ -29,6 +29,7 @@ const nl: typeof en = {
   readOnly: 'Je kunt de planning bekijken. Wijzigen kan met Planning "bewerken".',
 
   depot: "Depot",
+  dayPicker: "Dag van de week",
   cell: {
     open: (n) => `${n} open`,
     full: "Vol",

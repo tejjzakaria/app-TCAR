@@ -118,7 +118,11 @@ export function DriverWeekDialog({
         {week.days.map((d) => {
           const source = driver.availabilitySource[d.iso];
           return (
-            <div key={d.iso} style={{ display: "grid", gridTemplateColumns: "110px minmax(0, 220px) 1fr", gap: 12, alignItems: "center" }}>
+            <div
+              key={d.iso}
+              className="dw-row"
+              style={{ display: "grid", gridTemplateColumns: "110px minmax(0, 220px) 1fr", gap: 12, alignItems: "center" }}
+            >
               <span style={{ fontSize: 14, fontWeight: 600 }}>{f.weekdayDay(d.iso)}</span>
               <Segmented
                 label={f.weekdayDay(d.iso)}

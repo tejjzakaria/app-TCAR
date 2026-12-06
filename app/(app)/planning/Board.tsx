@@ -45,6 +45,9 @@ export function Board({
   const f = useFormat();
   const [over, setOver] = useState<string | null>(null);
   const { week, depots, canEdit } = data;
+  // Phones show one day at a time: today in this week, otherwise Monday.
+  const [picked, setPicked] = useState<string | null>(null);
+  const phoneDay = week.days.find((d) => d.iso === picked) ?? week.days.find((d) => d.iso === week.today) ?? week.days[0];
   const byCell = new Map<string, PlanShift[]>();
   for (const s of data.shifts) {
     const k = dayKey(s.depotId, s.day);
@@ -65,12 +68,130 @@ export function Board({
     }
   };
 
+  /** One depot's day: planned/needed, the drivers, and +. Shared by the week grid and the phone day list. */
+  const renderCell = (dp: PlanningData["depots"][number], d: PlanningData["week"]["days"][number], inGrid = true) => {
+    const k = dayKey(dp.id, d.iso);
+    const settings = days.get(k);
+    const needed = settings?.needed ?? 0;
+    const shifts = (byCell.get(k) ?? []).sort((a, b) => (a.route ?? "~").localeCompare(b.route ?? "~", undefined, { numeric: true }));
+    const planned = shifts.length;
+    const tone = needed === 0 && planned === 0 ? "none" : planned < needed ? "open" : "full";
+    const name = depotName(dp);
+    const dayLabel = f.weekdayDay(d.iso);
+    const status =
+      tone === "none"
+        ? t.cell.none
+        : planned < needed
+          ? t.cell.open(needed - planned)
+          : planned > needed
+            ? t.cell.over(planned - needed)
+            : t.cell.full;
+    return (
+      <div
+        key={k}
+        role={inGrid ? "gridcell" : undefined}
+        onDragOver={(e) => {
+          if (!accepts(e)) return;
+          e.preventDefault();
+          if (over !== k) setOver(k);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver((o) => (o === k ? null : o));
+        }}
+        onDrop={(e) => drop(e, dp.id, d.iso)}
+        style={{
+          ...cell,
+          ...TONES[tone],
+          opacity: d.iso < week.today ? 0.72 : 1,
+          outline: over === k ? "2px solid var(--btn)" : undefined,
+          outlineOffset: 1,
+        }}
+      >
+        <button type="button" onClick={() => onDay(dp.id, d.iso)} aria-label={t.cell.settings(name, dayLabel)} style={headBtn}>
+          <span style={{ font: `700 16px ${F.display}`, color: "var(--text)" }}>
+            {planned}/{needed}
+          </span>
+          <span style={{ fontSize: 11, fontWeight: 600, color: TONES[tone].color, display: "flex", alignItems: "center", gap: 4 }}>
+            {settings?.changed && <span aria-label={t.cell.changed} title={t.cell.changed} style={{ ...dot, background: "var(--info)" }} />}
+            {status}
+          </span>
+          {settings?.startsAt && (
+            <span style={{ font: `500 11px ${F.mono}`, color: "var(--muted)" }}>
+              {settings.startsAt}
+              {settings.endsAt ? `–${settings.endsAt}` : ""}
+            </span>
+          )}
+        </button>
+        {shifts.map((s) => (
+          <Chip key={s.id} shift={s} look={look} canEdit={canEdit} onOpen={() => onShift(s)} />
+        ))}
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => onAdd(dp.id, d.iso)}
+            aria-label={t.cell.add(name, dayLabel)}
+            title={t.cell.add(name, dayLabel)}
+            style={addBtn}
+          >
+            +
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const cols = "124px repeat(7, minmax(104px, 1fr))";
 
   return (
     <section className="glass" aria-label={week.label} style={{ borderRadius: 24, flex: 1, minWidth: 0, padding: 16, overflowX: "auto" }}>
+      {/* Phones (globals.css): a day picker and each depot's day under it, instead of the week grid. */}
+      <div className="pb-day" style={{ flexDirection: "column", gap: 12 }}>
+        <div role="tablist" aria-label={t.dayPicker} style={{ display: "flex", gap: 4 }}>
+          {week.days.map((d) => {
+            const sel = d.iso === phoneDay.iso;
+            const isToday = d.iso === week.today;
+            return (
+              <button
+                key={d.iso}
+                type="button"
+                role="tab"
+                aria-selected={sel}
+                aria-label={f.weekdayDay(d.iso)}
+                onClick={() => setPicked(d.iso)}
+                style={{
+                  flex: "1 0 44px",
+                  padding: "6px 0",
+                  border: 0,
+                  borderRadius: 12,
+                  cursor: "pointer",
+                  font: "inherit",
+                  color: sel ? "#FFFFFF" : "var(--text)",
+                  background: sel ? "var(--btn)" : isToday ? "var(--sel)" : "transparent",
+                  opacity: d.iso < week.today && !sel ? 0.6 : 1,
+                }}
+              >
+                <span style={{ display: "block", font: `500 10px ${F.mono}`, letterSpacing: ".1em", textTransform: "uppercase" }}>
+                  {d.short}
+                </span>
+                <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{d.n}</span>
+              </button>
+            );
+          })}
+        </div>
+        {depots.map((dp) => (
+          <div key={dp.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, padding: "0 4px" }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{dp.city}</span>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>{dp.partner}</span>
+            </div>
+            {renderCell(dp, phoneDay, false)}
+          </div>
+        ))}
+      </div>
+
       <div
         role="grid"
+        className="pb-grid"
         aria-label={`${week.label} · ${week.range}`}
         style={{ minWidth: 900, display: "grid", gridTemplateColumns: cols, gap: 8 }}
       >
@@ -111,82 +232,7 @@ export function Board({
               <div style={{ fontSize: 14, fontWeight: 600 }}>{dp.city}</div>
               <div style={{ fontSize: 12, color: "var(--muted)" }}>{dp.partner}</div>
             </div>
-            {week.days.map((d) => {
-              const k = dayKey(dp.id, d.iso);
-              const settings = days.get(k);
-              const needed = settings?.needed ?? 0;
-              const shifts = (byCell.get(k) ?? []).sort((a, b) =>
-                (a.route ?? "~").localeCompare(b.route ?? "~", undefined, { numeric: true }),
-              );
-              const planned = shifts.length;
-              const tone = needed === 0 && planned === 0 ? "none" : planned < needed ? "open" : "full";
-              const name = depotName(dp);
-              const dayLabel = f.weekdayDay(d.iso);
-              const status =
-                tone === "none"
-                  ? t.cell.none
-                  : planned < needed
-                    ? t.cell.open(needed - planned)
-                    : planned > needed
-                      ? t.cell.over(planned - needed)
-                      : t.cell.full;
-              return (
-                <div
-                  key={k}
-                  role="gridcell"
-                  onDragOver={(e) => {
-                    if (!accepts(e)) return;
-                    e.preventDefault();
-                    if (over !== k) setOver(k);
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver((o) => (o === k ? null : o));
-                  }}
-                  onDrop={(e) => drop(e, dp.id, d.iso)}
-                  style={{
-                    ...cell,
-                    ...TONES[tone],
-                    opacity: d.iso < week.today ? 0.72 : 1,
-                    outline: over === k ? "2px solid var(--btn)" : undefined,
-                    outlineOffset: 1,
-                  }}
-                >
-                  <button type="button" onClick={() => onDay(dp.id, d.iso)} aria-label={t.cell.settings(name, dayLabel)} style={headBtn}>
-                    <span style={{ font: `700 16px ${F.display}`, color: "var(--text)" }}>
-                      {planned}/{needed}
-                    </span>
-                    <span
-                      style={{ fontSize: 11, fontWeight: 600, color: TONES[tone].color, display: "flex", alignItems: "center", gap: 4 }}
-                    >
-                      {settings?.changed && (
-                        <span aria-label={t.cell.changed} title={t.cell.changed} style={{ ...dot, background: "var(--info)" }} />
-                      )}
-                      {status}
-                    </span>
-                    {settings?.startsAt && (
-                      <span style={{ font: `500 11px ${F.mono}`, color: "var(--muted)" }}>
-                        {settings.startsAt}
-                        {settings.endsAt ? `–${settings.endsAt}` : ""}
-                      </span>
-                    )}
-                  </button>
-                  {shifts.map((s) => (
-                    <Chip key={s.id} shift={s} look={look} canEdit={canEdit} onOpen={() => onShift(s)} />
-                  ))}
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => onAdd(dp.id, d.iso)}
-                      aria-label={t.cell.add(name, dayLabel)}
-                      title={t.cell.add(name, dayLabel)}
-                      style={addBtn}
-                    >
-                      +
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+            {week.days.map((d) => renderCell(dp, d))}
           </div>
         ))}
       </div>

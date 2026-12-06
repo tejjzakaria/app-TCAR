@@ -32,6 +32,7 @@ const en = {
   readOnly: 'You can view the planning. Changing it needs Planning "edit".',
 
   depot: "Depot",
+  dayPicker: "Day of the week",
   cell: {
     /** "6/8" is the count; these are the words under it. */
     open: (n: number) => `${n} open`,
