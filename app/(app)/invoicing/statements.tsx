@@ -904,6 +904,7 @@ function StatementReview({
         {tiles.map((t) => (
           <div key={t.key} className="glass lift" style={{ borderRadius: 22, padding: "14px 18px" }}>
             <div
+              className="tile-v"
               style={{ font: `700 24px ${F.display}`, letterSpacing: "-.03em", color: "var(--text)", fontVariantNumeric: "tabular-nums" }}
             >
               {t.value === "—" ? "—" : <CountUp value={t.value} />}

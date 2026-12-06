@@ -1314,6 +1314,10 @@ article:hover .row-more,
     width: 22px !important;
     height: 22px !important;
   }
+  /* Big amounts in summary tiles stay inside a half-width tile. */
+  .tile-v {
+    font-size: 19px !important;
+  }
   /* Toolbars: search fields and pickers take the whole line. */
   .tbar > label,
   .app main .search {
