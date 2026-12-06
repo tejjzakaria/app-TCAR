@@ -486,7 +486,7 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
         )}
       </div>
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 14 }}>
+        <table className="mt" style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
             <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
               <th style={{ ...th, padding: "10px 16px" }}>{ti.partner}</th>
@@ -508,11 +508,7 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
               </EmptyRow>
             )}
             {list.length > 0 && shown.length === 0 && (
-              <EmptyRow
-                colSpan={8}
-                icon={ICONS.invoicing}
-                title={q.trim() ? t.noStatementsMatch(q.trim()) : t.noStatementsForPartner}
-              >
+              <EmptyRow colSpan={8} icon={ICONS.invoicing} title={q.trim() ? t.noStatementsMatch(q.trim()) : t.noStatementsForPartner}>
                 {t.tryAnotherStatement}
               </EmptyRow>
             )}
@@ -529,16 +525,22 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
                   aria-label={t.openLabel(s.partner, s.number)}
                   {...kit.rowProps(s)}
                 >
-                  <td style={{ padding: "12px 16px", fontWeight: 600 }}>
+                  <td className="mt-main" style={{ padding: "12px 16px", fontWeight: 600 }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
                       <PartnerLogo id={s.partnerId} name={s.partner} size={28} />
                       {s.partner}
                     </span>
                   </td>
-                  <td style={{ ...td, font: `500 13px ${F.mono}` }}>{s.number}</td>
-                  <td style={{ ...td, color: "var(--text2)", whiteSpace: "nowrap" }}>{s.period}</td>
-                  <td style={{ ...td, ...num, fontWeight: 600 }}>{s.total}</td>
-                  <td style={td}>
+                  <td data-label={ti.colInvoice} style={{ ...td, font: `500 13px ${F.mono}` }}>
+                    {s.number}
+                  </td>
+                  <td data-label={ti.colPeriod} style={{ ...td, color: "var(--text2)", whiteSpace: "nowrap" }}>
+                    {s.period}
+                  </td>
+                  <td data-label={t.colTotalExcl} style={{ ...td, ...num, fontWeight: 600 }}>
+                    {s.total}
+                  </td>
+                  <td className="mt-full" data-label={t.colDriverPay} style={td}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 150 }}>
                       <div style={{ flex: 1, height: 6, borderRadius: 99, background: "var(--chip)", overflow: "hidden" }}>
                         <div
@@ -555,9 +557,15 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
                       </span>
                     </div>
                   </td>
-                  <td style={{ ...td, ...num, fontWeight: 600, color: s.margin ? "var(--text)" : "var(--faint)" }}>{s.margin ?? "—"}</td>
-                  <td style={{ ...td, color: "var(--text2)", whiteSpace: "nowrap" }}>{s.imported}</td>
-                  <td style={{ textAlign: "right", padding: "12px 12px 12px 4px" }}>{kit.menu(s)}</td>
+                  <td data-label={t.colMargin} style={{ ...td, ...num, fontWeight: 600, color: s.margin ? "var(--text)" : "var(--faint)" }}>
+                    {s.margin ?? "—"}
+                  </td>
+                  <td data-label={t.colImported} style={{ ...td, color: "var(--text2)", whiteSpace: "nowrap" }}>
+                    {s.imported}
+                  </td>
+                  <td className="mt-act" style={{ textAlign: "right", padding: "12px 12px 12px 4px" }}>
+                    {kit.menu(s)}
+                  </td>
                 </tr>
               );
             })}
@@ -774,9 +782,7 @@ function StatementReview({
                 </Chip>
               )}
             </div>
-            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-              {t.meta(s.period, s.date, s.imported)}
-            </div>
+            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.meta(s.period, s.date, s.imported)}</div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -883,7 +889,7 @@ function StatementReview({
           </div>
         </div>
         <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", minWidth: 900, borderCollapse: "collapse", fontSize: 14 }}>
+          <table className="mt" style={{ width: "100%", minWidth: 900, borderCollapse: "collapse", fontSize: 14 }}>
             <thead>
               <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
                 <th style={{ ...th, padding: "10px 8px 10px 16px", width: 40 }} aria-label={t.colDetails} />
@@ -913,7 +919,7 @@ function StatementReview({
                 return (
                   <Fragment key={r.id}>
                     <tr className="hov" style={{ borderTop: "1px solid var(--row-line)", background: changed ? "var(--tint)" : undefined }}>
-                      <td style={{ padding: "10px 8px 10px 16px" }}>
+                      <td className="mt-act" style={{ padding: "10px 8px 10px 16px" }}>
                         <button
                           type="button"
                           onClick={() => toggle(r.id)}
@@ -936,7 +942,7 @@ function StatementReview({
                           <Icon d="M9 6l6 6-6 6" size={14} />
                         </button>
                       </td>
-                      <td style={td}>
+                      <td className="mt-main" style={td}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <span
                             style={{
@@ -952,11 +958,11 @@ function StatementReview({
                           {r.label && <span style={{ fontSize: 12, color: "var(--muted)" }}>{r.label}</span>}
                         </div>
                       </td>
-                      <td style={{ ...td, color: "var(--text2)", fontSize: 13, whiteSpace: "nowrap" }}>
+                      <td data-label={t.colServices} style={{ ...td, color: "var(--text2)", fontSize: 13, whiteSpace: "nowrap" }}>
                         {t.lineCount(r.lines.length)}
                         {typeof stops === "number" && <> · {t.stops(qty(stops))}</>}
                       </td>
-                      <td style={{ ...td, ...num, fontWeight: 600 }}>
+                      <td data-label={t.colBilled} style={{ ...td, ...num, fontWeight: 600 }}>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                           {mismatch && (
                             <span
@@ -970,7 +976,7 @@ function StatementReview({
                           {money(r.amount)}
                         </span>
                       </td>
-                      <td style={td}>
+                      <td data-label={t.colDriver} style={td}>
                         <Select
                           ariaLabel={t.driverFor(unitWord, r.code)}
                           height={36}
@@ -985,7 +991,7 @@ function StatementReview({
                           ]}
                         />
                       </td>
-                      <td style={{ ...td, textAlign: "right" }}>
+                      <td data-label={t.driverPay} style={{ ...td, textAlign: "right" }}>
                         <div style={{ position: "relative", display: "inline-block", width: 130 }}>
                           <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 9, fontSize: 13, color: "var(--muted)" }}>
                             €
@@ -1018,7 +1024,7 @@ function StatementReview({
                           />
                         </div>
                       </td>
-                      <td style={{ ...td, ...num, padding: "10px 16px 10px 8px" }}>
+                      <td data-label={t.margin} style={{ ...td, ...num, padding: "10px 16px 10px 8px" }}>
                         {m === null ? (
                           <span style={{ color: "var(--faint)" }}>—</span>
                         ) : (
@@ -1033,7 +1039,7 @@ function StatementReview({
                     </tr>
                     {isOpen && (
                       <tr style={{ background: "var(--head)", animation: "none" }}>
-                        <td />
+                        <td className="mt-hide" />
                         <td colSpan={6} style={{ padding: "4px 16px 14px 8px" }}>
                           <LinesTable route={r} unit={unitWord} />
                         </td>
@@ -1045,16 +1051,21 @@ function StatementReview({
             </tbody>
             <tfoot>
               <tr style={{ borderTop: "2px solid var(--line)", fontWeight: 700 }}>
-                <td />
-                <td style={{ ...td, padding: "14px 8px" }} colSpan={2}>
+                <td className="mt-hide" />
+                <td className="mt-main" style={{ ...td, padding: "14px 8px" }} colSpan={2}>
                   {t.total}
                 </td>
-                <td style={{ ...td, ...num, padding: "14px 8px" }}>{money(billed)}</td>
-                <td style={{ ...td, color: "var(--muted)", fontWeight: 500, fontSize: 13 }}>
+                <td data-label={t.colBilled} style={{ ...td, ...num, padding: "14px 8px" }}>
+                  {money(billed)}
+                </td>
+                <td data-label={t.colDriver} style={{ ...td, color: "var(--muted)", fontWeight: 500, fontSize: 13 }}>
                   {t.assigned(rows.filter((x) => x.e.driverId).length, rows.length)}
                 </td>
-                <td style={{ ...td, ...num, padding: "14px 18px 14px 8px" }}>{money(payTotal)}</td>
+                <td data-label={t.driverPay} style={{ ...td, ...num, padding: "14px 18px 14px 8px" }}>
+                  {money(payTotal)}
+                </td>
                 <td
+                  data-label={t.margin}
                   style={{
                     ...td,
                     ...num,
@@ -1067,14 +1078,14 @@ function StatementReview({
               </tr>
               {(s.vat !== null || s.totalIncl !== null) && (
                 <tr style={{ fontSize: 13, color: "var(--muted)" }}>
-                  <td />
-                  <td colSpan={2} style={{ ...td, paddingTop: 0 }}>
+                  <td className="mt-hide" />
+                  <td className="mt-main" colSpan={2} style={{ ...td, paddingTop: 0 }}>
                     {t.vatLine(s.vatRate !== null ? fmtNum(s.vatRate, 2) : null)}
                   </td>
                   <td style={{ ...td, ...num, paddingTop: 0 }}>
                     {s.vat !== null ? money(s.vat) : "—"} · {s.totalIncl !== null ? money(s.totalIncl) : "—"}
                   </td>
-                  <td colSpan={3} />
+                  <td className="mt-hide" colSpan={3} />
                 </tr>
               )}
             </tfoot>
@@ -1153,7 +1164,7 @@ function LinesTable({ route, unit }: { route: StatementRoute; unit: string }) {
   const dated = route.lines.some((l) => l.date);
   const mismatch = route.printedSubtotal !== null && !near(route.printedSubtotal, route.amount);
   return (
-    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+    <table className="mt" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
       <thead>
         <tr style={{ textAlign: "left", fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".04em" }}>
           {dated && <th style={{ ...th, fontWeight: 600 }}>{t.colDate}</th>}
@@ -1167,29 +1178,45 @@ function LinesTable({ route, unit }: { route: StatementRoute; unit: string }) {
       <tbody>
         {route.lines.map((l, i) => (
           <tr key={i} style={{ borderTop: "1px solid var(--row-line)", animation: "none" }}>
-            {dated && <td style={{ padding: "7px 8px", color: "var(--text2)", whiteSpace: "nowrap" }}>{l.date ?? ""}</td>}
-            <td style={{ padding: "7px 8px" }}>{l.description}</td>
-            <td style={{ padding: "7px 8px", ...num }}>{l.quantity === null ? "—" : qty(l.quantity)}</td>
-            <td style={{ padding: "7px 8px", ...num, color: "var(--text2)" }}>{l.unitPrice === null ? "—" : unitPrice(l.unitPrice)}</td>
-            <td style={{ padding: "7px 8px", ...num, fontWeight: 600 }}>{money(l.amount)}</td>
-            <td style={{ padding: "7px 8px", color: "var(--muted)" }}>{l.remark ?? ""}</td>
+            {dated && (
+              <td
+                className={l.date ? undefined : "mt-hide"}
+                data-label={t.colDate}
+                style={{ padding: "7px 8px", color: "var(--text2)", whiteSpace: "nowrap" }}
+              >
+                {l.date ?? ""}
+              </td>
+            )}
+            <td className="mt-main" style={{ padding: "7px 8px" }}>
+              {l.description}
+            </td>
+            <td data-label={t.colQty} style={{ padding: "7px 8px", ...num }}>
+              {l.quantity === null ? "—" : qty(l.quantity)}
+            </td>
+            <td data-label={t.colUnitPrice} style={{ padding: "7px 8px", ...num, color: "var(--text2)" }}>
+              {l.unitPrice === null ? "—" : unitPrice(l.unitPrice)}
+            </td>
+            <td data-label={t.colAmount} style={{ padding: "7px 8px", ...num, fontWeight: 600 }}>
+              {money(l.amount)}
+            </td>
+            <td className={l.remark ? undefined : "mt-hide"} data-label={t.colRemark} style={{ padding: "7px 8px", color: "var(--muted)" }}>
+              {l.remark ?? ""}
+            </td>
           </tr>
         ))}
         <tr style={{ borderTop: "1px solid var(--line)", animation: "none" }}>
-          <td style={{ padding: "8px", fontWeight: 600 }} colSpan={dated ? 4 : 3}>
+          <td className="mt-main" style={{ padding: "8px", fontWeight: 600 }} colSpan={dated ? 4 : 3}>
             {route.code === "General" ? t.total : t.unitTotal(unit)}{" "}
             {route.printedSubtotal !== null && (
               <span style={{ marginLeft: 6 }}>
-                {mismatch ? (
-                  <Chip tone="crit">{t.printed(money(route.printedSubtotal))}</Chip>
-                ) : (
-                  <Chip tone="ok">{t.matchesPrinted}</Chip>
-                )}
+                {mismatch ? <Chip tone="crit">{t.printed(money(route.printedSubtotal))}</Chip> : <Chip tone="ok">{t.matchesPrinted}</Chip>}
               </span>
             )}
           </td>
-          <td style={{ padding: "8px", ...num, fontWeight: 700 }}>{money(route.amount)}</td>
-          <td />
+          <td data-label={t.colAmount} style={{ padding: "8px", ...num, fontWeight: 700 }}>
+            {money(route.amount)}
+          </td>
+          <td className="mt-hide" />
         </tr>
       </tbody>
     </table>

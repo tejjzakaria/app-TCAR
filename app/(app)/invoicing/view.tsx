@@ -346,6 +346,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
 
           <div style={{ overflowX: "auto" }}>
             <table
+              className="mt"
               style={{
                 width: "100%",
                 minWidth: 720,
@@ -407,6 +408,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                   return (
                     <tr key={r.id} className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(r)}>
                       <td
+                        data-label={t.colInvoice}
                         style={{
                           padding: "12px 16px",
                           font: `500 13px ${F.mono}`,
@@ -414,14 +416,17 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                       >
                         {kit.cell(r, "number", r.no)}
                       </td>
-                      <td style={{ ...td, fontWeight: 600 }}>
+                      <td className="mt-main" style={{ ...td, fontWeight: 600 }}>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
                           <PartnerLogo id={r.partnerId} name={r.partner} size={28} />
                           {r.partner}
                         </span>
                       </td>
-                      <td style={{ ...td, color: "var(--text2)" }}>{kit.cell(r, "period", r.period)}</td>
+                      <td data-label={t.colPeriod} style={{ ...td, color: "var(--text2)" }}>
+                        {kit.cell(r, "period", r.period)}
+                      </td>
                       <td
+                        data-label={t.colAmount}
                         style={{
                           ...td,
                           textAlign: "right",
@@ -432,6 +437,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                         {kit.cell(r, "amount", r.amount, "right")}
                       </td>
                       <td
+                        data-label={t.colDue}
                         style={{
                           ...td,
                           color: r.k === "overdue" ? "var(--crit)" : "var(--text2)",
@@ -440,7 +446,7 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                       >
                         {kit.cell(r, r.k === "paid" ? "paid_on" : "due_on", r.due)}
                       </td>
-                      <td style={td}>
+                      <td data-label={t.colStatus} style={td}>
                         {kit.cell(
                           r,
                           "status",
@@ -463,7 +469,9 @@ function IssuedInvoices({ invoices, outstanding, overdue, billed, bars, week }: 
                           </span>,
                         )}
                       </td>
-                      <td style={{ textAlign: "right", padding: "12px 12px 12px 4px" }}>{kit.menu(r)}</td>
+                      <td className="mt-act" style={{ textAlign: "right", padding: "12px 12px 12px 4px" }}>
+                        {kit.menu(r)}
+                      </td>
                     </tr>
                   );
                 })}

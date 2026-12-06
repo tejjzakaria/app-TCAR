@@ -308,7 +308,9 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
             ]}
           />
         </div>
+        {/* The timeline it explains is left off the phone cards. */}
         <div
+          className="m-hide"
           style={{
             display: "flex",
             alignItems: "center",
@@ -361,6 +363,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
       >
         <div style={{ overflowX: "auto" }}>
           <table
+            className="mt"
             style={{
               width: "100%",
               minWidth: 980,
@@ -447,7 +450,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
               )}
               {kit.visible(pageRows).map((r) => (
                 <tr key={r.id} className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(r)}>
-                  <td style={{ padding: "10px 16px" }}>
+                  <td className="mt-main" style={{ padding: "10px 16px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <span
                         aria-hidden="true"
@@ -467,9 +470,14 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                       <span style={{ fontWeight: 600 }}>{r.name}</span>
                     </div>
                   </td>
-                  <td style={{ padding: "10px 8px", color: "var(--text2)" }}>{r.partner}</td>
-                  <td style={{ padding: "10px 8px", color: "var(--text2)" }}>{kit.cell(r, "contract_type", r.type)}</td>
+                  <td data-label={t.cols.partnerDepot} style={{ padding: "10px 8px", color: "var(--text2)" }}>
+                    {r.partner}
+                  </td>
+                  <td data-label={t.cols.type} style={{ padding: "10px 8px", color: "var(--text2)" }}>
+                    {kit.cell(r, "contract_type", r.type)}
+                  </td>
                   <td
+                    data-label={t.cols.start}
                     style={{
                       padding: "10px 8px",
                       color: "var(--text2)",
@@ -479,6 +487,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                     {kit.cell(r, "starts_on", r.startL)}
                   </td>
                   <td
+                    data-label={t.cols.end}
                     style={{
                       padding: "10px 8px",
                       color: "var(--text2)",
@@ -487,7 +496,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                   >
                     {kit.cell(r, "ends_on", r.endL)}
                   </td>
-                  <td style={{ padding: "10px 8px" }}>
+                  <td className="mt-hide" style={{ padding: "10px 8px" }}>
                     <div
                       title={r.tip}
                       style={{
@@ -521,7 +530,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                       />
                     </div>
                   </td>
-                  <td style={{ padding: "10px 8px" }}>
+                  <td data-label={t.cols.status} style={{ padding: "10px 8px" }}>
                     <span
                       style={{
                         display: "inline-flex",
@@ -540,7 +549,9 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                       {r.status}
                     </span>
                   </td>
-                  <td style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>{kit.menu(r)}</td>
+                  <td className="mt-act" style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>
+                    {kit.menu(r)}
+                  </td>
                 </tr>
               ))}
             </tbody>

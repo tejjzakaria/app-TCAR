@@ -175,7 +175,7 @@ function DeductionsBody({ charges, year }: { charges: ChargeLine[]; year: number
 
   const chargeColumns: Column<ChargeLine>[] = [
     { label: t.colDate, field: "occurred_on", nowrap: true, render: (c) => dateCell(c.date) },
-    { label: t.colDriver, render: (c) => <DriverLink id={c.driverId} name={c.driver} /> },
+    { label: t.colDriver, card: "main", render: (c) => <DriverLink id={c.driverId} name={c.driver} /> },
     { label: t.colKind, field: "kind", render: (c) => c.kind },
     {
       label: t.colWhat,

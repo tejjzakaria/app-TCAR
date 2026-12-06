@@ -441,9 +441,10 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
       </div>
 
       <div className="wrap" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-        <section style={{ ...panelGlass, flex: 1, minWidth: 0, overflow: "hidden" }}>
+        <section style={{ ...panelGlass, flex: 1, width: "100%", minWidth: 0, overflow: "hidden" }}>
           <div style={{ overflowX: "auto" }}>
             <table
+              className="mt"
               style={{
                 width: "100%",
                 minWidth: 700,
@@ -516,10 +517,14 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                         background: on ? "var(--sel-row)" : "transparent",
                       }}
                     >
-                      <td style={{ padding: "9px 16px" }}>
+                      <td className="mt-main" style={{ padding: "9px 16px" }}>
                         <button
                           type="button"
-                          onClick={() => setSelIdx(i)}
+                          onClick={() => {
+                            // Phones have no room for the preview beside the list: open the profile.
+                            if (window.matchMedia("(max-width: 900px)").matches) router.push(`/drivers/${r.id}`);
+                            else setSelIdx(i);
+                          }}
                           aria-pressed={on}
                           style={{
                             display: "flex",
@@ -567,10 +572,10 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                           </span>
                         </button>
                       </td>
-                      <td style={{ padding: "9px 8px", color: "var(--text2)" }}>
+                      <td data-label={t.cols.partners} style={{ padding: "9px 8px", color: "var(--text2)" }}>
                         <PartnerList partners={r.partners} />
                       </td>
-                      <td style={{ padding: "9px 8px" }}>
+                      <td data-label={t.cols.licence} style={{ padding: "9px 8px" }}>
                         {kit.cell(
                           r,
                           "licences",
@@ -586,7 +591,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                           </span>,
                         )}
                       </td>
-                      <td style={{ padding: "9px 8px" }}>
+                      <td data-label={t.cols.documents} style={{ padding: "9px 8px" }}>
                         <span
                           style={{
                             display: "inline-flex",
@@ -601,7 +606,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                           {r.exp ? `${r.exp.doc} · ${r.exp.left}` : t.docsComplete}
                         </span>
                       </td>
-                      <td style={{ padding: "9px 8px" }}>
+                      <td data-label={t.cols.status} style={{ padding: "9px 8px" }}>
                         {kit.cell(
                           r,
                           "status",
@@ -631,7 +636,9 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                           </span>,
                         )}
                       </td>
-                      <td style={{ textAlign: "right", padding: "9px 12px 9px 4px" }}>{kit.menu(r)}</td>
+                      <td className="mt-act" style={{ textAlign: "right", padding: "9px 12px 9px 4px" }}>
+                        {kit.menu(r)}
+                      </td>
                     </tr>
                   );
                 })}
@@ -648,6 +655,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
           style={{
             ...panelGlass,
             width: 330,
+            maxWidth: "100%",
             flex: "none",
             padding: 22,
             display: "flex",
@@ -777,9 +785,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                   <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--warn)" }}>
                     {t.toCheckHeading} · {pFlags.length}
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                    {t.flagsIntro}
-                  </div>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.flagsIntro}</div>
                   {flagError && (
                     <div role="alert" style={{ fontSize: 12, color: "var(--crit)" }}>
                       {flagError}
@@ -958,7 +964,7 @@ function PartnerList({ partners }: { partners: DriverPartner[] }) {
   const shown = partners.slice(0, 2);
   const more = partners.length - shown.length;
   return (
-    <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+    <span className="mt-col" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
       {shown.map((x, i) => (
         <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
           <span>

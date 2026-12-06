@@ -328,6 +328,7 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
 
         <div style={{ overflowX: "auto" }}>
           <table
+            className="mt"
             style={{
               width: "100%",
               minWidth: 940,
@@ -406,6 +407,7 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
                 return (
                   <tr key={r.id} {...kit.rowProps(r)} className="hov" style={{ borderTop: "1px solid var(--row-line)" }}>
                     <td
+                      className="mt-main"
                       style={{
                         padding: "10px 18px",
                         fontWeight: 600,
@@ -419,10 +421,15 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
                         {r.shiftIds ? t.shiftsFrom(r.shiftIds.length, r.source) : r.source}
                       </div>
                     </td>
-                    <td style={{ padding: "10px 8px", color: "var(--text2)" }}>{r.partner}</td>
+                    <td data-label={t.cols.partner} style={{ padding: "10px 8px", color: "var(--text2)" }}>
+                      {r.partner}
+                    </td>
                     {r.days.map((v, d) => (
                       <td
                         key={d}
+                        // On a card only the days with hours are listed.
+                        className={v === 0 ? "mt-hide" : undefined}
+                        data-label={dayHead[d]}
                         style={{
                           padding: "10px 4px",
                           textAlign: "center",
@@ -434,6 +441,7 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
                       </td>
                     ))}
                     <td
+                      data-label={t.cols.total}
                       style={{
                         padding: "10px 8px",
                         textAlign: "right",
@@ -443,7 +451,7 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
                     >
                       {num(total, 1, 1)}
                     </td>
-                    <td style={{ padding: "10px 8px" }}>
+                    <td data-label={t.cols.status} style={{ padding: "10px 8px" }}>
                       <span
                         style={{
                           display: "inline-flex",
@@ -505,7 +513,9 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
                         </button>
                       )}
                     </td>
-                    <td style={{ textAlign: "right", padding: "8px 12px 8px 4px" }}>{kit.menu(r)}</td>
+                    <td className="mt-act" style={{ textAlign: "right", padding: "8px 12px 8px 4px" }}>
+                      {kit.menu(r)}
+                    </td>
                   </tr>
                 );
               })}

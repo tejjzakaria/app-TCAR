@@ -263,6 +263,7 @@ function Line({
       style={{
         display: "flex",
         alignItems: "center",
+        flexWrap: "wrap",
         gap: 10,
         fontSize: 13,
         padding: "8px 10px",
@@ -272,7 +273,8 @@ function Line({
       }}
     >
       {lead}
-      <div style={{ flex: 1, minWidth: 0 }}>
+      {/* Wraps under the lead on narrow screens instead of squeezing to a sliver. */}
+      <div style={{ flex: "1 1 180px", minWidth: 0 }}>
         <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{main}</div>
         {sub && (
           <div
@@ -407,7 +409,10 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
 
       <StatTiles tiles={tiles} />
 
-      <div className="wrap" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
+      <div
+        className="wrap pair"
+        style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16, alignItems: "start" }}
+      >
         {p.flags.length > 0 && <FlagsCard driverFlags={p.flags} checked={p.checkedFlags} canResolve={canResolveFlags} />}
 
         <Card title={t.placements.title} count={placements.length}>
@@ -522,7 +527,9 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
               side={itemKit.cell(
                 i,
                 "returned_on",
-                <Chip tone={i.returnedOn ? "neutral" : "info"}>{i.returnedOn ? t.items.returned(f.date(i.returnedOn)) : t.items.withDriver}</Chip>,
+                <Chip tone={i.returnedOn ? "neutral" : "info"}>
+                  {i.returnedOn ? t.items.returned(f.date(i.returnedOn)) : t.items.withDriver}
+                </Chip>,
               )}
             />
           ))}
@@ -765,7 +772,12 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
                 sub={range(h.startsOn, h.endsOn)}
                 side={
                   h.weeklyCost !== null
-                    ? housingKit.cell(h, "weekly_cost", <span style={{ fontWeight: 600 }}>{t.housing.perWeek(eur(h.weeklyCost, 2))}</span>, "right")
+                    ? housingKit.cell(
+                        h,
+                        "weekly_cost",
+                        <span style={{ fontWeight: 600 }}>{t.housing.perWeek(eur(h.weeklyCost, 2))}</span>,
+                        "right",
+                      )
                     : undefined
                 }
               />
@@ -804,7 +816,9 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
               sub={[c.occurredOn && f.date(c.occurredOn), c.description, c.location, c.plate].filter(Boolean).join(" · ") || undefined}
               side={
                 <>
-                  {c.open > 0 && c.paid > 0 && <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.charges.open(eur(c.open, 2))}</span>}
+                  {c.open > 0 && c.paid > 0 && (
+                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.charges.open(eur(c.open, 2))}</span>
+                  )}
                   {chargeKit.cell(c, "status", <Chip tone={CHARGE_TONE[c.status] ?? "neutral"}>{c.status}</Chip>)}
                 </>
               }

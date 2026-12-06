@@ -370,6 +370,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
 
         <div style={{ overflowX: "auto" }}>
           <table
+            className="mt"
             style={{
               width: "100%",
               minWidth: 820,
@@ -412,7 +413,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                 const isSent = !!sent[key] && r.k !== "valid";
                 return (
                   <tr key={key} className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(r)}>
-                    <td style={{ padding: "10px 18px" }}>
+                    <td className="mt-main" style={{ padding: "10px 18px" }}>
                       <div
                         style={{
                           display: "flex",
@@ -438,8 +439,11 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                         <span style={{ fontWeight: 600 }}>{r.name}</span>
                       </div>
                     </td>
-                    <td style={{ padding: "10px 8px", color: "var(--text2)" }}>{r.doc}</td>
+                    <td data-label={t.columns.document} style={{ padding: "10px 8px", color: "var(--text2)" }}>
+                      {r.doc}
+                    </td>
                     <td
+                      data-label={t.columns.number}
                       style={{
                         padding: "10px 8px",
                         font: `400 13px ${F.mono}`,
@@ -449,6 +453,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                       {kit.cell(r, "number_last4", r.num)}
                     </td>
                     <td
+                      data-label={t.columns.expires}
                       style={{
                         padding: "10px 8px",
                         color: "var(--text2)",
@@ -457,7 +462,7 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                     >
                       {kit.cell(r, "expires_on", r.exp)}
                     </td>
-                    <td style={{ padding: "10px 8px" }}>
+                    <td data-label={t.columns.status} style={{ padding: "10px 8px" }}>
                       <span
                         style={{
                           display: "inline-flex",
@@ -517,7 +522,9 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
                         </button>
                       )}
                     </td>
-                    <td style={{ textAlign: "right", padding: "8px 12px 8px 4px" }}>{kit.menu(r)}</td>
+                    <td className="mt-act" style={{ textAlign: "right", padding: "8px 12px 8px 4px" }}>
+                      {kit.menu(r)}
+                    </td>
                   </tr>
                 );
               })}

@@ -167,15 +167,14 @@ function BankBody({
     {
       label: t.colDate,
       nowrap: true,
-      render: (x) => (
-        <span title={x.valueOn && x.valueOn !== x.date ? t.valueDate(f.date(x.valueOn)) : undefined}>{dateCell(x.date)}</span>
-      ),
+      render: (x) => <span title={x.valueOn && x.valueOn !== x.date ? t.valueDate(f.date(x.valueOn)) : undefined}>{dateCell(x.date)}</span>,
     },
     ...(accounts.length > 1
       ? [{ label: t.colAccount, muted: true, nowrap: true, render: (x: Transaction) => x.account } as Column<Transaction>]
       : []),
     {
       label: t.colDescription,
+      card: "main",
       field: "description",
       render: (x) => {
         const d = readSepa(x.description);
@@ -259,14 +258,7 @@ function BankBody({
       />
       <Toolbar>
         <MonthPicker month={month} months={months} path="/bank" />
-        <SearchBox
-          label={t.search}
-          placeholder={t.searchPlaceholder}
-          height={40}
-          width={250}
-          value={q}
-          onChange={setQ}
-        />
+        <SearchBox label={t.search} placeholder={t.searchPlaceholder} height={40} width={250} value={q} onChange={setQ} />
         <Select
           variant="pill"
           label={t.show}

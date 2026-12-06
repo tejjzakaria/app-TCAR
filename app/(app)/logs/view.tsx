@@ -244,7 +244,7 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
               </span>
             )}
           </h2>
-          <form onSubmit={submitSearch} role="search" style={{ position: "relative" }}>
+          <form onSubmit={submitSearch} role="search" className="search" style={{ position: "relative" }}>
             <Icon
               d={ICONS.search}
               size={16}
@@ -321,7 +321,7 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
             </EmptyState>
           ) : (
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", minWidth: 860, borderCollapse: "collapse", fontSize: 14 }}>
+              <table className="mt" style={{ width: "100%", minWidth: 860, borderCollapse: "collapse", fontSize: 14 }}>
                 <thead>
                   <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
                     <th style={{ fontWeight: 500, padding: "10px 18px", width: 110 }}>{t.columns.time}</th>
@@ -344,6 +344,7 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
                           <tr>
                             <td
                               colSpan={4}
+                              className="mt-sub"
                               style={{
                                 padding: "14px 18px 6px",
                                 font: `500 11px ${F.mono}`,
@@ -352,7 +353,8 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
                                 borderTop: i === 0 ? undefined : "1px solid var(--row-line)",
                               }}
                             >
-                              {e.day.toUpperCase()}
+                              {/* A block so it stays left-aligned when rows become cards on phones. */}
+                              <div style={{ textAlign: "left" }}>{e.day.toUpperCase()}</div>
                             </td>
                           </tr>
                         )}
@@ -364,10 +366,13 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
                           }}
                           onClick={expandable ? () => setOpen((o) => ({ ...o, [e.id]: !o[e.id] })) : undefined}
                         >
-                          <td style={{ padding: "10px 18px", font: `500 13px ${F.mono}`, color: "var(--text2)", whiteSpace: "nowrap" }}>
+                          <td
+                            data-label={t.columns.time}
+                            style={{ padding: "10px 18px", font: `500 13px ${F.mono}`, color: "var(--text2)", whiteSpace: "nowrap" }}
+                          >
                             <time dateTime={e.at}>{e.time}</time>
                           </td>
-                          <td style={{ padding: "10px 8px" }}>
+                          <td className="mt-full" data-label={t.columns.who} style={{ padding: "10px 8px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                               <span
                                 aria-hidden="true"
@@ -402,7 +407,7 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
                               </span>
                             </div>
                           </td>
-                          <td style={{ padding: "10px 8px" }}>
+                          <td className="mt-main" style={{ padding: "10px 8px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                               <span
                                 aria-hidden="true"
@@ -419,12 +424,12 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
                               >
                                 <Icon d={tone.icon} size={14} />
                               </span>
-                              <span style={{ color: "var(--text2)" }}>
+                              <span style={{ color: "var(--text2)", fontWeight: 400 }}>
                                 <Sentence verb={e.verb} subject={e.subject} />
                               </span>
                             </div>
                           </td>
-                          <td style={{ padding: "10px 18px 10px 8px", textAlign: "right" }}>
+                          <td className="mt-act" style={{ padding: "10px 18px 10px 8px", textAlign: "right" }}>
                             {expandable && (
                               <button
                                 type="button"
@@ -457,8 +462,10 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
                         </tr>
                         {isOpen && (
                           <tr>
-                            <td colSpan={4} style={{ padding: "0 18px 14px 18px" }}>
-                              <Details entry={e} />
+                            <td colSpan={4} className="mt-sub" style={{ padding: "0 18px 14px 18px" }}>
+                              <div style={{ textAlign: "left" }}>
+                                <Details entry={e} />
+                              </div>
                             </td>
                           </tr>
                         )}
@@ -483,9 +490,7 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
         )}
       </section>
 
-      <p style={{ margin: "0 4px", fontSize: 12, color: "var(--muted)" }}>
-        {t.footer}
-      </p>
+      <p style={{ margin: "0 4px", fontSize: 12, color: "var(--muted)" }}>{t.footer}</p>
     </>
   );
 }

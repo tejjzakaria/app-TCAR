@@ -315,6 +315,7 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
         </div>
         <div style={{ overflowX: "auto" }}>
           <table
+            className="mt"
             style={{
               width: "100%",
               minWidth: 720,
@@ -357,9 +358,14 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
                 const st = REQ[d.st];
                 return (
                   <tr key={d.id} {...depotKit.rowProps(d)} className="hov" style={{ borderTop: "1px solid var(--row-line)" }}>
-                    <td style={{ padding: "11px 20px", fontWeight: 600 }}>{d.name}</td>
-                    <td style={{ padding: "11px 8px", color: "var(--text2)" }}>{depotKit.cell(d, "district", d.area)}</td>
+                    <td className="mt-main" style={{ padding: "11px 20px", fontWeight: 600 }}>
+                      {d.name}
+                    </td>
+                    <td data-label={t.cols.area} style={{ padding: "11px 8px", color: "var(--text2)" }}>
+                      {depotKit.cell(d, "district", d.area)}
+                    </td>
                     <td
+                      data-label={t.cols.drivers}
                       style={{
                         padding: "11px 8px",
                         fontVariantNumeric: "tabular-nums",
@@ -368,6 +374,7 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
                       {d.drivers}
                     </td>
                     <td
+                      data-label={t.cols.shiftStart}
                       style={{
                         padding: "11px 8px",
                         font: `400 13px ${F.mono}`,
@@ -376,8 +383,10 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
                     >
                       {depotKit.cell(d, "shift_times", d.shift)}
                     </td>
-                    <td style={{ padding: "11px 8px", color: "var(--text2)" }}>{depotKit.cell(d, "contact", d.contact)}</td>
-                    <td style={{ padding: "11px 8px" }}>
+                    <td data-label={t.cols.contact} style={{ padding: "11px 8px", color: "var(--text2)" }}>
+                      {depotKit.cell(d, "contact", d.contact)}
+                    </td>
+                    <td data-label={t.cols.requests} style={{ padding: "11px 8px" }}>
                       <span
                         style={{
                           display: "inline-flex",
@@ -395,7 +404,9 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
                         {d.req}
                       </span>
                     </td>
-                    <td style={{ textAlign: "right", padding: "6px 12px 6px 4px" }}>{depotKit.menu(d)}</td>
+                    <td className="mt-act" style={{ textAlign: "right", padding: "6px 12px 6px 4px" }}>
+                      {depotKit.menu(d)}
+                    </td>
                   </tr>
                 );
               })}

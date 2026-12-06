@@ -153,7 +153,9 @@ export function SettingsView({
     editLabel: t.team.editNameStatus,
     canEdit: (m) => !m.me,
     canDelete: (m) => !m.me,
-    actions: (m) => [{ label: canManageTeam && !m.me ? t.team.editAccess : t.team.viewAccess, icon: ICONS.lock, onSelect: () => setAccessFor(m) }],
+    actions: (m) => [
+      { label: canManageTeam && !m.me ? t.team.editAccess : t.team.viewAccess, icon: ICONS.lock, onSelect: () => setAccessFor(m) },
+    ],
   });
   const [memberQ, setMemberQ] = useState("");
   const [accessFilter, setAccessFilter] = useState<"all" | "full" | "custom">("all");
@@ -427,6 +429,7 @@ export function SettingsView({
                   />
                 </div>
                 <table
+                  className="mt"
                   style={{
                     width: "100%",
                     borderCollapse: "collapse",
@@ -472,7 +475,7 @@ export function SettingsView({
                       const av = AVATARS[(memberOffset + i) % AVATARS.length];
                       return (
                         <tr key={m.id} style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(m)}>
-                          <td style={{ padding: "10px 20px" }}>
+                          <td className="mt-main" style={{ padding: "10px 20px" }}>
                             <div
                               style={{
                                 display: "flex",
@@ -513,6 +516,7 @@ export function SettingsView({
                                   style={{
                                     display: "block",
                                     fontSize: 12,
+                                    fontWeight: 400,
                                     color: "var(--muted)",
                                   }}
                                 >
@@ -521,7 +525,7 @@ export function SettingsView({
                               </div>
                             </div>
                           </td>
-                          <td style={{ padding: "10px 8px" }}>
+                          <td data-label={t.team.columns.access} style={{ padding: "10px 8px" }}>
                             <button
                               type="button"
                               className="acc-btn"
@@ -549,6 +553,7 @@ export function SettingsView({
                             </button>
                           </td>
                           <td
+                            data-label={t.team.columns.lastActive}
                             style={{
                               padding: "10px 8px",
                               color: "var(--text2)",
@@ -556,7 +561,7 @@ export function SettingsView({
                           >
                             {m.last}
                           </td>
-                          <td style={{ padding: "10px 8px" }}>
+                          <td data-label={t.team.columns.signIn} style={{ padding: "10px 8px" }}>
                             <span
                               style={{
                                 display: "inline-flex",
@@ -574,7 +579,9 @@ export function SettingsView({
                               {m.mfa ? t.mfaOn : t.mfaOff}
                             </span>
                           </td>
-                          <td style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>{kit.menu(m)}</td>
+                          <td className="mt-act" style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>
+                            {kit.menu(m)}
+                          </td>
                         </tr>
                       );
                     })}
@@ -588,13 +595,7 @@ export function SettingsView({
                     name={accessFor.name}
                     initial={{ fullAccess: accessFor.fullAccess, access: accessFor.access }}
                     readOnly={!canManageTeam || accessFor.me}
-                    note={
-                      accessFor.me
-                        ? t.team.ownAccess
-                        : !canManageTeam
-                          ? t.team.onlyFull
-                          : undefined
-                    }
+                    note={accessFor.me ? t.team.ownAccess : !canManageTeam ? t.team.onlyFull : undefined}
                     onSave={(next) => saveAccess(accessFor, next)}
                     onClose={() => setAccessFor(null)}
                   />
@@ -612,9 +613,7 @@ export function SettingsView({
               </section>
               <div style={{ padding: "4px 4px 0" }}>
                 <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{t.team.templatesTitle}</h2>
-                <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-                  {t.team.templatesText}
-                </div>
+                <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.team.templatesText}</div>
               </div>
               <section
                 style={{
@@ -664,11 +663,10 @@ export function SettingsView({
             >
               <div>
                 <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.company.title}</h2>
-                <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-                  {t.company.text}
-                </div>
+                <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.company.text}</div>
               </div>
               <div
+                className="pair"
                 style={{
                   display: "grid",
                   gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
@@ -775,9 +773,7 @@ export function SettingsView({
                     </button>
                   </>
                 ) : (
-                  <span style={{ fontSize: 13, color: "var(--muted)", marginRight: "auto" }}>
-                    {t.company.readOnly}
-                  </span>
+                  <span style={{ fontSize: 13, color: "var(--muted)", marginRight: "auto" }}>{t.company.readOnly}</span>
                 )}
               </div>
             </section>
