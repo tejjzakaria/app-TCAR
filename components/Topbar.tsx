@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { F } from "@/lib/fonts";
 import { useHydrated, useShellT } from "@/lib/i18n/client";
 import { Icon, ICONS } from "./Icon";
+import { setNavOpen, useNavOpen } from "./navDrawer";
 import { NewDriverDialog } from "./NewDriverDialog";
 import { LanguageSwitch } from "./topbar/LanguageSwitch";
 import { NotificationsMenu } from "./topbar/NotificationsMenu";
@@ -82,6 +83,7 @@ export function Topbar({ eyebrow, heading }: Props) {
   const clock = useAmsClock();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<"driver" | "upload" | null>(null);
+  const navOpen = useNavOpen();
 
   useEffect(() => {
     if (!open) return;
@@ -101,7 +103,7 @@ export function Topbar({ eyebrow, heading }: Props) {
         />
       )}
       <header
-        className="glass"
+        className="glass tb"
         style={{
           position: "relative",
           zIndex: 2,
@@ -114,15 +116,30 @@ export function Topbar({ eyebrow, heading }: Props) {
           borderRadius: 24,
         }}
       >
-        <div style={{ minWidth: 0 }}>
+        {/* Phones only (globals.css): opens the sidebar as a drawer. */}
+        <button
+          type="button"
+          className="tb-menu"
+          aria-label={t.openNav}
+          aria-expanded={navOpen}
+          onClick={() => setNavOpen(true)}
+          style={{ ...iconBtn, display: "none" }}
+        >
+          <Icon d={ICONS.menu} />
+        </button>
+        <div className="tb-title" style={{ minWidth: 0 }}>
           <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--muted)" }}>{eyebrow}</div>
-          <h1 style={{ margin: "4px 0 0", font: `700 26px ${F.display}`, letterSpacing: "-.025em", lineHeight: 1.15, overflow: "hidden" }}>
+          <h1
+            className="tb-h1"
+            style={{ margin: "4px 0 0", font: `700 26px ${F.display}`, letterSpacing: "-.025em", lineHeight: 1.15, overflow: "hidden" }}
+          >
             <span className="title-in">{heading}</span>
           </h1>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div className="tb-actions" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span
+            className="tb-wide"
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -142,7 +159,7 @@ export function Topbar({ eyebrow, heading }: Props) {
             AMS {clock || "--:--"}
           </span>
 
-          <label style={{ position: "relative", display: "block" }}>
+          <label className="tb-wide" style={{ position: "relative", display: "block" }}>
             <span className="sr-only-tc">{tx((m) => m.search)}</span>
             <Icon d={ICONS.search} style={{ position: "absolute", left: 14, top: 13, color: "var(--muted)" }} />
             <input
@@ -184,6 +201,7 @@ export function Topbar({ eyebrow, heading }: Props) {
             <button
               type="button"
               className="qa"
+              aria-label={t.quickAdd}
               onClick={() => setOpen((o) => !o)}
               aria-haspopup="menu"
               aria-expanded={open}
@@ -203,8 +221,9 @@ export function Topbar({ eyebrow, heading }: Props) {
               }}
             >
               <Icon d={ICONS.plus} strokeWidth={2.4} />
-              {tx((m) => m.quickAdd)}
+              <span className="tb-qa-text">{tx((m) => m.quickAdd)}</span>
               <Icon
+                className="tb-qa-text"
                 d={ICONS.chevronDown}
                 size={16}
                 strokeWidth={2.2}
@@ -213,7 +232,7 @@ export function Topbar({ eyebrow, heading }: Props) {
             </button>
             {open && (
               <div
-                className="menu"
+                className="menu qa-menu"
                 role="menu"
                 aria-label={t.quickAdd}
                 style={{
@@ -221,6 +240,7 @@ export function Topbar({ eyebrow, heading }: Props) {
                   right: 0,
                   top: 52,
                   width: 300,
+                  maxWidth: "calc(100vw - 40px)",
                   padding: 8,
                   borderRadius: 20,
                   background: "var(--menu)",

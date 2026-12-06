@@ -36,6 +36,8 @@ const en = {
   quickAdd: "Quick add",
   quickAddCaps: "QUICK ADD",
   closeMenu: "Close menu",
+  openNav: "Open menu",
+  closeNav: "Close menu",
   addDriver: "Add driver",
   addDriverHint: "Fill in by hand or from a licence or ID",
   uploadDocument: "Upload document",

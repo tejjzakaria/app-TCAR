@@ -35,6 +35,8 @@ const nl: typeof en = {
   quickAdd: "Snel toevoegen",
   quickAddCaps: "SNEL TOEVOEGEN",
   closeMenu: "Menu sluiten",
+  openNav: "Menu openen",
+  closeNav: "Menu sluiten",
   addDriver: "Chauffeur toevoegen",
   addDriverHint: "Zelf invullen of vanaf een rijbewijs of ID",
   uploadDocument: "Document uploaden",

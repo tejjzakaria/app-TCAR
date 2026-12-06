@@ -56,6 +56,7 @@ export const ICONS = {
   signOut: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
   check: "M5 12.5l4.5 4.5L19 7.5",
   close: "M18 6 6 18M6 6l12 12",
+  menu: "M4 7h16M4 12h16M4 17h16",
   chevronLeft: "M15 18l-6-6 6-6",
   chevronRight: "M9 18l6-6-6-6",
   calendar: "M3 5h18v16H3zM16 3v4M8 3v4M3 10h18",

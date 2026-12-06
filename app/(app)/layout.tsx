@@ -18,7 +18,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       style={{ position: "relative", height: "100vh", overflow: "hidden", background: "var(--bg)", color: "var(--text)" }}
     >
       <Backdrop soft />
-      <div style={{ position: "relative", height: "100%", display: "flex", gap: 16, padding: 16 }}>
+      <div className="shell" style={{ position: "relative", height: "100%", display: "flex", gap: 16, padding: 16 }}>
         <Suspense fallback={<SidebarView pathname={null} />}>
           <SidebarLoader />
         </Suspense>

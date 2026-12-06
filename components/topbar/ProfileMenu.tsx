@@ -77,7 +77,12 @@ export function ProfileMenu() {
       </button>
 
       {open && (
-        <div className="menu" role="menu" aria-label={t.account} style={{ ...panel, width: 300, padding: 8 }}>
+        <div
+          className="menu"
+          role="menu"
+          aria-label={t.account}
+          style={{ ...panel, width: 300, maxWidth: "calc(100vw - 40px)", padding: 8 }}
+        >
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 10px 14px" }}>
             <Avatar initials={user?.initials} size={44} />
             <div style={{ flex: 1, minWidth: 0 }}>

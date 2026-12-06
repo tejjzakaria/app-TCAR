@@ -15,6 +15,7 @@ import { F } from "@/lib/fonts";
 import { useShellT } from "@/lib/i18n/client";
 import type { Messages } from "@/lib/i18n/messages";
 import { Icon, ICONS } from "./Icon";
+import { setNavOpen, useNavOpen } from "./navDrawer";
 
 export type SidebarUser = { name: string; initials: string } & Permissions;
 /** Live counts for the nav badges, keyed by link. A missing count hides the badge. */
@@ -155,6 +156,7 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
   const barRef = useRef<HTMLSpanElement>(null);
   const placed = useRef(false);
   const folded = useSyncExternalStore(subscribeFolded, readFolded, () => NONE);
+  const drawer = useNavOpen();
 
   // While the sidebar loads (no user yet) every page but the log is listed.
   const visible = (it: Item) => !it.area || (user ? may(user, it.area) : it.area !== "logs");
@@ -168,6 +170,16 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
   useEffect(() => {
     if (activeGroup && readFolded().includes(activeGroup)) writeFolded(readFolded().filter((l) => l !== activeGroup));
   }, [activeGroup]);
+
+  // Phone menu: a new page closes it, and so does Escape.
+  useEffect(() => setNavOpen(false), [pathname]);
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    window.addEventListener("keydown", onKey);
+    navRef.current?.querySelector<HTMLElement>('a[aria-current="page"], a')?.focus({ preventScroll: true });
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
 
   const toggle = (label: string) => {
     const now = readFolded();
@@ -249,153 +261,190 @@ export function SidebarView({ user, counts = {}, pathname }: SidebarProps & { pa
   };
 
   return (
-    <aside
-      className="side"
-      style={{
-        width: 248,
-        height: "calc(100vh - 32px)",
-        flex: "none",
-        borderRadius: 28,
-        padding: "22px 14px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 20,
-        overflow: "hidden",
-        background: "var(--side-bg)",
-        backdropFilter: "blur(28px) saturate(1.6)",
-        WebkitBackdropFilter: "blur(28px) saturate(1.6)",
-        border: "1px solid var(--glass-line)",
-        boxShadow: "var(--glass-sh)",
-        color: "var(--text)",
-      }}
-    >
-      <Link
-        href="/dashboard"
-        aria-label={t.homeLink}
-        style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 8px", textDecoration: "none", color: "var(--text)" }}
-      >
-        <Image src="/brand/mark.png" alt="" width={34} height={34} style={{ height: 34, width: "auto" }} priority />
-        {/* Two-line lockup: the wordmark, and what this is in the section-heading style below it. */}
-        <span style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-          <span style={{ font: `700 14px ${F.display}`, letterSpacing: ".14em", lineHeight: 1 }}>
-            TEAM <span style={{ color: "var(--green)" }}>CARGO</span>
-          </span>
-          <span style={{ font: `500 10px ${F.mono}`, letterSpacing: ".23em", lineHeight: 1, color: "var(--muted)", whiteSpace: "nowrap" }}>
-            {tx((m) => m.managementPortal)}
-          </span>
-        </span>
-      </Link>
-
-      {/* Only the sections scroll: the logo stays on top and the pinned links at the bottom.
-          The padding (cancelled by the margin) keeps the indicator bar and focus rings unclipped. */}
-      <nav
-        ref={navRef}
-        aria-label={t.mainNav}
-        className="side-scroll"
+    <>
+      {/* Phones only (globals.css): the dimmed page behind the open menu. */}
+      <button type="button" className="side-scrim" data-open={drawer} tabIndex={-1} aria-hidden="true" onClick={() => setNavOpen(false)} />
+      <aside
+        className="side"
+        data-open={drawer}
         style={{
-          position: "relative",
-          flex: 1,
-          minHeight: 0,
-          overflowY: "auto",
-          padding: "2px 2px 2px 4px",
-          margin: "-2px -2px -2px -4px",
+          width: 248,
+          height: "calc(100vh - 32px)",
+          flex: "none",
+          borderRadius: 28,
+          padding: "22px 14px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 20,
+          overflow: "hidden",
+          background: "var(--side-bg)",
+          backdropFilter: "blur(28px) saturate(1.6)",
+          WebkitBackdropFilter: "blur(28px) saturate(1.6)",
+          border: "1px solid var(--glass-line)",
+          boxShadow: "var(--glass-sh)",
+          color: "var(--text)",
         }}
       >
-        <span
-          ref={barRef}
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            left: 2,
-            top: 0,
-            width: 4,
-            height: 18,
-            borderRadius: 4,
-            background: "var(--bar)",
-            opacity: 0,
-            transition: "transform .5s var(--ease-spring), opacity .2s",
-          }}
-        />
-        <div ref={listRef} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {groups.map((g) => {
-            const open = !folded.includes(g.label);
-            const id = `side-${g.label.toLowerCase()}`;
-            // While folded, the badges that ask for attention (not plain totals) show on its heading.
-            const hidden = open ? [] : g.items.filter((it) => it.badgeKey && it.badgeBg && counts[it.badgeKey]);
-            return (
-              <div key={g.label} style={{ display: "flex", flexDirection: "column" }}>
-                <button
-                  type="button"
-                  className="side-head"
-                  onClick={() => toggle(g.label)}
-                  aria-expanded={open}
-                  aria-controls={id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    height: 26,
-                    margin: "0 4px 4px",
-                    padding: "0 8px",
-                    border: 0,
-                    borderRadius: 8,
-                    background: "transparent",
-                    font: `500 10px ${F.mono}`,
-                    letterSpacing: ".16em",
-                    color: "var(--muted)",
-                    cursor: "pointer",
-                    textAlign: "left",
-                  }}
-                >
-                  <span style={{ flex: 1 }}>{tx((m) => m.groups[g.label])}</span>
-                  {hidden.map((it) => (
-                    <span
-                      key={it.href}
-                      title={t.links[it.href]}
-                      style={{
-                        font: `600 10px ${F.body}`,
-                        letterSpacing: 0,
-                        padding: "1px 6px",
-                        borderRadius: 99,
-                        background: it.badgeBg,
-                        color: it.badgeFg,
-                      }}
-                    >
-                      {num(counts[it.badgeKey!]!)}
-                    </span>
-                  ))}
-                  <Icon
-                    d={ICONS.chevronDown}
-                    size={13}
-                    strokeWidth={2.2}
-                    style={{ transition: "transform .25s", transform: open ? "none" : "rotate(-90deg)" }}
-                  />
-                </button>
-                <div id={id} className="side-fold" data-open={open}>
-                  <div inert={!open} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    {g.items.map((it) => navLink(it))}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Link
+            href="/dashboard"
+            aria-label={t.homeLink}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "0 8px",
+              textDecoration: "none",
+              color: "var(--text)",
+            }}
+          >
+            <Image src="/brand/mark.png" alt="" width={34} height={34} style={{ height: 34, width: "auto" }} priority />
+            {/* Two-line lockup: the wordmark, and what this is in the section-heading style below it. */}
+            <span style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+              <span style={{ font: `700 14px ${F.display}`, letterSpacing: ".14em", lineHeight: 1 }}>
+                TEAM <span style={{ color: "var(--green)" }}>CARGO</span>
+              </span>
+              <span
+                style={{ font: `500 10px ${F.mono}`, letterSpacing: ".23em", lineHeight: 1, color: "var(--muted)", whiteSpace: "nowrap" }}
+              >
+                {tx((m) => m.managementPortal)}
+              </span>
+            </span>
+          </Link>
+          <button
+            type="button"
+            className="side-close"
+            aria-label={t.closeNav}
+            onClick={() => setNavOpen(false)}
+            style={{
+              width: 40,
+              height: 40,
+              flex: "none",
+              borderRadius: 12,
+              border: "1px solid var(--glass-line)",
+              background: "var(--field)",
+              color: "var(--text)",
+              cursor: "pointer",
+              placeItems: "center",
+            }}
+          >
+            <Icon d={ICONS.close} />
+          </button>
         </div>
-      </nav>
 
-      {pinned.length > 0 && (
-        <div
+        {/* Only the sections scroll: the logo stays on top and the pinned links at the bottom.
+          The padding (cancelled by the margin) keeps the indicator bar and focus rings unclipped. */}
+        <nav
+          ref={navRef}
+          aria-label={t.mainNav}
+          className="side-scroll"
           style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
-            marginTop: -8,
-            paddingTop: 10,
-            borderTop: "1px solid var(--row-line)",
+            position: "relative",
+            flex: 1,
+            minHeight: 0,
+            overflowY: "auto",
+            padding: "2px 2px 2px 4px",
+            margin: "-2px -2px -2px -4px",
           }}
         >
-          {pinned.map((it) => navLink(it, true))}
-        </div>
-      )}
-    </aside>
+          <span
+            ref={barRef}
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              left: 2,
+              top: 0,
+              width: 4,
+              height: 18,
+              borderRadius: 4,
+              background: "var(--bar)",
+              opacity: 0,
+              transition: "transform .5s var(--ease-spring), opacity .2s",
+            }}
+          />
+          <div ref={listRef} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {groups.map((g) => {
+              const open = !folded.includes(g.label);
+              const id = `side-${g.label.toLowerCase()}`;
+              // While folded, the badges that ask for attention (not plain totals) show on its heading.
+              const hidden = open ? [] : g.items.filter((it) => it.badgeKey && it.badgeBg && counts[it.badgeKey]);
+              return (
+                <div key={g.label} style={{ display: "flex", flexDirection: "column" }}>
+                  <button
+                    type="button"
+                    className="side-head"
+                    onClick={() => toggle(g.label)}
+                    aria-expanded={open}
+                    aria-controls={id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      height: 26,
+                      margin: "0 4px 4px",
+                      padding: "0 8px",
+                      border: 0,
+                      borderRadius: 8,
+                      background: "transparent",
+                      font: `500 10px ${F.mono}`,
+                      letterSpacing: ".16em",
+                      color: "var(--muted)",
+                      cursor: "pointer",
+                      textAlign: "left",
+                    }}
+                  >
+                    <span style={{ flex: 1 }}>{tx((m) => m.groups[g.label])}</span>
+                    {hidden.map((it) => (
+                      <span
+                        key={it.href}
+                        title={t.links[it.href]}
+                        style={{
+                          font: `600 10px ${F.body}`,
+                          letterSpacing: 0,
+                          padding: "1px 6px",
+                          borderRadius: 99,
+                          background: it.badgeBg,
+                          color: it.badgeFg,
+                        }}
+                      >
+                        {num(counts[it.badgeKey!]!)}
+                      </span>
+                    ))}
+                    <Icon
+                      d={ICONS.chevronDown}
+                      size={13}
+                      strokeWidth={2.2}
+                      style={{ transition: "transform .25s", transform: open ? "none" : "rotate(-90deg)" }}
+                    />
+                  </button>
+                  <div id={id} className="side-fold" data-open={open}>
+                    <div inert={!open} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                      {g.items.map((it) => navLink(it))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </nav>
+
+        {pinned.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 2,
+              marginTop: -8,
+              paddingTop: 10,
+              borderTop: "1px solid var(--row-line)",
+            }}
+          >
+            {pinned.map((it) => navLink(it, true))}
+          </div>
+        )}
+      </aside>
+    </>
   );
 }
