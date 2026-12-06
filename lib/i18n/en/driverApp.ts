@@ -43,6 +43,22 @@ const en = {
     later: "Not now",
   },
 
+  push: {
+    cardTitle: "Get a message when your shifts change",
+    cardBody: "Reminders before each shift, your new schedule, and news about documents and pay.",
+    turnOn: "Turn on notifications",
+    turningOn: "Turning on…",
+    later: "Not now",
+    label: "Notifications",
+    hintOn: "On for this phone",
+    hintOff: "Shifts, schedule, documents and pay",
+    hintDenied: "Blocked on this phone. Allow notifications for Team Cargo in your phone's settings.",
+    hintIos: "Add the app to your Home Screen first, open it from there, then turn this on.",
+    hintUnsupported: "This browser can't show notifications. Try Chrome or Safari.",
+    failed: "Could not turn them on. Check your connection and try again.",
+    failedOff: "Could not turn them off. Try again.",
+  },
+
   today: {
     pageTitle: "Today",
     /** "Morning, Ahmed" */

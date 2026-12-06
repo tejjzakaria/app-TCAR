@@ -45,6 +45,22 @@ const nl: typeof en = {
     later: "Niet nu",
   },
 
+  push: {
+    cardTitle: "Krijg een bericht als je diensten veranderen",
+    cardBody: "Een herinnering voor elke dienst, je nieuwe rooster en nieuws over documenten en loon.",
+    turnOn: "Meldingen aanzetten",
+    turningOn: "Aanzetten…",
+    later: "Niet nu",
+    label: "Meldingen",
+    hintOn: "Aan op deze telefoon",
+    hintOff: "Diensten, rooster, documenten en loon",
+    hintDenied: "Geblokkeerd op deze telefoon. Sta meldingen voor Team Cargo toe in de instellingen van je telefoon.",
+    hintIos: "Zet de app eerst op je beginscherm, open hem daar en zet dit dan aan.",
+    hintUnsupported: "Deze browser kan geen meldingen tonen. Probeer Chrome of Safari.",
+    failed: "Aanzetten lukte niet. Controleer je verbinding en probeer het opnieuw.",
+    failedOff: "Uitzetten lukte niet. Probeer het opnieuw.",
+  },
+
   today: {
     pageTitle: "Vandaag",
     greeting: (name, hour) => `${hour < 12 ? "Goedemorgen" : hour < 18 ? "Goedemiddag" : "Goedenavond"}${name ? `, ${name}` : ""}`,

@@ -9,6 +9,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
 import { D, Ic } from "./icons";
+import { PushSync } from "./push";
 
 /** The five tabs. `docs` is how many documents need the driver (a red dot with the number). */
 export function TabLinks({ docs }: { docs: number }) {
@@ -23,6 +24,7 @@ export function TabLinks({ docs }: { docs: number }) {
   ];
   return (
     <nav aria-label={t.label} className="drv-tabs">
+      <PushSync />
       {tabs.map((tab) => (
         <Link key={tab.href} href={tab.href} aria-current={tab.on ? "page" : undefined}>
           <span style={{ position: "relative", display: "inline-flex" }}>

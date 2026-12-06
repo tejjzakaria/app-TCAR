@@ -18,8 +18,9 @@ const MFA = "/mfa";
 // The driver app: its own session (phone + text code), its own sign-in page.
 const DRIVER = /^\/driver(?:\/|$)/;
 const DRIVER_SIGN_IN = "/driver/sign-in";
-// Driver app pages anyone can open: sign-in and the home-screen manifest.
-const DRIVER_OPEN = [DRIVER_SIGN_IN, "/driver/manifest.webmanifest"];
+// Driver app files anyone can open: sign-in, the home-screen manifest and the
+// service worker (the browser fetches it to check for updates, signed in or not).
+const DRIVER_OPEN = [DRIVER_SIGN_IN, "/driver/manifest.webmanifest", "/driver/sw.js"];
 
 /**
  * Keeps the Supabase session fresh on every request and does the optimistic

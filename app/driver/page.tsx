@@ -19,6 +19,7 @@ import { Elapsed } from "./_ui/elapsed";
 import { D, Ic } from "./_ui/icons";
 import { HelpCard } from "./_ui/help-card";
 import { InstallCard } from "./_ui/install-card";
+import { NotifyCard } from "./_ui/notify-card";
 import { nlHour, place } from "./_ui/shift";
 import { DriverSkeleton } from "./_ui/skeleton";
 import { avatar, badge, card, h2, kicker, muted, smallKicker, tile, tileLabel, tileValue } from "./_ui/styles";
@@ -79,6 +80,7 @@ async function Today() {
       </header>
 
       <InstallCard />
+      <NotifyCard />
 
       {sick && <SickCard r={sick} t={tAll.sick} f={f} />}
 

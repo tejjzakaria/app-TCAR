@@ -184,13 +184,39 @@ The driver app now has five tabs: Today, Shifts, Hours, Documents, Me.
 - **Payslips:** Payroll adds them on the driver's page in the portal (**Payslips**: month, net pay, paid on, the PDF). They go to the private bucket `payslips`, one folder per driver, and the driver can open only their own.
 - **Documents:** what is on file, with a warning for a document that expired, expires within 30 days, is missing or was asked for. The driver photographs it (both sides for an ID card, licence or residence permit) and sends it for review. The office reviews it on **Documents → Sent by drivers**: accept with the dates (it goes on file) or send it back with a reason the driver sees. Photos go to `driver-documents` under `app/<driver id>/`.
 - **Call in sick:** from Today. The day (today up to two weeks ahead), when they expect to be back, a note and whether to call back. The planned shifts in that time are cancelled straight away. The driver can undo it for two hours, or until the office handles it, and the shifts go back on the plan. The report shows on top of **Planning** until someone marks it handled, and in the bell.
-- **Me:** WhatsApp and call the office, common questions, their details (phone, email, last digits of the bank account, licence), the shift reminder switch (stored now, sent once push notifications come in step 4), language and sign out.
+- **Me:** WhatsApp and call the office, common questions, their details (phone, email, last digits of the bank account, licence), the notifications switch for this phone, the shift reminder switch, language and sign out.
 
 Tables `payslips`, `document_submissions`, `sick_reports`, and `driver_logins.shift_reminders`.
 
 | | Staging | Production |
 | --- | --- | --- |
 | Migration `20261206220000_driver_hours_documents_sick` | ✅ 2026-12-06 | ✅ 2026-12-06 |
+
+### Push notifications (step 4)
+
+Drivers turn notifications on from a card on Today or the switch on Me. On an iPhone this works only once the app is on the Home Screen (iOS 16.4 or later). What they get:
+- **Shift reminders:** at 19:00 the evening before, and an hour before the start if they have not clocked in. Only when the reminder switch on Me is on.
+- **Schedule:** the week is published; a shift is added, changed or cancelled in a published week. Changes within two minutes go out as one message. The driver's own changes (calling in sick) and confirming hours send nothing.
+- **Documents:** sent back (with the reason) or accepted; 30, 14, 7, 1 and 0 days before one expires (at 09:00).
+- **Pay:** hours of a week approved (one message per week, 5 minutes after the last approval); a new payslip.
+
+How it runs:
+- `push_subscriptions` holds one row per phone; `push_queue` holds what is waiting. Triggers fill the queue. The pg_cron job `push-tick` runs `private.push_tick()` every minute: it adds the reminders and, when something is due, calls the Edge Function **`push-send`** through pg_net.
+- `push-send` writes each message in the phone's language (English or Dutch) and sends it with Web Push. Phones that are gone are deleted; failures are tried again (5 times at most).
+- **VAPID keys:** `push-send` makes them on its first run and stores them, with its own address, in `private.push_settings`. Nobody types a key anywhere. Never change them by hand: every phone would have to turn notifications on again.
+- The service worker is `public/driver/sw.js` (scope `/driver/`). It only shows notifications and opens the right screen; it caches nothing.
+
+Deploy and first run, per project (the first call makes the keys; until then nothing is sent):
+
+```bash
+npx supabase functions deploy push-send --remote=<ref> --no-verify-jwt --use-api
+curl -s -X POST https://<ref>.supabase.co/functions/v1/push-send -H 'Content-Type: application/json' -d '{}'
+```
+
+| | Staging | Production |
+| --- | --- | --- |
+| Migration `20261207090000_driver_push` | ✅ 2026-12-06 | ✅ 2026-12-06 |
+| Edge Function `push-send` (deployed and run once) | ✅ 2026-12-06 | ✅ 2026-12-06 |
 
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.

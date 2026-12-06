@@ -16,6 +16,7 @@ import { LanguageSwitch } from "../_ui/language";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { avatar, card, listCard, muted, row } from "../_ui/styles";
 import { TabBar } from "../_ui/tabs";
+import { NotificationsSwitch } from "./notifications";
 import { RemindersSwitch } from "./reminders";
 import { SignOutButton } from "./sign-out";
 import { D, Ic } from "../_ui/icons";
@@ -102,6 +103,9 @@ async function Me() {
           {t.settings}
         </h2>
         <div style={{ ...row(false), display: "block" }}>
+          <NotificationsSwitch />
+        </div>
+        <div style={{ ...row(true), display: "block" }}>
           <RemindersSwitch initial={me.shiftReminders} />
         </div>
         <div style={{ ...row(true), alignItems: "center", fontSize: 15, fontWeight: 600 }}>
