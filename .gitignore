@@ -51,3 +51,6 @@ next-env.d.ts
 
 # example env file (no secrets): committed
 !.env.example
+
+# Supabase CLI cache
+supabase/.temp/
