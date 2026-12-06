@@ -13,8 +13,11 @@ import { requireUser } from "@/lib/supabase/server";
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ImportResult = { ok: true; id: string } | { ok: false; error: string };
 export type DriverAssignment = { routeId: string; driverId: string | null };
-/** The driver's share per unit for one kind of line (description + partner unit price); null clears it. */
-export type ShareSetting = { description: string; unitPrice: number | null; rate: number | null };
+/**
+ * The driver's share per unit for one kind of line (description + partner unit price).
+ * routeId null: the statement's standard share; a route: that route's own rate. A null rate removes it.
+ */
+export type ShareSetting = { routeId: string | null; description: string; unitPrice: number | null; rate: number | null };
 
 const BUCKET = "partner-statements";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,7 +116,7 @@ export async function importStatement(path: string, fileName: string): Promise<I
   return { ok: true, id };
 }
 
-/** Saves route drivers and driver shares; the database works out each route's driver pay from the shares. */
+/** Saves route drivers, standard shares and route rates; the database works out each route's driver pay from them. */
 export async function saveStatement(statementId: string, drivers: DriverAssignment[], shares: ShareSetting[]): Promise<ActionResult> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).actions;
@@ -135,11 +138,13 @@ export async function saveStatement(statementId: string, drivers: DriverAssignme
     }
     if (s.unitPrice !== null && (typeof s.unitPrice !== "number" || !Number.isFinite(s.unitPrice)))
       return { ok: false, error: t.nothingToSave };
+    if (s.routeId !== null && (typeof s.routeId !== "string" || !UUID.test(s.routeId))) return { ok: false, error: t.invalidRoute };
     if (s.rate !== null && (typeof s.rate !== "number" || !Number.isFinite(s.rate) || s.rate < 0 || s.rate > 100_000)) {
       return { ok: false, error: t.payPositive };
     }
     // Shares keep up to four decimals, like the partner's unit prices.
     shareRows.push({
+      route_id: s.routeId,
       description: s.description,
       unit_price: s.unitPrice,
       driver_rate: s.rate === null ? null : Math.round(s.rate * 10_000) / 10_000,

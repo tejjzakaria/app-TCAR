@@ -296,20 +296,32 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
               driverRate: num(l.driver_rate),
             })),
         })),
+        rates: [],
         remembered: [],
       };
-      // The shares used last time for this partner fill in the kinds of line that have none yet.
-      if (data.partner_id) {
-        const { data: rates } = await supabase
-          .from("partner_driver_rates")
-          .select("description, unit_price, driver_rate")
-          .eq("partner_id", data.partner_id);
-        selected.remembered = (rates ?? []).map((r) => ({
-          description: r.description as string,
-          unitPrice: num(r.unit_price),
-          rate: Number(r.driver_rate),
-        }));
-      }
+      // The statement's standard shares and route rates, and the ones used last time for this partner.
+      const [ratesRes, rememberedRes] = await Promise.all([
+        supabase.from("partner_statement_rates").select("route_id, description, unit_price, driver_rate").eq("statement_id", data.id),
+        data.partner_id
+          ? supabase
+              .from("partner_driver_rates")
+              .select("route_code, description, unit_price, driver_rate")
+              .eq("partner_id", data.partner_id)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (ratesRes.error) throw new Error(t.couldNotLoadStatement(ratesRes.error.message));
+      selected.rates = (ratesRes.data ?? []).map((r) => ({
+        routeId: (r.route_id as string | null) ?? null,
+        description: r.description as string,
+        unitPrice: num(r.unit_price),
+        rate: Number(r.driver_rate),
+      }));
+      selected.remembered = (rememberedRes.data ?? []).map((r) => ({
+        routeCode: (r.route_code as string | null) ?? null,
+        description: r.description as string,
+        unitPrice: num(r.unit_price),
+        rate: Number(r.driver_rate),
+      }));
     }
   }
 
