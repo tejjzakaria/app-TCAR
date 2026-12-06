@@ -168,9 +168,14 @@ function YAxis({ max, unit, intervals = 4 }: { max: number; unit: Unit; interval
 function XLabels({ buckets, gutter, most = 8 }: { buckets: Bucket[]; gutter: number; most?: number }) {
   const every = labelEvery(buckets.length, most);
   return (
-    <div aria-hidden="true" style={{ display: "flex", marginLeft: gutter }}>
+    // On phones every other label is hidden too (globals.css, .xl), so dates don't run together.
+    <div aria-hidden="true" className="xl" style={{ display: "flex", marginLeft: gutter }}>
       {buckets.map((b, i) => (
-        <span key={i} style={{ ...axis, flex: 1, minWidth: 0, textAlign: "center", visibility: i % every === 0 ? "visible" : "hidden" }}>
+        <span
+          key={i}
+          data-odd={(i / every) % 2 === 1 || undefined}
+          style={{ ...axis, flex: 1, minWidth: 0, textAlign: "center", visibility: i % every === 0 ? "visible" : "hidden" }}
+        >
           {b.short}
         </span>
       ))}

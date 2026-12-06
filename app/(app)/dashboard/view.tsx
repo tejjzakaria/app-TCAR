@@ -66,8 +66,8 @@ function Card({
         ...style,
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
-        <div style={{ minWidth: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ minWidth: 0, flex: "1 1 200px" }}>
           <h2 style={h2}>{title}</h2>
           {note && <div style={sub}>{note}</div>}
         </div>
@@ -162,6 +162,7 @@ function KpiTile({ k, i }: { k: Kpi; i: number }) {
       <span style={{ fontSize: 13, color: "var(--muted)", fontWeight: 500 }}>{k.label}</span>
       <span
         title={k.empty ? undefined : fmt(k.value, k.unit)}
+        className="kpi-v"
         style={{ font: `700 28px ${F.display}`, letterSpacing: "-.035em", lineHeight: 1.1, whiteSpace: "nowrap" }}
       >
         {k.empty ? "—" : <CountUp value={headline(k.value, k.unit)} />}
@@ -335,7 +336,8 @@ function PartnersCard({ r }: { r: RangeStats }) {
                 <Bar value={p.amount} max={max} color={C[p.slot]} index={i} />
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--muted)" }}>
                   <span style={{ flex: 1 }}>
-                    {revenue.total > 0 ? t.ofRevenue(`${num(Math.round((p.amount / revenue.total) * 100))}%`) : "—"} · {t.stopsCount(p.stops)}
+                    {revenue.total > 0 ? t.ofRevenue(`${num(Math.round((p.amount / revenue.total) * 100))}%`) : "—"} ·{" "}
+                    {t.stopsCount(p.stops)}
                   </span>
                   <Delta cur={p.amount} prev={p.prev || null} unit="eur" />
                 </div>
@@ -672,12 +674,7 @@ function CashCard({ r, s }: { r: RangeStats; s: Snapshot }) {
   const net = b.in - b.out;
   const empty = b.in === 0 && b.out === 0;
   return (
-    <Card
-      span={7}
-      title={t.cashFlow}
-      note={s.freshness.bank ? t.bankUpTo(s.freshness.bank) : t.bankTransactions}
-      href="/bank"
-    >
+    <Card span={7} title={t.cashFlow} note={s.freshness.bank ? t.bankUpTo(s.freshness.bank) : t.bankTransactions} href="/bank">
       {!empty && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
           <Stat title={t.moneyIn} value={eur(b.in)}>
@@ -735,7 +732,7 @@ export function DashboardView({ eyebrow, heading, ranges, snapshot, expiring }: 
           <span style={{ font: `500 11px ${F.mono}`, letterSpacing: ".16em", color: "var(--green)" }}>{r.label.toUpperCase()}</span>
           <span style={{ fontSize: 13, color: "var(--muted)" }}>{t.view.compared(r.span, r.compare)}</span>
         </div>
-        <div style={{ width: 320, maxWidth: "100%" }}>
+        <div style={{ width: 320, maxWidth: "100%", flex: "1 1 auto" }}>
           <Segmented
             label={t.view.period}
             value={range}
@@ -747,7 +744,10 @@ export function DashboardView({ eyebrow, heading, ranges, snapshot, expiring }: 
       </div>
 
       {r.kpis.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${r.kpis.length > 4 ? 170 : 220}px, 1fr))`, gap: 16 }}>
+        <div
+          className="kpis"
+          style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${r.kpis.length > 4 ? 170 : 220}px, 1fr))`, gap: 16 }}
+        >
           {r.kpis.map((k, i) => (
             <KpiTile key={k.key} k={k} i={i} />
           ))}
