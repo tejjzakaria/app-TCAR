@@ -87,7 +87,7 @@ npm run db:migrate -- --project=yvfuiebivlmnlaupfgyj            # production: li
 npm run db:migrate -- --project=yvfuiebivlmnlaupfgyj --apply --production
 ```
 
-**`supabase db push`** connects to Postgres directly, so it needs port 5432 open. Pass `--remote=<ref>` explicitly every time. **Do not run `supabase link`.** A linked project becomes the default target, and a command that forgets `--remote=<ref>` would then hit it.
+**`supabase db push`** connects to Postgres directly, so it needs port 5432 open. Pass `--remote=<ref>` explicitly every time. **Do not run `supabase link`.** A linked project becomes the default target, and a command that forgets `--remote=<ref>` would then hit it. The CLI also remembers the last project you passed to `--remote=<ref>` (in `supabase/.temp/`, git-ignored). So a bare `--remote` with no ref goes to whichever project was used last. Always write the ref.
 
 ```bash
 # 1. Write the migration: supabase/migrations/<yyyymmddhhmmss>_<name>.sql
