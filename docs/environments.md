@@ -141,6 +141,31 @@ Only list migrations that production really has. Check with `migration list` fir
 
 If you prefer to keep pasting into the SQL Editor for production, that still works. Paste on staging first, then on production. In that case never run `db push` against production.
 
+## Demo data on staging
+
+Staging has made-up, linked demo data, so every page has something to show. `npm run db:seed-staging` (`scripts/db/seed-staging.ts`) builds it. It refuses any project other than staging, and it refuses to run when `.env.local` doesn't point at staging.
+
+```bash
+npm run db:seed-staging                    # dry run: builds the data, prints the counts
+npm run db:seed-staging -- --apply --reset # empties the demo tables, then writes fresh data
+```
+
+- **Volume:** about 113,000 rows. That covers 172 drivers (118 active, 10 starting, 38 who left, 6 who never started), 6 depots, 66 vehicles, 35,000 shifts, 42,000 partner work rows, 24 partner statements with 14,000 lines, 75 invoices, 600 bank transactions, payroll, leave, deductions, 48 applications and six weeks of demo team activity in the log.
+- **How it links up:**
+  - Shifts come from placements, the drivers' days and the depots' needs.
+  - Partner work and the GLS/DPD statements come from shifts. Invoices come from partner work.
+  - Bank payments come from invoices and statements.
+  - Fines and damage go on the van the driver drove that day. Payroll comes from hours, leave and deductions.
+  - Planning shows the last six published weeks, this week, and next week as an unpublished draft with gaps.
+- **Dates:** relative to the day you run it. Nothing is dated after today except planning, future starters, partner requests and expiry dates. Run it again with `--reset` to refresh.
+- **Test values:**
+  - BSNs are in the 9999… test range, IBANs use the non-existent bank code `TEST`, and phone numbers are in the unissued +31 6 00 range.
+  - Private emails are `@example.com`. Names are random combinations.
+  - The private fields are encrypted with staging's own `PII_ENCRYPTION_KEY`.
+- **What `--reset` keeps:** partners, pay codes, company details, the team list and sign-in accounts. It removes only the demo team's log rows.
+- **Not included:** PDF files for partner statements and driver documents. The rows exist but there is no file behind them, so "open PDF" fails on staging.
+- **Same data every run:** the generator uses a fixed random seed (`--seed=<n>` changes it). Each request turns off the tables' audit triggers and turns them back on at its end, so the log isn't flooded with "System" inserts.
+
 ## Never
 
 - Copy production data into staging, whether by dump/restore, a CSV export or `npm run import`. The import script writes real personal data into whichever project `.env.local` points at. Since `.env.local` now points at staging, run it only when you deliberately target production.

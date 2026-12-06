@@ -4,10 +4,10 @@
  * Phone: +31682057991
  */
 
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { option, PRODUCTION, query, ROOT } from "./cli.ts";
 
 /**
  * Applies the pending files in supabase/migrations/ to one Supabase project,
@@ -32,9 +32,6 @@ import { join, resolve } from "node:path";
  * CLI uses your Supabase account.
  */
 
-const CLI = "supabase@3.5.0";
-const PRODUCTION = "yvfuiebivlmnlaupfgyj";
-const ROOT = resolve(import.meta.dirname, "../..");
 const DIR = join(ROOT, "supabase", "migrations");
 const FILE = /^(\d{14})_([a-z0-9_]+)\.sql$/;
 
@@ -46,35 +43,6 @@ alter table supabase_migrations.schema_migrations add column if not exists name 
 `;
 
 type Migration = { version: string; name: string; file: string };
-
-function option(name: string): string | null {
-  const arg = process.argv.find((a) => a.startsWith(`--${name}=`));
-  return arg ? arg.slice(name.length + 3) : null;
-}
-
-/** Runs `supabase db query` against the project; returns the result rows. */
-function query(ref: string, args: string[]): Record<string, unknown>[] {
-  const run = spawnSync("npx", ["-y", CLI, "db", "query", `--remote=${ref}`, "--output-format", "json", ...args], {
-    cwd: ROOT,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (run.status !== 0) {
-    const out = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
-    let message = out;
-    try {
-      message = JSON.parse(out.slice(out.indexOf("{"))).error?.message ?? out;
-    } catch {
-      // Not JSON: show the CLI's own text.
-    }
-    throw new Error(message || `supabase db query exited with ${run.status}`);
-  }
-  const out = run.stdout ?? "";
-  const start = out.indexOf("{");
-  if (start < 0) return [];
-  const parsed = JSON.parse(out.slice(start)) as { rows?: Record<string, unknown>[] };
-  return parsed.rows ?? [];
-}
 
 function sqlText(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;

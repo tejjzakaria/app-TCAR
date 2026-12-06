@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "import": "node --experimental-strip-types --no-warnings scripts/import/run.ts",
-    "db:migrate": "node --experimental-strip-types --no-warnings scripts/db/migrate.ts"
+    "db:migrate": "node --experimental-strip-types --no-warnings scripts/db/migrate.ts",
+    "db:seed-staging": "node --experimental-strip-types --no-warnings scripts/db/seed-staging.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
