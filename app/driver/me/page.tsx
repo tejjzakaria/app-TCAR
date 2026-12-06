@@ -16,7 +16,9 @@ import { LanguageSwitch } from "../_ui/language";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { avatar, card, listCard, muted, row } from "../_ui/styles";
 import { TabBar } from "../_ui/tabs";
+import { RemindersSwitch } from "./reminders";
 import { SignOutButton } from "./sign-out";
+import { D, Ic } from "../_ui/icons";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("driverApp")).me.pageTitle };
@@ -41,7 +43,9 @@ async function Me() {
   const phone = e164(me.phone);
   const details: [string, string][] = [
     [t.phone, phone ? prettyPhone(phone) : (me.phone ?? "–")],
-    [t.licence, me.licences],
+    ...(me.email ? ([[t.email, me.email]] as [string, string][]) : []),
+    ...(me.ibanLast4 ? ([[t.bank, `•••• ${me.ibanLast4}`]] as [string, string][]) : []),
+    [t.licence, me.licenceExpires ? t.licenceUntil(me.licences, f.date(me.licenceExpires)) : me.licences],
     ...(works.length ? ([[t.works, works.join(", ")]] as [string, string][]) : []),
   ];
 
@@ -61,7 +65,22 @@ async function Me() {
         </div>
       </section>
 
-      <HelpCard phone={me.office?.phone} title={t.help} body={t.helpBody} whatsapp={t.whatsapp} call={t.call} />
+      <HelpCard id="drv-help" phone={me.office?.phone} title={t.help} body={t.helpBody} whatsapp={t.whatsapp} call={t.call} />
+
+      <section className="glass" aria-labelledby="drv-faq" style={listCard}>
+        <h2 id="drv-faq" style={{ margin: "10px 12px 4px", fontSize: 15, fontWeight: 700 }}>
+          {t.faqTitle}
+        </h2>
+        {t.faq.map((q, i) => (
+          <details key={q.q} className="drv-faq" open={i === 0} style={{ borderBottom: i === t.faq.length - 1 ? "none" : "1px solid var(--row-line)" }}>
+            <summary className="press">
+              <span>{q.q}</span>
+              <Ic d={D.down} size={18} />
+            </summary>
+            <p style={{ ...muted, fontSize: 14, padding: "0 12px 12px" }}>{q.a}</p>
+          </details>
+        ))}
+      </section>
 
       <section className="glass" aria-labelledby="drv-details" style={listCard}>
         <h2 id="drv-details" style={{ margin: "10px 12px 4px", fontSize: 15, fontWeight: 700 }}>
@@ -82,6 +101,9 @@ async function Me() {
         <h2 id="drv-settings" className="sr-only-tc">
           {t.settings}
         </h2>
+        <div style={{ ...row(false), display: "block" }}>
+          <RemindersSwitch initial={me.shiftReminders} />
+        </div>
         <div style={{ ...row(true), alignItems: "center", fontSize: 15, fontWeight: 600 }}>
           <span>{t.language}</span>
           <LanguageSwitch />

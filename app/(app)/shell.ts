@@ -20,6 +20,8 @@ const FOR: Record<NotificationKind, [AreaKey, Level]> = {
   shift: ["planning", 2],
   invoice: ["invoicing", 2],
   flags: ["drivers", 3],
+  sick: ["planning", 2],
+  docSent: ["documents", 2],
 };
 /** The Settings → Notifications switch that turns a kind off. */
 const PREF: Partial<Record<NotificationKind, NotifKey>> = {
@@ -52,7 +54,7 @@ export async function shellContext(): Promise<ShellData> {
   };
 
   const skip = Promise.resolve({ data: null, error: null, count: null });
-  const [docs, apps, roster, requests, invoices, flags] = await Promise.all([
+  const [docs, apps, roster, requests, invoices, flags, sick, docSent] = await Promise.all([
     wants("doc")
       ? supabase
           .from("driver_documents")
@@ -102,6 +104,26 @@ export async function shellContext(): Promise<ShellData> {
           .is("resolved_at", null)
           .order("created_at", { ascending: false })
           .limit(1)
+      : skip,
+    // Sick reports from the driver app the planner has not handled yet (last two weeks).
+    wants("sick")
+      ? supabase
+          .from("sick_reports")
+          .select("id, driver_id, starts_on, back, callback, released, created_at, driver:drivers(full_name)")
+          .is("withdrawn_at", null)
+          .is("handled_at", null)
+          .gte("created_at", addDays(today, -14))
+          .order("created_at", { ascending: false })
+          .limit(30)
+      : skip,
+    // Documents drivers photographed in the app, waiting for review.
+    wants("docSent")
+      ? supabase
+          .from("document_submissions")
+          .select("id, doc_type, submitted_at, driver:drivers(full_name), partner:partners(name)")
+          .eq("status", "pending")
+          .order("submitted_at", { ascending: false })
+          .limit(30)
       : skip,
   ]);
 
@@ -208,6 +230,46 @@ export async function shellContext(): Promise<ShellData> {
       href: "/drivers",
       at: latestFlag,
       tone: "warn",
+    });
+  }
+
+  for (const r of (sick.data ?? []) as unknown as {
+    id: string;
+    starts_on: string;
+    back: string;
+    callback: boolean;
+    released: string[] | null;
+    created_at: string;
+    driver: { full_name: string } | null;
+  }[]) {
+    const name = one(r.driver)?.full_name ?? common.aDriver;
+    list.push({
+      key: `sick:${r.id}`,
+      kind: "sick",
+      title: t.sick(name),
+      body: t.sickBody(f.weekdayDay(r.starts_on), t.sickBack[r.back] ?? r.back, r.released?.length ?? 0, r.callback),
+      href: `/planning?week=${mondayOf(r.starts_on)}`,
+      at: r.created_at,
+      tone: r.starts_on <= addDays(today, 1) ? "crit" : "warn",
+    });
+  }
+
+  for (const s of (docSent.data ?? []) as unknown as {
+    id: string;
+    doc_type: string;
+    submitted_at: string;
+    driver: { full_name: string } | null;
+    partner: { name: string } | null;
+  }[]) {
+    const partner = one(s.partner);
+    list.push({
+      key: `docsub:${s.id}`,
+      kind: "docSent",
+      title: t.docSent(partner ? t.badge(partner.name) : s.doc_type),
+      body: t.docSentBody(one(s.driver)?.full_name ?? common.aDriver),
+      href: "/documents?review=1",
+      at: s.submitted_at,
+      tone: "info",
     });
   }
 

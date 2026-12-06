@@ -7,7 +7,7 @@
 /** English: The driver app (/driver). Dutch is in ../nl/driverApp.ts with the same keys. */
 const en = {
   appName: "Team Cargo Driver",
-  tabs: { label: "Main", today: "Today", shifts: "Shifts", me: "Me" },
+  tabs: { label: "Main", today: "Today", shifts: "Shifts", hours: "Hours", docs: "Documents", me: "Me" },
 
   signIn: {
     pageTitle: "Sign in",
@@ -94,6 +94,8 @@ const en = {
     doneTitle: "Shift done",
     /** "06:47 – 15:31 · 30 min break" */
     doneBody: (from: string, to: string, pause: number) => `${from} – ${to}${pause ? ` · ${pause} min break` : ""}`,
+    docsNeed: (n: number): string => (n === 1 ? "1 needs a new photo" : `${n} need a new photo`),
+    docsOk: "All up to date",
   },
 
   shifts: {
@@ -239,6 +241,177 @@ const en = {
     },
   },
 
+  hours: {
+    pageTitle: "Hours & pay",
+    /** "WEEK 49 · 30 NOV – 6 DEC" */
+    kicker: (week: number, range: string) => `WEEK ${week} · ${range}`,
+    logged: "Logged this week",
+    h: "h",
+    /** "incl. 1,5 h overtime" */
+    overtime: (h: string) => `incl. ${h} h overtime`,
+    /** "Contract: 40 h a week" */
+    contract: (h: string) => `Contract: ${h} h a week`,
+    status: { pending: "Awaiting approval", approved: "Approved", paid: "Paid" },
+    none: "No hours yet",
+    noneBody: "Your hours show here after your first clocked shift this week.",
+    /** "Hours per day: Mon 8,5, Tue off, …" */
+    chartLabel: (list: string) => `Hours per day: ${list}`,
+    off: "off",
+    keyApproved: "Approved",
+    keyWaiting: "Waiting",
+    wrong: "Something wrong?",
+    contact: "Contact the office",
+    before: "before Tuesday 12:00.",
+    earlier: "Earlier weeks",
+    noEarlier: "Your earlier weeks show here once you have worked.",
+    /** "Week 48" */
+    week: (n: number) => `Week ${n}`,
+    payslips: "Payslips",
+    noPayslips: "Your payslips appear here once payroll adds them.",
+    /** "€ 2.384,10 net" */
+    net: (amount: string) => `${amount} net`,
+    /** "paid 28 Nov" */
+    paid: (day: string) => `paid ${day}`,
+    /** "Download November 2026 payslip" */
+    download: (month: string) => `Download ${month} payslip`,
+    payslipGone: "That payslip could not be opened. Try again or ask the office.",
+  },
+
+  docs: {
+    pageTitle: "Documents",
+    /** "5 ON FILE" */
+    onFile: (n: number) => `${n} ON FILE`,
+    names: {
+      "ID card": "ID card",
+      "Driving licence": "Driving licence",
+      "Residence permit": "Residence permit",
+      "VOG certificate": "VOG certificate",
+      "BSN registration": "BSN registration",
+      "KIWA statement": "KIWA statement",
+      "NIWO certificate": "NIWO certificate",
+      "Dangerous goods training": "Dangerous goods training",
+      "Partner badge": "Partner badge",
+    } as Record<string, string>,
+    /** "Amazon badge" */
+    badge: (partner: string) => `${partner} badge`,
+    /** "Residence permit expires in 6 days" */
+    expiresIn: (doc: string, days: number): string =>
+      days === 0 ? `${doc} expires today` : `${doc} expires in ${days} ${days === 1 ? "day" : "days"}`,
+    expiredTitle: (doc: string) => `${doc} has expired`,
+    missingTitle: (doc: string) => `We need your ${doc.toLowerCase()}`,
+    requestedTitle: (doc: string) => `The office asked for a new ${doc.toLowerCase()}`,
+    /** "Upload the new one before 10 December so the office can keep planning you." */
+    beforeBody: (date: string) => `Upload the new one before ${date} so the office can keep planning you.`,
+    expiredBody: "Upload the new one so the office can plan you again.",
+    missingBody: "Photograph it so the office has it on file.",
+    requestedBody: "Photograph the new one so the office can update your file.",
+    photographNew: "Photograph the new one",
+    photographIt: "Photograph it",
+    tipSides: "Photograph both sides on a flat surface, in good light.",
+    tipPage: "Lay it flat, in good light, with all four corners in the photo.",
+    sentTitle: (doc: string) => `${doc} sent for review`,
+    sentBody: "The office checks it within 1 working day.",
+    undo: "Undo",
+    rejectedTitle: (doc: string) => `${doc} was not accepted`,
+    /** "The office says: the photo is blurry" */
+    rejectedBody: (note: string | null) => (note ? `The office says: ${note}` : "Photograph it again, sharp and in good light."),
+    tryAgain: "Photograph it again",
+    acceptedTitle: (doc: string) => `${doc} is on file`,
+    st: {
+      valid: "Valid",
+      /** "6 days" */
+      days: (n: number): string => (n === 1 ? "1 day" : `${n} days`),
+      expired: "Expired",
+      missing: "Missing",
+      review: "In review",
+      done: "Done",
+      requested: "Asked for",
+    },
+    validUntil: (date: string) => `Valid until ${date}`,
+    expiredOn: (date: string) => `Expired ${date}`,
+    expires: (date: string) => `Expires ${date}`,
+    issued: (date: string) => `Issued ${date}`,
+    onFileNoDate: "On file",
+    registered: "Registered",
+    notOnFile: "Not on file yet",
+    /** "New one in review · sent today" */
+    inReview: (when: string) => `New one in review · sent ${when}`,
+    today: "today",
+    another: "Upload another document",
+    private: "Only you and the Team Cargo office can see your documents.",
+    none: "No documents on file yet.",
+    capture: {
+      whichDoc: "Which document?",
+      whichPartner: "Which partner?",
+      front: "Front",
+      back: "Back",
+      page: "Photo",
+      extra: "Another page",
+      optional: "optional",
+      tapToTake: "Tap to take a photo",
+      retake: "Retake",
+      note: "Note for the office",
+      notePh: "Optional",
+      send: "Send for review",
+      sending: "Sending…",
+      cancel: "Cancel",
+      close: "Close",
+      needSides: "Take a photo of the front and the back.",
+      needPhoto: "Take a photo first.",
+      errors: {
+        upload: "The photo did not upload. Check your connection and try again.",
+        send: "Could not send it. Try again.",
+        undo: "Could not undo it: the office may have checked it already.",
+      },
+    },
+  },
+
+  sick: {
+    pageTitle: "Call in sick",
+    back: "Back",
+    title: "Not feeling well?",
+    body: "Your planner is told straight away so your route can be covered. For today, please report before 06:00 if you can.",
+    when: "When are you sick?",
+    today: "Today",
+    tomorrow: "Tomorrow",
+    other: "Other day",
+    pickDay: "Day",
+    backQ: "When do you expect to be back?",
+    backs: { unsure: "Not sure yet", next_day: "The next day", days: "In 2–3 days", week: "Next week" },
+    note: "Note for your planner",
+    noteHint: "Optional. You don't have to share medical details.",
+    notePh: "e.g. Fever since last night",
+    callback: "Please call me back",
+    send: "Send sick report",
+    sending: "Sending…",
+    callInstead: "Call the office instead",
+    /** "Get well soon, Ahmed" */
+    sentTitle: (name: string) => `Get well soon${name ? `, ${name}` : ""}`,
+    /** "Your sick report was sent at 05:42. Planning has been told." */
+    sentBody: (time: string) => `Your sick report was sent at ${time}. Planning has been told.`,
+    sickFrom: "Sick from",
+    expectedBack: "Expected back",
+    released: (n: number): string => (n === 1 ? "Shift released" : "Shifts released"),
+    noneReleased: "No planned shifts",
+    callbackLine: "Planning will call you back",
+    handled: "Planning has handled your report.",
+    backToday: "Back to today",
+    mistake: "I sent this by mistake",
+    undoing: "Undoing…",
+    cardTitle: "You called in sick",
+    /** "Since Mon 7 Dec · back: not sure yet" */
+    cardBody: (from: string, back: string) => `From ${from} · back: ${back.toLowerCase()}`,
+    tile: "Call in sick",
+    tileSub: "Tell your planner",
+    tileSent: "Report sent",
+    errors: {
+      range: "Pick a day from today up to two weeks ahead.",
+      already: "You already reported sick for that day.",
+      late: "Too late to undo it here. Call the office.",
+      generic: "Could not send it. Check your connection, or call the office.",
+    },
+  },
+
   me: {
     pageTitle: "Me",
     driver: "Driver",
@@ -253,6 +426,32 @@ const en = {
     licence: "Licence",
     works: "Works at",
     detailsNote: "Something wrong? Tell the office and they will change it.",
+    email: "Email",
+    bank: "Bank account",
+    /** "B · valid until 14 Aug 2031" */
+    licenceUntil: (cats: string, date: string) => `${cats} · valid until ${date}`,
+    faqTitle: "Common questions",
+    faq: [
+      {
+        q: "How do I swap a shift?",
+        a: "Message the office on WhatsApp at least 48 hours before the shift. Your planner confirms the swap, and it shows under Shifts.",
+      },
+      {
+        q: "When do I get paid?",
+        a: "Hours are approved every Tuesday. Pay arrives at the end of each month, and your payslip appears under Hours.",
+      },
+      {
+        q: "What if my van is damaged?",
+        a: "Take a photo during the van check and tick that you spotted new damage. For an accident on the road, call the office straight away.",
+      },
+      {
+        q: "I lost my depot pass",
+        a: "Call the office. We arrange a new pass with the depot, usually the same day.",
+      },
+    ],
+    reminders: "Shift reminders",
+    remindersHint: "The evening before and 1 hour before start",
+    remindersSaveFailed: "Could not save. Try again.",
     settings: "Settings",
     language: "Language",
     signOut: "Sign out",

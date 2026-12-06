@@ -9,11 +9,26 @@ import { D, Ic } from "./icons";
 import { card, h2, muted } from "./styles";
 
 /** WhatsApp and call the office. Nothing when the company has no phone number on file. */
-export function HelpCard({ phone, title, body, whatsapp, call }: { phone: string | null | undefined; title: string; body: string; whatsapp: string; call: string }) {
+export function HelpCard({
+  phone,
+  title,
+  body,
+  whatsapp,
+  call,
+  id,
+}: {
+  phone: string | null | undefined;
+  title: string;
+  body: string;
+  whatsapp: string;
+  call: string;
+  /** For a link to this card (#drv-help on Me). */
+  id?: string;
+}) {
   const number = e164(phone);
   if (!number) return null;
   return (
-    <section className="glass" style={{ ...card, borderRadius: 24, padding: 16, gap: 12 }}>
+    <section id={id} className="glass" style={{ ...card, borderRadius: 24, padding: 16, gap: 12, scrollMarginTop: 16 }}>
       <div>
         <h2 style={{ ...h2, fontSize: 16 }}>{title}</h2>
         <p style={{ ...muted, fontSize: 13, marginTop: 2 }}>{body}</p>

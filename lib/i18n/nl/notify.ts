@@ -26,6 +26,12 @@ const nl: typeof en = {
   invoiceBody: (partner, amount, due) => `${partner} · ${amount} · vervaldatum ${due}`,
   flags: (n) => `${count(n, "controlemelding", "controlemeldingen")} te bekijken`,
   flagsBody: "Punten waar de spreadsheet-import niet zeker van was",
+  sick: (driver) => `${driver} heeft zich ziek gemeld`,
+  sickBody: (from, back, released, callback) =>
+    `Vanaf ${from} · terug: ${back} · ${count(released, "dienst", "diensten")} vrijgegeven${callback ? " · terugbellen" : ""}`,
+  sickBack: { unsure: "weet nog niet", next_day: "de dag erna", days: "over 2–3 dagen", week: "volgende week" },
+  docSent: (type) => `${type} verstuurd ter controle`,
+  docSentBody: (driver) => `${driver} heeft hem gefotografeerd in de chauffeursapp`,
 };
 
 export default nl;

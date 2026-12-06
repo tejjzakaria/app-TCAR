@@ -5,7 +5,7 @@
  * Phone: +31682057991
  */
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { CountUp } from "@/components/CountUp";
 import { Topbar } from "@/components/Topbar";
 import { EmptyAction, EmptyRow } from "@/components/EmptyState";
@@ -140,7 +140,8 @@ const th = { fontWeight: 500, padding: "10px 8px" } as const;
 
 // ── View ──────────────────────────────────────────────────────────────────
 
-export function DocumentsView({ docs, stats }: DocumentsData) {
+/** `notice` shows under the tiles: documents drivers sent from the app. */
+export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?: ReactNode }) {
   const t = useT("documents");
   const tp = useT("pages").app.documents;
   const [filter, setFilter] = useState<FilterKey>("attention");
@@ -280,6 +281,8 @@ export function DocumentsView({ docs, stats }: DocumentsData) {
           );
         })}
       </div>
+
+      {notice}
 
       <section
         style={{

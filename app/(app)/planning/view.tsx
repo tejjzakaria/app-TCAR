@@ -5,7 +5,7 @@
  * Phone: +31682057991
  */
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { DepotSwitch } from "./DepotSwitch";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/Choice";
@@ -51,7 +51,8 @@ const CUBE = (
 );
 
 /** The Planning board: a week of depots × days, the drivers panel and the dialogs. */
-export function PlanningView(all: PlanningData) {
+/** `notice` shows under the tiles: the sick reports from the driver app. */
+export function PlanningView({ notice, ...all }: PlanningData & { notice?: ReactNode }) {
   const t = useT("planning");
   const tc = useT("common");
   const page = useT("pages").app.planning;
@@ -197,6 +198,8 @@ export function PlanningView(all: PlanningData) {
           </div>
         ))}
       </div>
+
+      {notice}
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

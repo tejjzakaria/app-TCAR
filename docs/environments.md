@@ -177,6 +177,21 @@ Tables `van_checks` and `shift_clocks`; photos are in the private bucket `van-ch
 | --- | --- | --- |
 | Migration `20261206180000_driver_van_check` | ✅ 2026-12-06 | ✅ 2026-12-06 |
 
+### Hours, documents, sick and Me (step 3)
+
+The driver app now has five tabs: Today, Shifts, Hours, Documents, Me.
+- **Hours:** this week per day (approved or waiting), the eight weeks before it (waiting, approved, or paid once the payroll period is exported or closed), and payslips. Clocked shifts the office has not confirmed count as waiting.
+- **Payslips:** Payroll adds them on the driver's page in the portal (**Payslips**: month, net pay, paid on, the PDF). They go to the private bucket `payslips`, one folder per driver, and the driver can open only their own.
+- **Documents:** what is on file, with a warning for a document that expired, expires within 30 days, is missing or was asked for. The driver photographs it (both sides for an ID card, licence or residence permit) and sends it for review. The office reviews it on **Documents → Sent by drivers**: accept with the dates (it goes on file) or send it back with a reason the driver sees. Photos go to `driver-documents` under `app/<driver id>/`.
+- **Call in sick:** from Today. The day (today up to two weeks ahead), when they expect to be back, a note and whether to call back. The planned shifts in that time are cancelled straight away. The driver can undo it for two hours, or until the office handles it, and the shifts go back on the plan. The report shows on top of **Planning** until someone marks it handled, and in the bell.
+- **Me:** WhatsApp and call the office, common questions, their details (phone, email, last digits of the bank account, licence), the shift reminder switch (stored now, sent once push notifications come in step 4), language and sign out.
+
+Tables `payslips`, `document_submissions`, `sick_reports`, and `driver_logins.shift_reminders`.
+
+| | Staging | Production |
+| --- | --- | --- |
+| Migration `20261206220000_driver_hours_documents_sick` | ✅ 2026-12-06 | ✅ 2026-12-06 |
+
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
 - A trigger on `team_members` refuses a team member whose email belongs to a driver login.

@@ -350,7 +350,8 @@ const cardName = (c: FuelCardRow, t: T) => `${c.provider ?? t.vehicles.fuelCard}
 const itemName = (i: Item) => `${i.quantity > 1 ? `${i.quantity} × ` : ""}${i.item}${i.size ? ` · ${i.size}` : ""}`;
 const dash = <span style={{ color: "var(--muted)", fontWeight: 400 }}>—</span>;
 
-export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEditDrivers, app, today }: ProfileData) {
+/** `extra` shows under the cards: the payslips (Payroll). */
+export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEditDrivers, app, today, extra }: ProfileData & { extra?: ReactNode }) {
   const t = useT("driver");
   const f = useFormat();
   const range = makeRange(t, f);
@@ -554,6 +555,8 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
 
         {canSeePrivate && <PrivateCard driverId={p.id} priv={p.private} />}
       </div>
+
+      {extra}
 
       <ShiftsTable shifts={p.shifts} total={p.shiftTotal} />
     </>

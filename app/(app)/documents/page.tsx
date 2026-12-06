@@ -11,6 +11,7 @@ import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { getT } from "@/lib/i18n/server";
 import { loadDocuments } from "./data";
+import { SubmissionsSlot } from "./submissions-data";
 import { DocumentsView } from "./view";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,5 +29,5 @@ export default function DocumentsPage() {
 }
 
 async function DocumentsLoader() {
-  return <DocumentsView {...await loadDocuments()} />;
+  return <DocumentsView {...await loadDocuments()} notice={<SubmissionsSlot />} />;
 }

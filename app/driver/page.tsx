@@ -11,6 +11,9 @@ import { addDays, initials } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { loadDriverToday, loadDriverWeek, requireDriver, type DriverShift, type DriverTodayShift } from "@/lib/supabase/driver";
+import { loadDriverSick } from "@/lib/supabase/driver-screens";
+import type { Formatters } from "@/lib/i18n/format";
+import type { DriverSick } from "@/lib/driver-sick";
 import { nlClock, showPlate } from "@/lib/van-check";
 import { Elapsed } from "./_ui/elapsed";
 import { D, Ic } from "./_ui/icons";
@@ -38,7 +41,14 @@ export default function DriverTodayPage() {
 }
 
 async function Today() {
-  const [{ me }, week, now, tAll, f] = await Promise.all([requireDriver(), loadDriverWeek(null), loadDriverToday(), getT("driverApp"), getFormat()]);
+  const [{ me }, week, now, sick, tAll, f] = await Promise.all([
+    requireDriver(),
+    loadDriverWeek(null),
+    loadDriverToday(),
+    loadDriverSick(),
+    getT("driverApp"),
+    getFormat(),
+  ]);
   const t = tAll.today;
   const today = week.today;
   const todays = week.shifts.filter((s) => s.day === today);
@@ -69,6 +79,8 @@ async function Today() {
       </header>
 
       <InstallCard />
+
+      {sick && <SickCard r={sick} t={tAll.sick} f={f} />}
 
       {/* Still clocked in on a shift from yesterday (past midnight). */}
       {now.shift && now.shift.day !== today && <ShiftCard s={now.shift} t={t} />}
@@ -141,8 +153,49 @@ async function Today() {
         </ol>
       </section>
 
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+        <QuickTile href="/driver/sick" d={D.thermo} tone="crit" title={tAll.sick.tile} sub={sick ? tAll.sick.tileSent : tAll.sick.tileSub} />
+        <QuickTile
+          href="/driver/documents"
+          d={D.doc}
+          tone={me.docsAttention ? "warn" : "ok"}
+          title={tAll.tabs.docs}
+          sub={me.docsAttention ? tAll.today.docsNeed(me.docsAttention) : tAll.today.docsOk}
+          alert={me.docsAttention > 0}
+        />
+      </div>
+
       <HelpCard phone={me.office?.phone} title={t.help} body={t.helpBody} whatsapp={t.whatsapp} call={t.call} />
     </main>
+  );
+}
+
+/** A square shortcut under the week: Call in sick, Documents. */
+function QuickTile({ href, d, tone, title, sub, alert }: { href: string; d: string; tone: "crit" | "warn" | "ok"; title: string; sub: string; alert?: boolean }) {
+  return (
+    <Link href={href} className="glass press" style={{ borderRadius: 22, padding: 14, display: "flex", flexDirection: "column", gap: 10, color: "var(--text)" }}>
+      <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, display: "grid", placeItems: "center", background: `var(--${tone}-bg)`, color: `var(--${tone})` }}>
+        <Ic d={d} size={19} />
+      </span>
+      <span style={{ fontSize: 15, fontWeight: 700 }}>{title}</span>
+      <span style={{ fontSize: 12, color: alert ? "var(--warn)" : "var(--muted)", fontWeight: alert ? 700 : 500, marginTop: -6 }}>{sub}</span>
+    </Link>
+  );
+}
+
+/** "You called in sick" while a sick report covers today or later. */
+function SickCard({ r, t, f }: { r: DriverSick; t: Awaited<ReturnType<typeof getT<"driverApp">>>["sick"]; f: Formatters }) {
+  return (
+    <Link href="/driver/sick" className="glass press" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12, color: "var(--text)", border: "1px solid var(--crit-line)" }}>
+      <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 13, flex: "none", display: "grid", placeItems: "center", background: "var(--crit-bg)", color: "var(--crit)" }}>
+        <Ic d={D.thermo} size={20} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 16, fontWeight: 700 }}>{t.cardTitle}</div>
+        <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.cardBody(f.weekdayDay(r.startsOn), t.backs[r.back])}</div>
+      </div>
+      <Ic d={D.right} size={18} />
+    </Link>
   );
 }
 

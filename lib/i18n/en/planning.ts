@@ -204,6 +204,22 @@ const en = {
     unpublished: "Publish the week first, then text the schedule.",
     session: "Your session has ended. Sign in again.",
   },
+  sick: {
+    /** "2 sick reports" */
+    title: (n: number): string => (n === 1 ? "1 sick report" : `${n} sick reports`),
+    hint: "From the driver app. Cover the routes, then mark each one handled.",
+    /** "reported Mon 7 Dec, 05:42" */
+    reported: (day: string, time: string) => `reported ${day}, ${time}`,
+    callback: "Call back",
+    /** "Sick from Mon 7 Dec · back: not sure yet" */
+    span: (from: string, back: string) => `Sick from ${from} · back: ${back}`,
+    back: { unsure: "not sure yet", next_day: "the next day", days: "in 2–3 days", week: "next week" },
+    released: (list: string) => `Taken off the plan: ${list}`,
+    noneReleased: "No planned shifts were taken off the plan.",
+    handle: "Mark handled",
+    done: (driver: string) => `${driver}'s sick report is handled`,
+    failed: "Could not mark it handled. Refresh and try again.",
+  },
   confirm: {
     button: "Confirm hours",
     /** "Confirm hours (12)" for the button's label to screen readers */

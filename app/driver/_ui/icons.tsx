@@ -35,6 +35,12 @@ export const D = {
   power: "M12 3v9M6.3 7.3a8 8 0 1 0 11.4 0",
   stop: "M7 7h10v10H7z",
   warn: "M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
+  doc: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6",
+  thermo: "M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z",
+  plus: "M12 5v14M5 12h14",
+  down: "M6 9l6 6 6-6",
+  file: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5",
+  lock: "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4",
 } as const;
 
 export function Ic({ d, size = 20, style }: { d: string; size?: number; style?: CSSProperties }) {

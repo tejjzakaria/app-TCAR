@@ -27,6 +27,14 @@ const en = {
   invoiceBody: (partner: string, amount: string, due: string) => `${partner} · ${amount} · due ${due}`,
   flags: (n: number) => `${count(n, "review flag", "review flags")} to check`,
   flagsBody: "Things the spreadsheet import was not sure about",
+  /** "Ahmed El Idrissi called in sick" */
+  sick: (driver: string) => `${driver} called in sick`,
+  /** "From Mon 7 Dec · back: not sure · 1 shift released · call back" */
+  sickBody: (from: string, back: string, released: number, callback: boolean) =>
+    `From ${from} · back: ${back} · ${count(released, "shift", "shifts")} released${callback ? " · call back" : ""}`,
+  sickBack: { unsure: "not sure", next_day: "the next day", days: "in 2–3 days", week: "next week" } as Record<string, string>,
+  docSent: (type: string) => `${type} sent for review`,
+  docSentBody: (driver: string) => `${driver} photographed it in the driver app`,
 };
 
 export default en;

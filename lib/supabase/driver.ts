@@ -47,6 +47,13 @@ export type DriverMe = {
   today: string;
   placements: { partner: string; depot: string }[];
   office: { name: string; phone: string | null; email: string | null } | null;
+  /** The email they sign in with. */
+  email: string | null;
+  ibanLast4: string | null;
+  licenceExpires: string | null;
+  shiftReminders: boolean;
+  /** Documents that expired, expire within 30 days, are missing or were asked for, with nothing sent yet. */
+  docsAttention: number;
 };
 
 type RawMe = {
@@ -59,6 +66,11 @@ type RawMe = {
   today: string;
   placements: { partner: string; depot: string }[] | null;
   office: { name: string; phone: string | null; email: string | null } | null;
+  email: string | null;
+  iban_last4: string | null;
+  licence_expires: string | null;
+  shift_reminders: boolean | null;
+  docs_attention: number | null;
 };
 
 /**
@@ -90,6 +102,11 @@ export const requireDriver = cache(async () => {
     today: r.today,
     placements: r.placements ?? [],
     office: r.office,
+    email: r.email ?? null,
+    ibanLast4: r.iban_last4 ?? null,
+    licenceExpires: r.licence_expires ?? null,
+    shiftReminders: r.shift_reminders ?? true,
+    docsAttention: r.docs_attention ?? 0,
   };
   return { supabase, me };
 });

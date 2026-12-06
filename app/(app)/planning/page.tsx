@@ -11,6 +11,7 @@ import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { getT } from "@/lib/i18n/server";
 import { loadPlanning } from "./data";
+import { SickReportsSlot } from "./sick-data";
 import { PlanningView } from "./view";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,5 +34,5 @@ export default function PlanningPage({ searchParams }: { searchParams: SearchPar
 async function PlanningLoader({ searchParams }: { searchParams: SearchParams }) {
   const { week, depot } = await searchParams;
   const data = await loadPlanning(typeof week === "string" ? week : null, typeof depot === "string" ? depot : null);
-  return <PlanningView key={data.week.monday} {...data} />;
+  return <PlanningView key={data.week.monday} {...data} notice={<SickReportsSlot />} />;
 }

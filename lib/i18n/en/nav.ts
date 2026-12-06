@@ -74,7 +74,7 @@ const en = {
   markUnreadOf: (title: string) => `Mark as unread: ${title}`,
   cantSaveRead: "Read and unread can’t be saved yet.",
   updatesEvery: "Updates every two minutes.",
-  kinds: { doc: "Documents", application: "Applications", shift: "Shifts", invoice: "Invoices", flags: "Review flags" },
+  kinds: { doc: "Documents", application: "Applications", shift: "Shifts", invoice: "Invoices", flags: "Review flags", sick: "Sick", docSent: "Sent by driver" },
   // Toasts
   dismiss: "Dismiss",
 };

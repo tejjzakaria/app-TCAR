@@ -1672,6 +1672,106 @@ article:hover .row-more,
   background: var(--bar);
 }
 
+/* A question on Me that opens to its answer. */
+.drv-faq summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.drv-faq summary::-webkit-details-marker {
+  display: none;
+}
+.drv-faq summary svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+.drv-faq[open] summary svg {
+  transform: rotate(180deg);
+}
+
+/* An on/off switch in the driver app (a real checkbox). */
+.drv-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border-radius: 99px;
+  background: var(--line);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.drv-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.drv-switch:checked {
+  background: var(--bar);
+}
+.drv-switch:checked::after {
+  transform: translateX(20px);
+}
+.drv-switch:disabled {
+  opacity: 0.5;
+}
+
+/* A bottom sheet (a <dialog>) in the driver app: document photos. */
+.drv-sheet {
+  box-sizing: border-box;
+  width: min(100% - 16px, 480px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto auto calc(env(safe-area-inset-bottom) + 8px);
+  padding: 18px;
+  border: 1px solid var(--glass-line);
+  border-radius: 28px;
+  background: var(--menu);
+  backdrop-filter: blur(28px) saturate(1.6);
+  color: var(--text);
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  box-shadow: 0 24px 60px -24px rgba(6, 40, 20, 0.5);
+  animation: drv-sheet 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.drv-sheet:not([open]) {
+  display: none;
+}
+.drv-sheet::backdrop {
+  background: rgba(4, 16, 9, 0.45);
+}
+@keyframes drv-sheet {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drv-sheet {
+    animation: none;
+  }
+}
+
 /* The 6 boxes of the text code; one real input sits on top of them. */
 .drv-code {
   position: relative;
