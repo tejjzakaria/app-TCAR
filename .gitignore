@@ -48,3 +48,6 @@ next-env.d.ts
 
 # local tool settings
 .claude/settings.local.json
+
+# example env file (no secrets): committed
+!.env.example

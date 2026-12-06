@@ -4,7 +4,10 @@
  * Phone: +31682057991
  */
 
-// Public Supabase settings, read from .env.local.
+// Public Supabase settings for this environment: .env.local in local dev
+// (pointing at the staging project), Vercel environment variables when
+// deployed (Preview = staging, Production = production). See .env.example
+// and docs/environments.md.
 // The publishable (anon) key is safe in the browser: Row Level Security
 // in the database decides what each signed-in user may read or change.
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
