@@ -65,7 +65,7 @@ You do the steps marked 🔑, because they involve accounts or secrets.
    ```
    Secrets (Edge Functions → Secrets on the **staging** project): set `LINK_BASE_URL` to the staging address. **Leave the Twilio secrets unset on staging.** Then no text messages go out from staging, and `send-links` fails with an error instead.
 6. 🔑 **Point local dev at staging.** ✅ Done on 2026-12-06. The production values were moved to `.env.prod.local`, which is git-ignored and not loaded by Next.js; keep it for Vercel Production. Copy the staging URL and publishable key into `.env.local`. Generate a new `PII_ENCRYPTION_KEY` for staging (see the command in `.env.example`). Restart `npm run dev`.
-7. 🔑 **Vercel.** Project → Settings → Environment Variables:
+7. 🔑 **Vercel.** Not set up yet as of 2026-12-06, so there is no staging or production deployment. When you create the Vercel project, go to Project → Settings → Environment Variables:
    - **Production**: the production URL and key, plus the production `PII_ENCRYPTION_KEY` (these should already be set).
    - **Preview**: the staging URL and key, plus the staging `PII_ENCRYPTION_KEY`. To use one fixed staging URL, scope these to a `staging` git branch and give that branch a domain under Settings → Domains.
 
