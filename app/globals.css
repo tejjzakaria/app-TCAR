@@ -1698,3 +1698,13 @@ article:hover .row-more,
     transform: none;
   }
 }
+
+/* Planning: depot tabs scroll sideways without a scrollbar. */
+.depot-tabs::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 560px) {
+  .depot-tabs-label {
+    display: none;
+  }
+}

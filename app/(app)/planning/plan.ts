@@ -9,6 +9,11 @@ import type { PlanDay, PlanDriver, PlanShift, PlanningData } from "./types";
 
 export const dayKey = (depotId: string, day: string) => `${depotId}|${day}`;
 
+/** Remembers the depot picked on the board between visits. */
+export const DEPOT_COOKIE = "tc_plan_depot";
+/** The "all depots" choice in the depot switcher. */
+export const ALL_DEPOTS = "all";
+
 export function dayMap(days: PlanDay[]) {
   return new Map(days.map((d) => [dayKey(d.depotId, d.day), d]));
 }

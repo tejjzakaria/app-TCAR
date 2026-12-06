@@ -5,12 +5,14 @@
  */
 
 import "server-only";
-import { may } from "@/lib/access";
+import { cookies } from "next/headers";
+import { may, planningLimit } from "@/lib/access";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { isoWeekday } from "@/lib/planning/coverage";
 import { requireUser } from "@/lib/supabase/server";
 import type { PlanDay, PlanDepot, PlanDriver, PlanShift, PlanVehicle, PlanningData } from "./types";
+import { ALL_DEPOTS, DEPOT_COOKIE } from "./plan";
 import { isoWeek, weekRangeLabel } from "./week";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,9 +63,14 @@ type ShiftRow = {
 
 type ClockRow = { clock_in_at: string; clock_out_at: string | null; break_minutes: number | null };
 
-/** Everything the Planning board shows for one week (Monday to Sunday). */
-export async function loadPlanning(requestedWeek: string | null): Promise<PlanningData> {
+/**
+ * Everything the Planning board shows for one week (Monday to Sunday).
+ * `requestedDepot` is the depot picked in the switcher (`?depot=`), else the
+ * one picked last time (a cookie), else the first depot.
+ */
+export async function loadPlanning(requestedWeek: string | null, requestedDepot: string | null): Promise<PlanningData> {
   const { supabase, user } = await requireUser();
+  const limit = planningLimit(user);
   const [t, f] = await Promise.all([getT("planning"), getFormat()]);
   const today = todayIso();
   const monday = mondayOf(requestedWeek && ISO_DATE.test(requestedWeek) ? requestedWeek : today);
@@ -85,6 +92,8 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
     availRes,
     linksRes,
     weekRes,
+    elsewhereRes,
+    jar,
   ] = await Promise.all([
     supabase.from("depots").select("id, city, partner_id, sort, partner:partners(name, sort)"),
     supabase.from("depot_week").select("depot_id, weekday, needed, starts_at, ends_at"),
@@ -121,6 +130,9 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
     // Only people who may edit Planning can read the links (Row Level Security).
     supabase.from("availability_links").select("driver_id, token, answered_at, sent_at, note").eq("week_start", monday),
     supabase.from("plan_weeks").select("published_at, published_by").eq("week_start", monday).maybeSingle(),
+    // Drivers already planned at depots this person may not see (driver and day only).
+    limit ? supabase.rpc("planning_busy_elsewhere", { week_start: monday }) : Promise.resolve({ data: [], error: null }),
+    cookies(),
   ]);
   fail("depots", depotsRes.error);
   fail("standard week", standardRes.error);
@@ -134,11 +146,14 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
   fail("availability", availRes.error);
   fail("links", linksRes.error);
   fail("week", weekRes.error);
+  fail("other depots", elsewhereRes.error);
 
   // ── Depots and their week ──
-  const depotRows = ((depotsRes.data ?? []) as unknown as DepotRow[]).sort(
-    (a, b) => (a.partner?.sort ?? 0) - (b.partner?.sort ?? 0) || a.sort - b.sort,
-  );
+  // Someone who plans some depots only sees those (the database hides the rest of their plan).
+  const depotRows = ((depotsRes.data ?? []) as unknown as DepotRow[])
+    .filter((d) => !limit || limit.includes(d.id))
+    .sort((a, b) => (a.partner?.sort ?? 0) - (b.partner?.sort ?? 0) || a.sort - b.sort);
+  const visible = new Set(depotRows.map((d) => d.id));
   const standard = new Map<string, { needed: number; starts_at: string | null; ends_at: string | null }>();
   for (const r of (standardRes.data ?? []) as {
     depot_id: string;
@@ -221,6 +236,7 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
   // ── Drivers ──
   const placements = new Map<string, { depotId: string; route: string | null }[]>();
   for (const p of (placementsRes.data ?? []) as { driver_id: string; depot_id: string; route: string | null }[]) {
+    if (!visible.has(p.depot_id)) continue;
     const list = placements.get(p.driver_id) ?? [];
     if (!list.some((x) => x.depotId === p.depot_id)) list.push({ depotId: p.depot_id, route: p.route });
     placements.set(p.driver_id, list);
@@ -283,7 +299,12 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
     apkExpiresOn: v.apk_expires_on,
   }));
 
+  // The depot shown: asked for, else last picked, else the first one. "all" shows every depot.
+  const wanted = requestedDepot ?? jar.get(DEPOT_COOKIE)?.value ?? null;
+  const depot = depots.length <= 1 ? ALL_DEPOTS : wanted === ALL_DEPOTS || (wanted && visible.has(wanted)) ? wanted : depots[0].id;
+
   return {
+    depot,
     week: {
       monday,
       label: t.weekLabel(isoWeek(monday)),
@@ -299,7 +320,11 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
     shifts,
     drivers,
     vehicles,
+    elsewhere: ((elsewhereRes.data ?? []) as { driver_id: string; day: string }[]).map((r) => ({ driverId: r.driver_id, day: r.day })),
+    limited: Boolean(limit),
     canEdit: may(user, "planning", 2),
     canConfirm: may(user, "planning", 2) && may(user, "hours", 2),
+    // Publishing shows every depot's plan to the drivers.
+    canPublish: may(user, "planning", 2) && !limit,
   };
 }

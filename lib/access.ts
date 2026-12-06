@@ -54,8 +54,11 @@ export const AREAS = [
 export type AreaKey = (typeof AREAS)[number]["key"];
 export type Access = Partial<Record<AreaKey, Level>>;
 
-/** The parts of the signed-in person that decide what they may do. */
-export type Permissions = { fullAccess: boolean; access: Access };
+/**
+ * The parts of the signed-in person that decide what they may do.
+ * planningDepots limits Planning to those depots; null or missing means every depot.
+ */
+export type Permissions = { fullAccess: boolean; access: Access; planningDepots?: string[] | null };
 
 const AREA_KEYS = new Set<string>(AREAS.map((a) => a.key));
 
@@ -63,6 +66,29 @@ const AREA_KEYS = new Set<string>(AREAS.map((a) => a.key));
 export function may(p: Permissions | null | undefined, area: AreaKey, level: Level = 1): boolean {
   if (!p) return false;
   return p.fullAccess || (p.access[area] ?? 0) >= level;
+}
+
+/** The depots someone may plan, or null for every depot (full access always plans every depot). */
+export function planningLimit(p: Permissions | null | undefined): string[] | null {
+  if (!p || p.fullAccess || !p.planningDepots) return null;
+  return p.planningDepots;
+}
+
+/** Whether this person reaches the Planning level at this depot. */
+export function mayPlan(p: Permissions | null | undefined, depotId: string, level: Level = 1): boolean {
+  if (!may(p, "planning", level)) return false;
+  const limit = planningLimit(p);
+  return !limit || limit.includes(depotId);
+}
+
+const DEPOT_ID = /^[a-z0-9_-]{1,40}$/;
+
+/** Checked depot list from the permissions editor: null (every depot) or 1–200 depot ids. Undefined when invalid. */
+export function cleanDepots(raw: unknown): string[] | null | undefined {
+  if (raw === null) return null;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) return undefined;
+  if (!raw.every((d) => typeof d === "string" && DEPOT_ID.test(d))) return undefined;
+  return [...new Set(raw as string[])].sort();
 }
 
 /** Reads stored access (jsonb) safely: unknown areas and odd values are dropped. */

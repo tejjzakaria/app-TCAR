@@ -13,7 +13,7 @@ import { addShift, removeShift, updateShift, type ShiftInput } from "./actions";
 import { btn1, btn2, btnDanger, label, PlanDialog, WarningList } from "./Dialog";
 import { dayKey, defaultsFor, inputOf, routesAt, run } from "./plan";
 import type { PlanDay, PlanDriver, PlanShift, PlanningData } from "./types";
-import { depotName, describe, isSerious, shiftWarnings, type Lookup } from "./warnings";
+import { depotName, describe, isSerious, plannedOn, shiftWarnings, type Lookup } from "./warnings";
 
 /**
  * Plans a driver (from a cell's +, with the depot and day set) or changes a
@@ -63,7 +63,7 @@ export function ShiftDialog({
 
   // Drivers to pick from, grouped by how well they fit this depot and day.
   const driverOptions = useMemo<SelectOption[]>(() => {
-    const plannedThatDay = new Set((look.shiftsByDay.get(form.day) ?? []).filter((s) => s.id !== shift?.id).map((s) => s.driverId));
+    const plannedThatDay = plannedOn(look, form.day, shift?.id);
     const rank = (d: PlanDriver) => {
       const here = d.placements.some((p) => p.depotId === form.depotId);
       const a = d.availability[form.day];
@@ -78,7 +78,7 @@ export function ShiftDialog({
       .map((d) => ({ d, r: rank(d) }))
       .sort((a, b) => a.r - b.r || a.d.name.localeCompare(b.d.name))
       .map(({ d, r }) => ({ value: d.id, label: d.name, group: groups[r] }));
-  }, [data.drivers, form.day, form.depotId, look.shiftsByDay, shift?.id, t]);
+  }, [data.drivers, form.day, form.depotId, look, shift?.id, t]);
 
   const vanOptions = useMemo<SelectOption[]>(() => {
     const usual = driver?.usualVehicleId;

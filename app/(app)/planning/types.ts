@@ -86,6 +86,8 @@ export type PlanWeek = {
 };
 
 export type PlanningData = {
+  /** The depot shown on the board, or "all". */
+  depot: string;
   week: PlanWeek;
   depots: PlanDepot[];
   days: PlanDay[];
@@ -95,4 +97,10 @@ export type PlanningData = {
   canEdit: boolean;
   /** May confirm worked hours: Planning "edit" and Hours "edit". */
   canConfirm: boolean;
+  /** Drivers planned that day at a depot this person may not see. */
+  elsewhere: { driverId: string; day: string }[];
+  /** Plans some depots only (depots holds just those). */
+  limited: boolean;
+  /** May publish the week: Planning "edit" for every depot. */
+  canPublish: boolean;
 };

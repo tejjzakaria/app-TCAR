@@ -6,6 +6,7 @@
  */
 
 import { useMemo, useState, type CSSProperties } from "react";
+import { DepotSwitch } from "./DepotSwitch";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/Choice";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -23,7 +24,7 @@ import { ConfirmHoursDialog } from "./ConfirmHoursDialog";
 import { DayDialog } from "./DayDialog";
 import { DriverPanel } from "./DriverPanel";
 import { DriverWeekDialog } from "./DriverWeekDialog";
-import { dayKey, dayMap, defaultsFor, inputOf, run } from "./plan";
+import { ALL_DEPOTS, DEPOT_COOKIE, dayKey, dayMap, defaultsFor, inputOf, run } from "./plan";
 import { ShiftDialog } from "./ShiftDialog";
 import { StandardWeekDialog } from "./StandardWeekDialog";
 import { TextDialog } from "./TextDialog";
@@ -50,21 +51,50 @@ const CUBE = (
 );
 
 /** The Planning board: a week of depots × days, the drivers panel and the dialogs. */
-export function PlanningView(data: PlanningData) {
+export function PlanningView(all: PlanningData) {
   const t = useT("planning");
   const tc = useT("common");
   const page = useT("pages").app.planning;
   const f = useFormat();
   const router = useRouter();
-  const { week, depots, canEdit } = data;
+  const { week, canEdit } = all;
+  const [depot, setDepot] = useState(all.depot);
+
+  // The board shows the depot picked in the switcher (or all of them). Warnings
+  // still see every shift, so a driver planned at another depot is flagged.
+  const data = useMemo<PlanningData>(() => {
+    if (depot === ALL_DEPOTS) return all;
+    const here = (id: string) => id === depot;
+    const plannedHere = new Set(all.shifts.filter((s) => here(s.depotId)).map((s) => s.driverId));
+    return {
+      ...all,
+      depots: all.depots.filter((d) => here(d.id)),
+      days: all.days.filter((d) => here(d.depotId)),
+      shifts: all.shifts.filter((s) => here(s.depotId)),
+      drivers: all.drivers.filter((d) => plannedHere.has(d.id) || d.placements.some((p) => here(p.depotId))),
+    };
+  }, [all, depot]);
+  const { depots } = data;
+
+  const pickDepot = (id: string) => {
+    setDepot(id);
+    document.cookie = `${DEPOT_COOKIE}=${encodeURIComponent(id)}; path=/; max-age=31536000; samesite=lax`;
+    const url = new URL(window.location.href);
+    url.searchParams.set("depot", id);
+    window.history.replaceState(null, "", url);
+  };
   const [open, setOpen] = useState<Open>(null);
   const [panelDay, setPanelDay] = useState(() => (week.days.some((d) => d.iso === week.today) ? week.today : week.monday));
   const [withUnanswered, setWithUnanswered] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  const days = useMemo(() => dayMap(data.days), [data.days]);
-  const look = useMemo(() => lookup(data.drivers, data.vehicles, data.shifts), [data.drivers, data.vehicles, data.shifts]);
-  const depotMap = useMemo(() => new Map(depots.map((d) => [d.id, d])), [depots]);
+  const days = useMemo(() => dayMap(all.days), [all.days]);
+  const look = useMemo(
+    () => lookup(all.drivers, all.vehicles, all.shifts, all.elsewhere),
+    [all.drivers, all.vehicles, all.shifts, all.elsewhere],
+  );
+  // Every depot this person sees, so names of other depots still show in warnings.
+  const depotMap = useMemo(() => new Map(all.depots.map((d) => [d.id, d])), [all.depots]);
 
   // ── Tiles ──
   const needed = data.days.reduce((n, d) => n + d.needed, 0);
@@ -95,7 +125,7 @@ export function PlanningView(data: PlanningData) {
   const dropDriver = async (driverId: string, depotId: string, day: string) => {
     const driver = look.drivers.get(driverId);
     if (!driver) return;
-    const res = await run(() => addShift(defaultsFor(driver, depotId, day, data, days)), t.unreachable);
+    const res = await run(() => addShift(defaultsFor(driver, depotId, day, all, days)), t.unreachable);
     if (res.ok) toast({ text: t.shift.added(driver.name) });
     else fail(res.error);
   };
@@ -119,7 +149,7 @@ export function PlanningView(data: PlanningData) {
 
   const fill = async () => {
     setBusy(true);
-    const res = await run(() => fillFromUsual(week.monday, withUnanswered), t.unreachable);
+    const res = await run(() => fillFromUsual(week.monday, withUnanswered, depot === ALL_DEPOTS ? null : [depot]), t.unreachable);
     setBusy(false);
     if (!res.ok) return fail(res.error);
     done(t.fillDialog.done(res.added));
@@ -134,11 +164,11 @@ export function PlanningView(data: PlanningData) {
 
   const planFromPanel = (driverId: string, day: string) => {
     const driver = look.drivers.get(driverId);
-    const depotId = driver?.placements[0]?.depotId ?? depots[0]?.id;
+    const depotId = depot !== ALL_DEPOTS ? depot : (driver?.placements[0]?.depotId ?? depots[0]?.id);
     if (depotId) setOpen({ kind: "shift", depotId, day, driverId });
   };
 
-  const showPublish = canEdit && (!week.publishedAt || week.changesSincePublish > 0);
+  const showPublish = all.canPublish && (!week.publishedAt || week.changesSincePublish > 0);
   const publishedLine = week.publishedAt
     ? t.published(
         `${f.weekdayDay(todayIso(new Date(week.publishedAt)))} ${new Date(week.publishedAt).toLocaleTimeString("nl-NL", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit" })}`,
@@ -230,7 +260,10 @@ export function PlanningView(data: PlanningData) {
         </div>
       </div>
 
+      {all.depots.length > 1 && <DepotSwitch data={all} value={depot} onChange={pickDepot} />}
+
       {!canEdit && <p style={note}>{t.readOnly}</p>}
+      {canEdit && all.limited && <p style={note}>{t.depotSwitch.limited(all.depots.length)}</p>}
       {noStandard && (
         <div
           role="status"
@@ -287,7 +320,7 @@ export function PlanningView(data: PlanningData) {
 
       {open?.kind === "shift" && (
         <ShiftDialog
-          data={data}
+          data={all}
           days={days}
           look={look}
           shift={open.shift}
@@ -324,7 +357,7 @@ export function PlanningView(data: PlanningData) {
         <DriverWeekDialog
           driver={look.drivers.get(open.driverId)!}
           week={week}
-          shifts={data.shifts}
+          shifts={all.shifts}
           depots={depotMap}
           vehicles={look.vehicles}
           canEdit={canEdit}

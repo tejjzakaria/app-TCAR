@@ -20,6 +20,16 @@ const nl: typeof en = {
   prevWeek: "Vorige week",
   nextWeek: "Volgende week",
   thisWeek: "Deze week",
+  depotSwitch: {
+    label: "Depots",
+    all: "Alle depots",
+    open: (n) => `${n} open`,
+    full: "Vol",
+    limited: (n) =>
+      n === 1
+        ? "Je plant alleen dit depot. De week publiceren doet iemand die alle depots plant."
+        : `Je plant alleen deze ${n} depots. De week publiceren doet iemand die alle depots plant.`,
+  },
   standardWeek: "Standaardweek",
   fill: "Vullen met vaste chauffeurs",
   publish: "Week publiceren",
@@ -245,6 +255,7 @@ const nl: typeof en = {
     noAnswer: "Nog geen antwoord voor deze dag",
     onLeave: "Met verlof",
     twice: (where) => `Deze dag ook ingepland bij ${where}`,
+    otherDepot: "een ander depot",
     notPlaced: "Geen plaatsing bij dit depot",
     apk: (plate, date) => `APK van ${plate} verlopen op ${date}`,
     vanTwice: (plate) => `${plate} is deze dag ook voor iemand anders ingepland`,
@@ -258,6 +269,8 @@ const nl: typeof en = {
     load: (what, m) => `Kon de ${what} niet laden: ${m}`,
     loadWeeks: (m) => `Kon de weken niet laden: ${m}`,
     notAllowed: "Je mag de planning niet wijzigen.",
+    depotNotAllowed: "Je plant dit depot niet.",
+    publishNotAllowed: 'De week publiceren vraagt Planning "bewerken" voor alle depots.',
     invalidDay: "Ongeldige dag.",
     unknownDepot: "Onbekend depot.",
     unknownDriver: "Onbekende chauffeur.",

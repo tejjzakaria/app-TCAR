@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Checkbox, Segmented } from "@/components/Choice";
+import { CheckChips, Checkbox, Segmented } from "@/components/Choice";
 import { Icon, ICONS } from "@/components/Icon";
 import { Select } from "@/components/Select";
 import { AREAS, TEMPLATES, accessSummary, type Access, type AreaGroup, type Level, type Permissions } from "@/lib/access";
@@ -51,7 +51,8 @@ function withBold(text: string, part: string) {
  * With readOnly (your own access, or without full access) it only shows.
  * With create it adds someone: their name and email first, and once added,
  * what is left to do before they can sign in. With onInvite it can also email
- * them the Supabase sign-in invite.
+ * them the Supabase sign-in invite. Under Planning it sets the depots they
+ * may plan: every depot, or only some.
  */
 export function AccessDialog({
   name,
@@ -59,12 +60,15 @@ export function AccessDialog({
   readOnly,
   create,
   note,
+  depots,
   onSave,
   onInvite,
   onClose,
 }: {
   name: string;
   initial: Permissions;
+  /** Every depot, for the depots they may plan. */
+  depots: { id: string; label: string }[];
   readOnly?: boolean;
   create?: boolean;
   /** Why it is read-only. */
@@ -84,6 +88,8 @@ export function AccessDialog({
   const [fullAccess, setFullAccess] = useState(initial.fullAccess);
   const [access, setAccess] = useState<Access>(initial.access);
   const [template, setTemplate] = useState(PICK);
+  // Depots they may plan: null is every depot.
+  const [planDepots, setPlanDepots] = useState<string[] | null>(initial.planningDepots ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [person, setPerson] = useState<NewPerson>({ name: "", email: "" });
@@ -99,9 +105,16 @@ export function AccessDialog({
     if (d && !d.open) d.showModal();
   }, []);
 
+  const plans = !fullAccess && (access.planning ?? 0) > 0;
+  /** What is stored: a depot list only for someone who plans with a limit. */
+  const depotsToSave = plans ? planDepots : null;
+  const sameDepots = (a: string[] | null, b: string[] | null) =>
+    a === null || b === null ? a === b : a.length === b.length && a.every((d) => b.includes(d));
   const changed = create
     ? person.name.trim() !== "" && person.email.trim() !== ""
-    : fullAccess !== initial.fullAccess || AREAS.some((a) => (access[a.key] ?? 0) !== (initial.access[a.key] ?? 0));
+    : fullAccess !== initial.fullAccess ||
+      AREAS.some((a) => (access[a.key] ?? 0) !== (initial.access[a.key] ?? 0)) ||
+      !sameDepots(depotsToSave, initial.fullAccess ? null : (initial.planningDepots ?? null));
 
   const save = async () => {
     if (added) return onClose();
@@ -109,9 +122,10 @@ export function AccessDialog({
     if (!changed) return onClose();
     const typed = { name: person.name.trim().replace(/\s+/g, " "), email: person.email.trim().toLowerCase() };
     if (create && !EMAIL.test(typed.email)) return setError(ts.errors.invalidEmail);
+    if (depotsToSave && depotsToSave.length === 0) return setError(ts.errors.pickDepot);
     setBusy(true);
     setError(null);
-    const err = await onSave({ fullAccess, access }, typed);
+    const err = await onSave({ fullAccess, access, planningDepots: depotsToSave }, typed);
     setBusy(false);
     if (err) setError(err);
     else if (create) {
@@ -407,8 +421,9 @@ export function AccessDialog({
                     ]}
                   />
                   <span style={{ fontSize: 12.5, color: "var(--muted)", flex: "1 1 200px" }}>
-                    {(TEMPLATES.some((tpl) => tpl.name === template) ? ta.templates[template as (typeof TEMPLATES)[number]["name"]].text : null) ??
-                      t.pickHint}
+                    {(TEMPLATES.some((tpl) => tpl.name === template)
+                      ? ta.templates[template as (typeof TEMPLATES)[number]["name"]].text
+                      : null) ?? t.pickHint}
                   </span>
                 </div>
               )}
@@ -436,7 +451,9 @@ export function AccessDialog({
                         >
                           <div style={{ flex: "1 1 160px", minWidth: 0 }}>
                             <div style={{ fontSize: 14, fontWeight: 600 }}>{ta.areas[a.key].label}</div>
-                            <div style={{ fontSize: 12.5, lineHeight: 1.4, color: "var(--muted)", marginTop: 2 }}>{ta.areas[a.key].hint}</div>
+                            <div style={{ fontSize: 12.5, lineHeight: 1.4, color: "var(--muted)", marginTop: 2 }}>
+                              {ta.areas[a.key].hint}
+                            </div>
                           </div>
                           <div style={{ width: 456, maxWidth: "100%", flex: "none" }}>
                             <Segmented
@@ -451,6 +468,54 @@ export function AccessDialog({
                               options={levels.map((l) => ({ value: String(l), label: ta.levels[l] }))}
                             />
                           </div>
+                          {a.key === "planning" && plans && depots.length > 1 && (
+                            <div
+                              style={{
+                                flex: "1 1 100%",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 10,
+                                padding: "12px 14px",
+                                borderRadius: 14,
+                                background: "var(--chip)",
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                                <div style={{ flex: "1 1 160px", minWidth: 0 }}>
+                                  <div style={{ fontSize: 13, fontWeight: 600 }}>{t.depotsTitle}</div>
+                                  <div style={{ fontSize: 12.5, lineHeight: 1.4, color: "var(--muted)", marginTop: 2 }}>{t.depotsHint}</div>
+                                </div>
+                                <div style={{ width: 300, maxWidth: "100%", flex: "none" }}>
+                                  <Segmented
+                                    label={t.depotsFor(who)}
+                                    height={34}
+                                    disabled={locked}
+                                    value={planDepots ? "some" : "all"}
+                                    onChange={(v) => {
+                                      setError(null);
+                                      setPlanDepots(v === "all" ? null : (initial.planningDepots ?? []));
+                                    }}
+                                    options={[
+                                      { value: "all", label: t.depotsAll },
+                                      { value: "some", label: t.depotsSome },
+                                    ]}
+                                  />
+                                </div>
+                              </div>
+                              {planDepots && (
+                                <CheckChips
+                                  label={t.depotsFor(who)}
+                                  disabled={locked}
+                                  value={planDepots}
+                                  onChange={(v) => {
+                                    setError(null);
+                                    setPlanDepots(v);
+                                  }}
+                                  options={depots.map((d) => ({ value: d.id, label: d.label }))}
+                                />
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}

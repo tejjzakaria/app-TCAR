@@ -8,7 +8,7 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { cleanAccess, may } from "@/lib/access";
+import { cleanAccess, cleanDepots, may } from "@/lib/access";
 import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { teamGuard } from "@/lib/tables/server";
@@ -25,7 +25,10 @@ const PATH = "/settings";
  * Set what a team member may see and do (full access only). Nobody changes
  * their own access, and one active member with full access always stays.
  */
-export async function setMemberAccess(id: string, input: { fullAccess: unknown; access: unknown }): Promise<Result> {
+export async function setMemberAccess(
+  id: string,
+  input: { fullAccess: unknown; access: unknown; planningDepots?: unknown },
+): Promise<Result> {
   const { supabase, user } = await requireUser();
   const t = (await getT("settings")).errors;
   if (!user.fullAccess) return { ok: false, error: t.onlyFullChange };
@@ -33,16 +36,30 @@ export async function setMemberAccess(id: string, input: { fullAccess: unknown; 
   if (typeof input?.fullAccess !== "boolean") return { ok: false, error: t.invalidValue };
   const access = cleanAccess(input.access);
   if (!access) return { ok: false, error: t.badPermissions };
+  const planningDepots = depotsFor(input.fullAccess, access, input.planningDepots);
+  if (planningDepots === undefined) return { ok: false, error: t.badPermissions };
 
   const stop = await teamGuard(supabase, user, [id], { fullAccess: input.fullAccess, access: true });
   if (stop) return { ok: false, error: stop };
 
-  const { data, error } = await supabase.from("team_members").update({ full_access: input.fullAccess, access }).eq("id", id).select("id");
+  const { data, error } = await supabase
+    .from("team_members")
+    .update({ full_access: input.fullAccess, access, planning_depots: planningDepots })
+    .eq("id", id)
+    .select("id");
   if (error) return { ok: false, error: error.code === "P0001" ? error.message : t.saveAccess(error.message) };
   if (!data?.length) return { ok: false, error: t.memberGone };
 
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** The depots to store: null (every depot) unless they plan with a depot limit. Undefined when invalid. */
+function depotsFor(fullAccess: boolean, access: ReturnType<typeof cleanAccess>, raw: unknown): string[] | null | undefined {
+  if (raw === undefined) return null;
+  const depots = cleanDepots(raw);
+  if (depots === undefined) return undefined;
+  return fullAccess || !access?.planning ? null : depots;
 }
 
 const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -52,7 +69,13 @@ const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(
  * They can sign in once a sign-in account with the same email exists in
  * Supabase Auth; the app itself cannot create those accounts.
  */
-export async function addMember(input: { name: unknown; email: unknown; fullAccess: unknown; access: unknown }): Promise<Result> {
+export async function addMember(input: {
+  name: unknown;
+  email: unknown;
+  fullAccess: unknown;
+  access: unknown;
+  planningDepots?: unknown;
+}): Promise<Result> {
   const { supabase, user } = await requireUser();
   const t = (await getT("settings")).errors;
   if (!user.fullAccess) return { ok: false, error: t.onlyFullAdd };
@@ -64,6 +87,8 @@ export async function addMember(input: { name: unknown; email: unknown; fullAcce
   if (typeof input?.fullAccess !== "boolean") return { ok: false, error: t.invalidValue };
   const access = cleanAccess(input.access);
   if (!access) return { ok: false, error: t.badPermissions };
+  const planningDepots = depotsFor(input.fullAccess, access, input.planningDepots);
+  if (planningDepots === undefined) return { ok: false, error: t.badPermissions };
 
   const { data: existing, error: findError } = await supabase
     .from("team_members")
@@ -75,7 +100,7 @@ export async function addMember(input: { name: unknown; email: unknown; fullAcce
 
   const { error } = await supabase
     .from("team_members")
-    .insert({ full_name: name, email, full_access: input.fullAccess, access, active: true });
+    .insert({ full_name: name, email, full_access: input.fullAccess, access, planning_depots: planningDepots, active: true });
   if (error) {
     if (error.code === "23505") return { ok: false, error: t.already(email) };
     return { ok: false, error: error.code === "P0001" ? error.message : t.addMember(error.message) };

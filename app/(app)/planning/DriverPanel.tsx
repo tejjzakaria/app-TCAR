@@ -14,7 +14,7 @@ import { toast } from "@/lib/toast";
 import { createLinks } from "./actions";
 import { run } from "./plan";
 import type { PlanDepot, PlanDriver, PlanningData } from "./types";
-import { depotName, driverWarnings, isSerious, type Lookup } from "./warnings";
+import { OTHER_DEPOT, depotName, driverWarnings, isSerious, plannedOn as plannedOnDay, type Lookup } from "./warnings";
 
 /** Drag data for a driver from the panel onto a board cell. */
 export const DRAG_DRIVER = "application/x-tc-driver";
@@ -59,7 +59,7 @@ export function DriverPanel({
 
   const groups = useMemo<Group[]>(() => {
     const q = query.trim().toLowerCase();
-    const plannedOn = new Map((look.shiftsByDay.get(day) ?? []).map((s) => [s.driverId, s.depotId]));
+    const plannedOn = plannedOnDay(look, day);
     const g: Record<string, PlanDriver[]> = { available: [], noAnswer: [], unavailable: [], planned: [] };
     for (const d of inWeek) {
       if (q && !d.name.toLowerCase().includes(q)) continue;
@@ -72,8 +72,8 @@ export function DriverPanel({
       { key: "unavailable", title: t.panel.unavailable, drivers: g.unavailable },
       { key: "planned", title: t.panel.planned, drivers: g.planned },
     ];
-  }, [inWeek, query, day, look.shiftsByDay, t]);
-  const plannedAt = useMemo(() => new Map((look.shiftsByDay.get(day) ?? []).map((s) => [s.driverId, s.depotId])), [look.shiftsByDay, day]);
+  }, [inWeek, query, day, look, t]);
+  const plannedAt = useMemo(() => plannedOnDay(look, day), [look, day]);
 
   // Links: drivers placed this week.
   const placed = inWeek.filter((d) => d.placements.length > 0);
@@ -130,12 +130,15 @@ export function DriverPanel({
             {g.drivers.map((d) => {
               const serious = driverWarnings(d, day).some((w) => isSerious(w) && w.code !== "unavailable");
               const where = plannedAt.get(d.id);
-              const sub = where
-                ? depotName(depots.get(where))
-                : d.placements.length
-                  ? d.placements.map((p) => `${depotName(depots.get(p.depotId))}${p.route ? ` · ${p.route}` : ""}`).join(", ")
-                  : t.panel.notPlaced;
-              const canDrag = data.canEdit && !where;
+              const sub =
+                where === OTHER_DEPOT
+                  ? t.warnings.otherDepot
+                  : where
+                    ? depotName(depots.get(where))
+                    : d.placements.length
+                      ? d.placements.map((p) => `${depotName(depots.get(p.depotId))}${p.route ? ` · ${p.route}` : ""}`).join(", ")
+                      : t.panel.notPlaced;
+              const canDrag = data.canEdit && where === undefined;
               return (
                 <div
                   key={d.id}
@@ -154,7 +157,7 @@ export function DriverPanel({
                       {sub}
                     </span>
                   </button>
-                  {data.canEdit && !where && (
+                  {data.canEdit && where === undefined && (
                     <button
                       type="button"
                       onClick={() => onPlan(d.id, day)}

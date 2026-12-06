@@ -29,9 +29,9 @@ export default function PlanningPage({ searchParams }: { searchParams: SearchPar
   );
 }
 
-/** Reads `?week=YYYY-MM-DD` inside the Suspense boundary, then loads that roster week. */
+/** Reads `?week=YYYY-MM-DD` and `?depot=` inside the Suspense boundary, then loads that roster week. */
 async function PlanningLoader({ searchParams }: { searchParams: SearchParams }) {
-  const { week } = await searchParams;
-  const data = await loadPlanning(typeof week === "string" ? week : null);
+  const { week, depot } = await searchParams;
+  const data = await loadPlanning(typeof week === "string" ? week : null, typeof depot === "string" ? depot : null);
   return <PlanningView key={data.week.monday} {...data} />;
 }

@@ -19,6 +19,7 @@ type MemberRow = {
   email: string;
   full_access: boolean;
   access: unknown;
+  planning_depots: string[] | null;
   active: boolean;
   mfa: boolean;
   last_active_at: string | null;
@@ -40,21 +41,24 @@ export async function loadSettings(): Promise<SettingsData> {
   const now = new Date();
   const [t, tc, f] = await Promise.all([getT("settings"), getT("common"), getFormat()]);
 
-  const [membersRes, companyRes, prefsRes, mfaRes] = await Promise.all([
+  const [membersRes, companyRes, prefsRes, mfaRes, depotsRes] = await Promise.all([
     supabase
       .from("team_members")
-      .select("id, full_name, email, full_access, access, active, mfa, last_active_at")
+      .select("id, full_name, email, full_access, access, planning_depots, active, mfa, last_active_at")
       .order("sort")
       .order("full_name"),
     supabase.from("company_settings").select("name, kvk, address, email, phone, vat, payment_term_days").eq("id", 1).maybeSingle(),
     supabase.from("notification_prefs").select("key, enabled").eq("user_id", user.id),
     // Live from Supabase Auth: who has an authenticator app set up.
     supabase.rpc("team_mfa_status"),
+    // For the depots someone may plan.
+    supabase.from("depots").select("id, city, sort, partner:partners(name, sort)"),
   ]);
   if (membersRes.error) throw new Error(t.errors.loadMembers(membersRes.error.message));
   if (companyRes.error) throw new Error(t.errors.loadCompany(companyRes.error.message));
   if (prefsRes.error) throw new Error(t.errors.loadNotifs(prefsRes.error.message));
   if (mfaRes.error) throw new Error(t.errors.loadMfa(mfaRes.error.message));
+  if (depotsRes.error) throw new Error(t.errors.loadMembers(depotsRes.error.message));
   const enrolled = new Set(((mfaRes.data ?? []) as { email: string; enrolled: boolean }[]).filter((r) => r.enrolled).map((r) => r.email));
 
   const members: Member[] = ((membersRes.data ?? []) as MemberRow[]).map((m) => ({
@@ -64,6 +68,7 @@ export async function loadSettings(): Promise<SettingsData> {
     email: m.email,
     fullAccess: m.full_access,
     access: readAccess(m.access),
+    planningDepots: m.full_access ? null : m.planning_depots,
     me: m.email.toLowerCase() === user.email.toLowerCase(),
     last: m.last_active_at ? f.ago(m.last_active_at, now) : tc.never,
     mfa: enrolled.has(m.email.toLowerCase()),
@@ -85,5 +90,15 @@ export async function loadSettings(): Promise<SettingsData> {
   const stored = new Map((prefsRes.data ?? []).map((p) => [p.key as string, Boolean(p.enabled)]));
   const notifs = Object.fromEntries(NOTIFS.map((n) => [n.key, stored.get(n.key) ?? n.def])) as Record<NotifKey, boolean>;
 
-  return { members, company, notifs, canManageTeam: user.fullAccess, canEditCompany: may(user, "company", 2) };
+  type DepotRow = { id: string; city: string; sort: number; partner: { name: string; sort: number } | null };
+  const depots = ((depotsRes.data ?? []) as unknown as DepotRow[])
+    .sort((a, b) => (a.partner?.sort ?? 0) - (b.partner?.sort ?? 0) || a.sort - b.sort)
+    .map((d) => {
+      const partner = d.partner?.name ?? "";
+      // "FedEx Schiphol"; a depot named after its partner keeps its own name.
+      const label = !partner || d.city.toLowerCase().startsWith(partner.toLowerCase()) ? d.city : `${partner} ${d.city}`;
+      return { id: d.id, label };
+    });
+
+  return { members, company, notifs, depots, canManageTeam: user.fullAccess, canEditCompany: may(user, "company", 2) };
 }

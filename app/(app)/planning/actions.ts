@@ -7,8 +7,9 @@
 
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
-import { may } from "@/lib/access";
+import { may, mayPlan, planningLimit } from "@/lib/access";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
+import type { Permissions } from "@/lib/access";
 import type { Messages } from "@/lib/i18n/messages";
 import { getT } from "@/lib/i18n/server";
 import { isoWeekday } from "@/lib/planning/coverage";
@@ -58,9 +59,10 @@ export type ShiftInput = {
   note?: string | null;
 };
 
-function cleanShift(input: ShiftInput, t: Messages<"planning">) {
+function cleanShift(input: ShiftInput, t: Messages<"planning">, user: Permissions) {
   if (!isDay(input?.day)) return { error: t.errors.invalidDay };
   if (!isDepot(input.depotId)) return { error: t.errors.unknownDepot };
+  if (!mayPlan(user, input.depotId, 2)) return { error: t.errors.depotNotAllowed };
   if (!isId(input.driverId)) return { error: t.errors.unknownDriver };
   if (input.vehicleId !== null && !isId(input.vehicleId)) return { error: t.errors.unknownVehicle };
   const startsAt = time(input.startsAt);
@@ -83,14 +85,16 @@ function cleanShift(input: ShiftInput, t: Messages<"planning">) {
 function shiftError(e: { code?: string; message: string }, t: Messages<"planning">) {
   if (e.code === "23505") return t.errors.alreadyThere;
   if (e.code === "23503") return t.errors.gone;
+  // Row Level Security: a depot this person does not plan.
+  if (e.code === "42501") return t.errors.depotNotAllowed;
   return t.errors.save(e.message);
 }
 
 /** Plans a driver at a depot on a day. */
 export async function addShift(input: ShiftInput): Promise<ActionResult<{ id: string }>> {
-  const { supabase, t, denied } = await editor();
+  const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
-  const c = cleanShift(input, t);
+  const c = cleanShift(input, t, user);
   if (!c.row) return { ok: false, error: c.error };
   const { data, error } = await supabase.from("plan_shifts").insert(c.row).select("id").single();
   if (error) return { ok: false, error: shiftError(error, t) };
@@ -100,10 +104,10 @@ export async function addShift(input: ShiftInput): Promise<ActionResult<{ id: st
 
 /** Changes a planned shift: another day, depot, route, van, times or note. */
 export async function updateShift(id: string, input: ShiftInput): Promise<ActionResult> {
-  const { supabase, t, denied } = await editor();
+  const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
   if (!isId(id)) return { ok: false, error: t.errors.gone };
-  const c = cleanShift(input, t);
+  const c = cleanShift(input, t, user);
   if (!c.row) return { ok: false, error: c.error };
   // A confirmed or no-show shift is settled: change it under Confirm hours.
   const { data, error } = await supabase.from("plan_shifts").update(c.row).eq("id", id).eq("status", "planned").select("id");
@@ -192,17 +196,26 @@ export async function settleShifts(items: SettleItem[]): Promise<ActionResult<{ 
  * Fills the open spots of the week, from today on, with each depot's own
  * drivers (their placement there): drivers who said yes first, and with
  * `withUnanswered` also drivers who have not answered. A driver gets their
- * usual route and van, and nobody is planned twice on a day.
+ * usual route and van, and nobody is planned twice on a day. `depotIds`
+ * limits it to those depots (the one picked on the board); null is every
+ * depot this person plans.
  */
-export async function fillFromUsual(monday: string, withUnanswered: boolean): Promise<ActionResult<{ added: number }>> {
-  const { supabase, t, denied } = await editor();
+export async function fillFromUsual(
+  monday: string,
+  withUnanswered: boolean,
+  depotIds: string[] | null = null,
+): Promise<ActionResult<{ added: number }>> {
+  const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
   if (!isMonday(monday)) return { ok: false, error: t.errors.invalidDay };
+  if (depotIds !== null && (!Array.isArray(depotIds) || depotIds.length > 200 || !depotIds.every(isDepot)))
+    return { ok: false, error: t.errors.unknownDepot };
+  const limit = planningLimit(user);
   const sunday = addDays(monday, 6);
   const today = todayIso();
   if (sunday < today) return { ok: true, added: 0 };
 
-  const [depotsRes, standardRes, daysRes, shiftsRes, placementsRes, availRes, vansRes, leaveRes] = await Promise.all([
+  const [depotsRes, standardRes, daysRes, shiftsRes, placementsRes, availRes, vansRes, leaveRes, elsewhereRes] = await Promise.all([
     supabase.from("depots").select("id, sort, partner:partners(sort)"),
     supabase.from("depot_week").select("depot_id, weekday, needed, starts_at, ends_at"),
     supabase.from("roster_days").select("depot_id, day, needed, starts_at, ends_at").gte("day", monday).lte("day", sunday),
@@ -227,8 +240,12 @@ export async function fillFromUsual(monday: string, withUnanswered: boolean): Pr
       .or(`ends_on.is.null,ends_on.gte.${monday}`)
       .order("starts_on"),
     supabase.from("drivers").select("id").eq("status", "On leave"),
+    // Drivers planned at depots this person cannot see count as busy.
+    limit
+      ? supabase.rpc("planning_busy_elsewhere", { week_start: monday })
+      : Promise.resolve({ data: [] as { driver_id: string; day: string }[], error: null }),
   ]);
-  for (const r of [depotsRes, standardRes, daysRes, shiftsRes, placementsRes, availRes, vansRes, leaveRes])
+  for (const r of [depotsRes, standardRes, daysRes, shiftsRes, placementsRes, availRes, vansRes, leaveRes, elsewhereRes])
     if (r.error) return { ok: false, error: t.errors.save(r.error.message) };
 
   type Times = { needed: number; starts_at: string | null; ends_at: string | null };
@@ -237,7 +254,15 @@ export async function fillFromUsual(monday: string, withUnanswered: boolean): Pr
     standard.set(`${r.depot_id}|${r.weekday}`, r);
   const changed = new Map<string, Times>();
   for (const r of (daysRes.data ?? []) as (Times & { depot_id: string; day: string })[]) changed.set(`${r.depot_id}|${r.day}`, r);
-  const shifts = (shiftsRes.data ?? []) as { depot_id: string; day: string; driver_id: string; vehicle_id: string | null }[];
+  const shifts = [
+    ...((shiftsRes.data ?? []) as { depot_id: string; day: string; driver_id: string; vehicle_id: string | null }[]),
+    ...((elsewhereRes.data ?? []) as { driver_id: string; day: string }[]).map((r) => ({
+      depot_id: "",
+      day: r.day,
+      driver_id: r.driver_id,
+      vehicle_id: null,
+    })),
+  ];
   const answer = new Map<string, boolean>();
   for (const a of (availRes.data ?? []) as { driver_id: string; day: string; available: boolean }[])
     answer.set(`${a.driver_id}|${a.day}`, a.available);
@@ -251,9 +276,9 @@ export async function fillFromUsual(monday: string, withUnanswered: boolean): Pr
     starts_on: string;
     ends_on: string | null;
   }[];
-  const depots = ((depotsRes.data ?? []) as unknown as { id: string; sort: number; partner: { sort: number } | null }[]).sort(
-    (a, b) => (a.partner?.sort ?? 0) - (b.partner?.sort ?? 0) || a.sort - b.sort,
-  );
+  const depots = ((depotsRes.data ?? []) as unknown as { id: string; sort: number; partner: { sort: number } | null }[])
+    .filter((d) => (!limit || limit.includes(d.id)) && (!depotIds || depotIds.includes(d.id)))
+    .sort((a, b) => (a.partner?.sort ?? 0) - (b.partner?.sort ?? 0) || a.sort - b.sort);
 
   const rows: Record<string, unknown>[] = [];
   for (let day = monday > today ? monday : today; day <= sunday; day = addDays(day, 1)) {
@@ -309,9 +334,10 @@ export async function setDay(
   day: string,
   input: { needed: number; startsAt: string | null; endsAt: string | null; note: string | null },
 ): Promise<ActionResult> {
-  const { supabase, t, denied } = await editor();
+  const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
   if (!isDepot(depotId)) return { ok: false, error: t.errors.unknownDepot };
+  if (!mayPlan(user, depotId, 2)) return { ok: false, error: t.errors.depotNotAllowed };
   if (!isDay(day)) return { ok: false, error: t.errors.invalidDay };
   if (!Number.isInteger(input?.needed) || input.needed < 0 || input.needed > 500) return { ok: false, error: t.errors.invalidNeeded };
   const startsAt = time(input.startsAt);
@@ -330,9 +356,10 @@ export async function setDay(
 
 /** Puts a day back to the depot's standard week. */
 export async function resetDay(depotId: string, day: string): Promise<ActionResult> {
-  const { supabase, t, denied } = await editor();
+  const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
   if (!isDepot(depotId)) return { ok: false, error: t.errors.unknownDepot };
+  if (!mayPlan(user, depotId, 2)) return { ok: false, error: t.errors.depotNotAllowed };
   if (!isDay(day)) return { ok: false, error: t.errors.invalidDay };
   const { error } = await supabase.from("roster_days").delete().eq("depot_id", depotId).eq("day", day);
   if (error) return { ok: false, error: t.errors.save(error.message) };
@@ -344,12 +371,13 @@ export type StandardRow = { depotId: string; weekday: number; needed: number; st
 
 /** Saves the standard week of one or more depots. */
 export async function saveStandardWeek(rows: StandardRow[]): Promise<ActionResult> {
-  const { supabase, t, denied } = await editor();
+  const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > 7 * 200) return { ok: false, error: t.errors.invalidNeeded };
   const clean = [];
   for (const r of rows) {
     if (!isDepot(r?.depotId)) return { ok: false, error: t.errors.unknownDepot };
+    if (!mayPlan(user, r.depotId, 2)) return { ok: false, error: t.errors.depotNotAllowed };
     if (!Number.isInteger(r.weekday) || r.weekday < 1 || r.weekday > 7) return { ok: false, error: t.errors.invalidDay };
     if (!Number.isInteger(r.needed) || r.needed < 0 || r.needed > 500) return { ok: false, error: t.errors.invalidNeeded };
     const startsAt = time(r.startsAt);
@@ -369,6 +397,7 @@ export async function saveStandardWeek(rows: StandardRow[]): Promise<ActionResul
 export async function publishWeek(monday: string): Promise<ActionResult> {
   const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
+  if (planningLimit(user)) return { ok: false, error: t.errors.publishNotAllowed };
   if (!isMonday(monday)) return { ok: false, error: t.errors.invalidDay };
   const { error } = await supabase
     .from("plan_weeks")
@@ -455,11 +484,32 @@ export async function textDrivers(
   driverIds: string[] | null,
   dryRun: boolean,
 ): Promise<ActionResult<{ result: TextCount | TextResult }>> {
-  const { supabase, t, denied } = await editor();
+  const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
   if (!isMonday(monday) || (kind !== "ask" && kind !== "schedule")) return { ok: false, error: t.errors.invalidDay };
   if (driverIds !== null && (!Array.isArray(driverIds) || driverIds.length > 400 || !driverIds.every(isId)))
     return { ok: false, error: t.errors.unknownDriver };
+
+  // Someone who plans some depots only asks their own drivers: those placed there
+  // this week and not texted yet. (The schedule already only reaches shifts they can see.)
+  const limit = planningLimit(user);
+  if (limit && kind === "ask" && driverIds === null) {
+    const sunday = addDays(monday, 6);
+    const [placedRes, sentRes] = await Promise.all([
+      supabase
+        .from("placements")
+        .select("driver_id")
+        .in("depot_id", limit)
+        .lte("starts_on", sunday)
+        .or(`ends_on.is.null,ends_on.gte.${monday}`),
+      supabase.from("availability_links").select("driver_id").eq("week_start", monday).not("sent_at", "is", null),
+    ]);
+    if (placedRes.error || sentRes.error) return { ok: false, error: t.unreachable };
+    const sent = new Set(((sentRes.data ?? []) as { driver_id: string }[]).map((r) => r.driver_id));
+    driverIds = [...new Set(((placedRes.data ?? []) as { driver_id: string }[]).map((r) => r.driver_id))]
+      .filter((id) => !sent.has(id))
+      .slice(0, 400);
+  }
 
   const { data, error } = await supabase.functions.invoke("send-links", {
     body: { weekStart: monday, kind, driverIds: driverIds ?? undefined, dryRun },

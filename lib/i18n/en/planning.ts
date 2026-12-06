@@ -21,6 +21,16 @@ const en = {
   prevWeek: "Previous week",
   nextWeek: "Next week",
   thisWeek: "This week",
+  depotSwitch: {
+    label: "Depots",
+    all: "All depots",
+    open: (n: number) => `${n} open`,
+    full: "Full",
+    limited: (n: number) =>
+      n === 1
+        ? "You plan this depot only. Publishing the week is for someone who plans every depot."
+        : `You plan these ${n} depots only. Publishing the week is for someone who plans every depot.`,
+  },
   standardWeek: "Standard week",
   fill: "Fill from usual",
   publish: "Publish week",
@@ -259,6 +269,7 @@ const en = {
     noAnswer: "Hasn't answered for this day",
     onLeave: "On leave",
     twice: (where: string) => `Also planned at ${where} this day`,
+    otherDepot: "another depot",
     notPlaced: "No placement at this depot",
     apk: (plate: string, date: string) => `APK of ${plate} expired on ${date}`,
     vanTwice: (plate: string) => `${plate} is also planned for someone else this day`,
@@ -273,6 +284,8 @@ const en = {
     load: (what: string, m: string) => `Could not load the ${what}: ${m}`,
     loadWeeks: (m: string) => `Could not load weeks: ${m}`,
     notAllowed: "You are not allowed to change the planning.",
+    depotNotAllowed: "You don't plan this depot.",
+    publishNotAllowed: 'Publishing the week needs Planning "edit" for every depot.',
     invalidDay: "Invalid day.",
     unknownDepot: "Unknown depot.",
     unknownDriver: "Unknown driver.",

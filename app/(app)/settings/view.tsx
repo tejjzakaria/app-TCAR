@@ -36,6 +36,8 @@ export type Member = {
   fullAccess: boolean;
   /** Level per area when not full access. */
   access: Access;
+  /** Planning only for these depots; null for every depot. */
+  planningDepots: string[] | null;
   /** The signed-in person. */
   me: boolean;
   last: string;
@@ -59,6 +61,8 @@ export type SettingsData = {
   company: Company;
   /** The signed-in user's notification choices (defaults filled in). */
   notifs: Record<NotifKey, boolean>;
+  /** Every depot, for the depots someone may plan. */
+  depots: { id: string; label: string }[];
   /** Full access: may change what others can do. */
   canManageTeam: boolean;
   canEditCompany: boolean;
@@ -125,6 +129,7 @@ export function SettingsView({
   members: initialMembers,
   company,
   notifs,
+  depots,
   canManageTeam,
   canEditCompany,
   initialSection = "team",
@@ -209,7 +214,7 @@ export function SettingsView({
   const saveAccess = async (m: Member, next: Permissions): Promise<string | null> => {
     const res = await call(() => setMemberAccess(m.id, next), t.unreachable);
     if (!res.ok) return res.error;
-    setMembers((list) => list.map((x) => (x.id === m.id ? { ...x, ...next } : x)));
+    setMembers((list) => list.map((x) => (x.id === m.id ? { ...x, ...next, planningDepots: next.planningDepots ?? null } : x)));
     return null;
   };
 
@@ -593,7 +598,8 @@ export function SettingsView({
                   <AccessDialog
                     key={accessFor.id}
                     name={accessFor.name}
-                    initial={{ fullAccess: accessFor.fullAccess, access: accessFor.access }}
+                    initial={{ fullAccess: accessFor.fullAccess, access: accessFor.access, planningDepots: accessFor.planningDepots }}
+                    depots={depots}
                     readOnly={!canManageTeam || accessFor.me}
                     note={accessFor.me ? t.team.ownAccess : !canManageTeam ? t.team.onlyFull : undefined}
                     onSave={(next) => saveAccess(accessFor, next)}
@@ -604,7 +610,8 @@ export function SettingsView({
                   <AccessDialog
                     create
                     name=""
-                    initial={{ fullAccess: false, access: {} }}
+                    initial={{ fullAccess: false, access: {}, planningDepots: null }}
+                    depots={depots}
                     onSave={addPerson}
                     onInvite={invitePerson}
                     onClose={() => setAdding(false)}

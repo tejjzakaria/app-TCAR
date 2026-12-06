@@ -37,7 +37,16 @@ export async function createClient() {
 }
 
 /** The signed-in team member, with what they may see and do (lib/access.ts). */
-export type CurrentUser = { id: string; email: string; name: string; initials: string; fullAccess: boolean; access: Access };
+export type CurrentUser = {
+  id: string;
+  email: string;
+  name: string;
+  initials: string;
+  fullAccess: boolean;
+  access: Access;
+  /** Planning only for these depots; null for every depot. */
+  planningDepots: string[] | null;
+};
 
 /**
  * The signed-in team member. Redirects to the sign-in page without a valid
@@ -59,9 +68,13 @@ export async function requireUser() {
   if (claims.aal !== "aal2") redirect("/mfa");
 
   // Permissions come from the team list, which only someone with full access can change.
-  const { data: status } = await supabase
-    .rpc("my_staff_access")
-    .maybeSingle<{ on_team: boolean; full_access: boolean; access: unknown; full_name: string | null }>();
+  const { data: status } = await supabase.rpc("my_staff_access").maybeSingle<{
+    on_team: boolean;
+    full_access: boolean;
+    access: unknown;
+    full_name: string | null;
+    planning_depots?: string[] | null;
+  }>();
   if (!status?.on_team) redirect("/mfa");
   const email = typeof claims.email === "string" ? claims.email : "";
   const name = status.full_name || email.split("@")[0] || "Team member";
@@ -81,6 +94,7 @@ export async function requireUser() {
     initials: initials || "TC",
     fullAccess: status.full_access,
     access: readAccess(status.access),
+    planningDepots: !status.full_access && Array.isArray(status.planning_depots) ? status.planning_depots : null,
   };
   return { supabase, user };
 }

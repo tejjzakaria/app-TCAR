@@ -30,12 +30,38 @@ export type Lookup = {
   drivers: Map<string, PlanDriver>;
   vehicles: Map<string, PlanVehicle>;
   shiftsByDay: Map<string, PlanShift[]>;
+  /** "driverId|day" of drivers planned at a depot this person may not see. */
+  elsewhere: Set<string>;
 };
 
-export function lookup(drivers: PlanDriver[], vehicles: PlanVehicle[], shifts: PlanShift[]): Lookup {
+/** Stands for a depot the planner may not see, in "twice" warnings and the drivers panel. */
+export const OTHER_DEPOT = "";
+
+export function lookup(
+  drivers: PlanDriver[],
+  vehicles: PlanVehicle[],
+  shifts: PlanShift[],
+  elsewhere: { driverId: string; day: string }[] = [],
+): Lookup {
   const byDay = new Map<string, PlanShift[]>();
   for (const s of shifts) byDay.set(s.day, [...(byDay.get(s.day) ?? []), s]);
-  return { drivers: new Map(drivers.map((d) => [d.id, d])), vehicles: new Map(vehicles.map((v) => [v.id, v])), shiftsByDay: byDay };
+  return {
+    drivers: new Map(drivers.map((d) => [d.id, d])),
+    vehicles: new Map(vehicles.map((v) => [v.id, v])),
+    shiftsByDay: byDay,
+    elsewhere: new Set(elsewhere.map((e) => `${e.driverId}|${e.day}`)),
+  };
+}
+
+/** Where each driver is planned on a day: a depot id, or OTHER_DEPOT for one the planner may not see. `skip` leaves out one shift. */
+export function plannedOn(l: Lookup, day: string, skip?: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const k of l.elsewhere) {
+    const [driverId, d] = k.split("|");
+    if (d === day) out.set(driverId, OTHER_DEPOT);
+  }
+  for (const s of l.shiftsByDay.get(day) ?? []) if (s.id !== skip) out.set(s.driverId, s.depotId);
+  return out;
 }
 
 /** Warnings about the driver on a day, whether or not they are planned yet. */
@@ -55,6 +81,7 @@ export function shiftWarnings(s: PlanShift, l: Lookup): Warning[] {
   const out: Warning[] = driver ? driverWarnings(driver, s.day) : [];
   const sameDay = (l.shiftsByDay.get(s.day) ?? []).filter((x) => x.id !== s.id);
   const elsewhere = sameDay.filter((x) => x.driverId === s.driverId).map((x) => x.depotId);
+  if (l.elsewhere.has(`${s.driverId}|${s.day}`)) elsewhere.push(OTHER_DEPOT);
   if (elsewhere.length) out.push({ code: "twice", depotIds: elsewhere });
   if (driver && !driver.placements.some((p) => p.depotId === s.depotId)) out.push({ code: "notPlaced" });
   if (s.vehicleId) {
@@ -81,7 +108,7 @@ export function describe(w: Warning, t: Messages<"planning">, f: Formatters, dep
     case "onLeave":
       return tw.onLeave;
     case "twice":
-      return tw.twice(w.depotIds.map((id) => depotName(depots.get(id))).join(", "));
+      return tw.twice(w.depotIds.map((id) => (id === OTHER_DEPOT ? tw.otherDepot : depotName(depots.get(id)))).join(", "));
     case "notPlaced":
       return tw.notPlaced;
     case "apk":
