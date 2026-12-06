@@ -6,11 +6,11 @@ The portal has two Supabase projects. They share **schema only, never data**.
 
 | Environment | Supabase project | App runs on | Supabase URL and key come from |
 | --- | --- | --- | --- |
-| Local dev | **staging** (`<staging-ref>`) | `npm run dev` on :3000 | `.env.local` (never committed) |
-| Staging | **staging** (`<staging-ref>`) | Vercel Preview deployments | Vercel → Settings → Environment Variables → **Preview** |
+| Local dev | **staging** (`qspyaliwswkbxjhjpkry`) | `npm run dev` on :3000 | `.env.local` (never committed) |
+| Staging | **staging** (`qspyaliwswkbxjhjpkry`) | Vercel Preview deployments | Vercel → Settings → Environment Variables → **Preview** |
 | Production | **production** (`yvfuiebivlmnlaupfgyj`) | Vercel Production deployment | Vercel → Settings → Environment Variables → **Production** |
 
-Staging is a second project on the Free plan, not a Supabase branch: branching needs the Pro plan. A Free project pauses after 7 days without traffic. Restore it from the dashboard (Project → Restore). This keeps the data.
+Staging is the project `app-tcar-staging` (region eu-central-1; production is in eu-west-1). It is a second project on the Free plan, not a Supabase branch: branching needs the Pro plan. A Free project pauses after 7 days without traffic. Restore it from the dashboard (Project → Restore). This keeps the data.
 
 ## Variables
 
@@ -31,11 +31,11 @@ No Supabase secret key (`sb_secret_…` / `service_role`) goes into any env file
 
 You do the steps marked 🔑, because they involve accounts or secrets.
 
-1. 🔑 **Create the project.** Supabase dashboard → New project in the same organization, named `team-cargo-staging`, in the same region as production. Store the database password in your password manager.
-2. **Apply the schema.** Run every file in `supabase/migrations/` in order (see [Applying migrations](#applying-migrations)):
+1. 🔑 **Create the project.** ✅ Done on 2026-12-06: `app-tcar-staging`. The Free plan allows 2 active projects, so `routehq` was paused to make room.
+2. **Apply the schema.** ✅ Done on 2026-12-06: all 21 migrations. To run it again on a new project, see [Applying migrations](#applying-migrations):
    ```bash
-   npx supabase@latest login
-   npx supabase@latest db push --remote=<staging-ref>
+   npx supabase@3.5.0 login
+   npm run db:migrate -- --project=qspyaliwswkbxjhjpkry --apply
    ```
    This also creates the storage buckets `partner-statements` and `driver-documents` with their policies. On a new project the first migrations add demo rows, and `clean_slate` removes them again. What remains is the company details, the five partner companies and a demo team list with no sign-in accounts.
 3. **Configure auth.** Go to Authentication → URL Configuration:
@@ -61,7 +61,7 @@ You do the steps marked 🔑, because they involve accounts or secrets.
    After that, invite more test users from Settings → Team in the staging app.
 5. **Deploy the Edge Functions** (only needed for invites and texted links):
    ```bash
-   npx supabase@latest functions deploy invite-member send-links --remote=<staging-ref> --no-verify-jwt --use-api
+   npx supabase@3.5.0 functions deploy invite-member send-links --remote=qspyaliwswkbxjhjpkry --no-verify-jwt --use-api
    ```
    Secrets (Edge Functions → Secrets on the **staging** project): set `LINK_BASE_URL` to the staging address. **Leave the Twilio secrets unset on staging.** Then no text messages go out from staging, and `send-links` fails with an error instead.
 6. 🔑 **Point local dev at staging.** Copy the staging URL and publishable key into `.env.local`. Generate a new `PII_ENCRYPTION_KEY` for staging (see the command in `.env.example`). Restart `npm run dev`.
@@ -75,35 +75,66 @@ You do the steps marked 🔑, because they involve accounts or secrets.
 
 The rule: **staging first, then production.** A migration reaches production only after it has run on staging and been checked there.
 
-Use the Supabase CLI with an explicit `--remote=<ref>` on every command. **Do not run `supabase link`.** A linked project becomes the default target, and a command that forgets `--remote=<ref>` would then hit it. The CLI asks for the project's database password, which you type yourself.
+There are two ways to apply them. Both write to the same history table (`supabase_migrations.schema_migrations`), so you can switch between them.
+
+**`npm run db:migrate`** (`scripts/db/migrate.ts`) sends each pending migration over HTTPS through `supabase db query`. It needs only `npx supabase@3.5.0 login`: no database password, no secret key. Use it on networks that block the Postgres ports. On 2026-12-06 the dev machine's network refused 5432 and 6543, so `db push` hung at "Initialising login role". Without `--apply` it is a dry run. For production it also needs `--production`.
+
+```bash
+npm run db:migrate -- --project=qspyaliwswkbxjhjpkry            # staging: list pending
+npm run db:migrate -- --project=qspyaliwswkbxjhjpkry --apply    # staging: apply
+# test the app against staging, then:
+npm run db:migrate -- --project=yvfuiebivlmnlaupfgyj            # production: list pending
+npm run db:migrate -- --project=yvfuiebivlmnlaupfgyj --apply --production
+```
+
+**`supabase db push`** connects to Postgres directly, so it needs port 5432 open. Pass `--remote=<ref>` explicitly every time. **Do not run `supabase link`.** A linked project becomes the default target, and a command that forgets `--remote=<ref>` would then hit it.
 
 ```bash
 # 1. Write the migration: supabase/migrations/<yyyymmddhhmmss>_<name>.sql
 # 2. Staging: see what is pending, then apply it
-npx supabase@latest migration list --remote=<staging-ref>
-npx supabase@latest db push --remote=<staging-ref> --dry-run
-npx supabase@latest db push --remote=<staging-ref>
+npx supabase@3.5.0 migration list --remote=qspyaliwswkbxjhjpkry
+npx supabase@3.5.0 db push --remote=qspyaliwswkbxjhjpkry --dry-run
+npx supabase@3.5.0 db push --remote=qspyaliwswkbxjhjpkry
 # 3. Test the app against staging (local dev or the Preview deployment)
 # 4. Production: the same, after the one-time step below
-npx supabase@latest db push --remote=yvfuiebivlmnlaupfgyj --dry-run
-npx supabase@latest db push --remote=yvfuiebivlmnlaupfgyj
+npx supabase@3.5.0 db push --remote=yvfuiebivlmnlaupfgyj --dry-run
+npx supabase@3.5.0 db push --remote=yvfuiebivlmnlaupfgyj
 ```
 
 The CLI records applied migrations in `supabase_migrations.schema_migrations` in each database. `db push` only runs files that are not in that table yet.
 
-### One-time step on production (before its first `db push`)
+### One-time step on production (before its first `db push` or `db:migrate`)
 
-Production's migrations were pasted into the SQL Editor, so its migration history table is empty. **Do not run `db push` on production before fixing that.** It would run every migration again, including `clean_slate`, which deletes data. Mark the existing migrations as applied first. This writes only to the history table and does not change the schema:
+Production's migrations were pasted into the SQL Editor, so its migration history table is empty. **Do not run either tool on production before fixing that.** Both would run every migration again, including `clean_slate`, which deletes data. `db:migrate` refuses to run while a database has tables but no history. Mark the existing migrations as applied first. This writes only to the history table and does not change the schema. `migration repair` needs port 5432. Where that port is blocked, run the equivalent in the production SQL Editor:
+
+```sql
+create schema if not exists supabase_migrations;
+create table if not exists supabase_migrations.schema_migrations (version text not null primary key, statements text[], name text);
+insert into supabase_migrations.schema_migrations (version, name)
+select split_part(f, '_', 1), substring(f from position('_' in f) + 1)
+from unnest(array[
+  '20261204120000_portal', '20261204180000_partner_statements', '20261204200000_statement_layouts',
+  '20261205090000_drop_rates', '20261205160000_clean_slate', '20261205180000_multi_partner_drivers',
+  '20261205200000_security', '20261205220000_back_office', '20261205230000_payroll_leave_bank_housing',
+  '20261205240000_activity_log', '20261205250000_driver_flags', '20261205260000_service_role_access',
+  '20261205270000_notification_reads', '20261205280000_member_permissions', '20261205290000_drop_reports',
+  '20261205300000_planning', '20261205310000_planning_usual_routes', '20261205320000_planning_board',
+  '20261205330000_planning_confirm_hours', '20261206100000_statement_driver_rates', '20261206120000_statement_route_rates'
+]) as f
+on conflict (version) do nothing;
+```
+
+Or with the CLI, where 5432 is open:
 
 ```bash
-npx supabase@latest migration list --remote=yvfuiebivlmnlaupfgyj   # read-only: shows the remote history column empty
-npx supabase@latest migration repair --status applied --remote=yvfuiebivlmnlaupfgyj \
+npx supabase@3.5.0 migration list --remote=yvfuiebivlmnlaupfgyj   # read-only: shows the remote history column empty
+npx supabase@3.5.0 migration repair --status applied --remote=yvfuiebivlmnlaupfgyj \
   20261204120000 20261204180000 20261204200000 20261205090000 20261205160000 \
   20261205180000 20261205200000 20261205220000 20261205230000 20261205240000 \
   20261205250000 20261205260000 20261205270000 20261205280000 20261205290000 \
   20261205300000 20261205310000 20261205320000 20261205330000 20261206100000 \
   20261206120000
-npx supabase@latest migration list --remote=yvfuiebivlmnlaupfgyj   # all 21 local and remote; db push --dry-run says up to date
+npx supabase@3.5.0 migration list --remote=yvfuiebivlmnlaupfgyj   # all 21 local and remote; db push --dry-run says up to date
 ```
 
 Only list migrations that production really has. Check with `migration list` first.
