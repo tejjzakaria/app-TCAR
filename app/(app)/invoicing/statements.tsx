@@ -22,7 +22,7 @@ import { useRowKit } from "@/components/table/useRowKit";
 import { F } from "@/lib/fonts";
 import type { FieldValue } from "@/lib/tables/types";
 import { createClient } from "@/lib/supabase/client";
-import { deleteStatement, importStatement, saveStatementPay, type PayAssignment } from "./actions";
+import { deleteStatement, importStatement, saveStatement, type DriverAssignment, type ShareSetting } from "./actions";
 import styles from "./styles.module.css";
 import { logEvent } from "@/lib/activity";
 
@@ -53,6 +53,8 @@ export type StatementLine = {
   unitPrice: number | null;
   amount: number;
   remark: string | null;
+  /** What the driver gets per unit of this line (per line without a quantity); null: no share set. */
+  driverRate: number | null;
 };
 export type StatementRoute = {
   id: string;
@@ -85,6 +87,8 @@ export type StatementDetail = {
   fileName: string;
   imported: string;
   routes: StatementRoute[];
+  /** Shares used last time for this partner, to fill in kinds of line that have none yet. */
+  remembered: { description: string; unitPrice: number | null; rate: number }[];
 };
 /** A driver to assign to a route; partnerIds lists every partner they are placed with. */
 export type StatementDriver = { id: string; name: string; partnerIds: string[]; status: string };
@@ -92,6 +96,8 @@ export type StatementsData = {
   list: StatementSummary[];
   selected: StatementDetail | null;
   drivers: StatementDriver[];
+  /** Invoicing "Edit": may set drivers and shares. */
+  canEdit: boolean;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -102,15 +108,17 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const money = (v: number) => eur(v, 2);
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
-/** "1.234,56", "1234.56", "€ 1 234,5" → number; "" → null; garbage, negative or more than two decimals → NaN. */
-function parseMoney(s: string): number | null {
-  if (s.replace(/[€\s]/g, "") === "") return null;
-  const v = parseNum(s);
-  return v === null || v < 0 || Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? NaN : v;
-}
 /** Unit prices keep extra decimals when they have them (e.g. €0.125). */
 const unitPrice = (v: number) => eur(v, Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? 4 : 2);
-const payText = (v: number | null) => (v === null ? "" : fmtNum(v, 2, 2));
+/** A driver share: like money, with up to four decimals (€0.125). "" → null; garbage or negative → NaN. */
+function parseShare(s: string): number | null {
+  if (s.replace(/[€\s]/g, "") === "") return null;
+  const v = parseNum(s);
+  return v === null || v < 0 || Math.abs(v * 10_000 - Math.round(v * 10_000)) > 1e-6 ? NaN : v;
+}
+const shareText = (v: number | null | undefined) => (v === null || v === undefined ? "" : fmtNum(v, 4, 2));
+/** A kind of line: the same service at the same partner price. */
+const kindKey = (description: string, unitPrice: number | null) => `${description}\u0000${unitPrice ?? ""}`;
 const qty = (v: number) => fmtNum(v, 3);
 
 const th: CSSProperties = { fontWeight: 500, padding: "10px 8px", whiteSpace: "nowrap" };
@@ -224,7 +232,7 @@ function useToast() {
 
 // ── Tab ───────────────────────────────────────────────────────────────────
 
-export function StatementsTab({ list, selected, drivers }: StatementsData) {
+export function StatementsTab({ list, selected, drivers, canEdit }: StatementsData) {
   const router = useRouter();
   const [navPending, startNav] = useTransition();
   const toast = useToast();
@@ -234,7 +242,15 @@ export function StatementsTab({ list, selected, drivers }: StatementsData) {
   return (
     <div className="contents">
       {selected ? (
-        <StatementReview key={selected.id} s={selected} drivers={drivers} onBack={() => go(null)} toast={toast.show} pending={navPending} />
+        <StatementReview
+          key={selected.id}
+          s={selected}
+          drivers={drivers}
+          canEdit={canEdit}
+          onBack={() => go(null)}
+          toast={toast.show}
+          pending={navPending}
+        />
       ) : (
         <>
           <Uploader onImported={(id) => go(id)} toast={toast.show} />
@@ -580,17 +596,33 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
 
 // ── Review one statement ──────────────────────────────────────────────────
 
-type Edit = { driverId: string; pay: string };
+type Edit = { driverId: string };
+
+/** One kind of line across the statement, with what the partner billed for it. */
+type Kind = {
+  key: string;
+  description: string;
+  unitPrice: number | null;
+  /** Units the share is paid on: the quantities, a line without one counting once. */
+  units: number;
+  /** No line of this kind has a quantity: the share is per line. */
+  perLine: boolean;
+  lines: number;
+  billed: number;
+  saved: number | null;
+};
 
 function StatementReview({
   s,
   drivers,
+  canEdit,
   onBack,
   toast,
   pending,
 }: {
   s: StatementDetail;
   drivers: StatementDriver[];
+  canEdit: boolean;
   onBack: () => void;
   toast: (m: string, e?: boolean) => void;
   pending: boolean;
@@ -598,11 +630,45 @@ function StatementReview({
   const router = useRouter();
   const t = useT("invoicing").statements;
   const tc = useT("common");
-  const saved = useMemo(
-    () => Object.fromEntries(s.routes.map((r) => [r.id, { driverId: r.driverId ?? "", pay: payText(r.pay) }])),
-    [s.routes],
+  const saved = useMemo(() => Object.fromEntries(s.routes.map((r) => [r.id, { driverId: r.driverId ?? "" }])), [s.routes]);
+  const kinds = useMemo(() => {
+    const m = new Map<string, Kind>();
+    for (const r of s.routes)
+      for (const l of r.lines) {
+        const key = kindKey(l.description, l.unitPrice);
+        const k = m.get(key) ?? {
+          key,
+          description: l.description,
+          unitPrice: l.unitPrice,
+          units: 0,
+          perLine: true,
+          lines: 0,
+          billed: 0,
+          saved: null,
+        };
+        k.units += l.quantity ?? 1;
+        if (l.quantity !== null) k.perLine = false;
+        k.lines += 1;
+        k.billed += l.amount;
+        if (l.driverRate !== null) k.saved = l.driverRate;
+        m.set(key, k);
+      }
+    return [...m.values()].sort((a, b) => b.billed - a.billed);
+  }, [s.routes]);
+  const remembered = useMemo(() => new Map(s.remembered.map((r) => [kindKey(r.description, r.unitPrice), r.rate])), [s.remembered]);
+  const savedShares = useMemo(() => Object.fromEntries(kinds.map((k) => [k.key, shareText(k.saved)])), [kinds]);
+  // Kinds without a share start with the one used last time for this partner (still to be saved).
+  const startShares = useMemo(
+    () =>
+      canEdit
+        ? Object.fromEntries(
+            kinds.map((k) => [k.key, k.saved === null && remembered.has(k.key) ? shareText(remembered.get(k.key)) : savedShares[k.key]]),
+          )
+        : savedShares,
+    [canEdit, kinds, remembered, savedShares],
   );
   const [edits, setEdits] = useState<Record<string, Edit>>(saved);
+  const [shares, setShares] = useState<Record<string, string>>(startShares);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [saving, startSave] = useTransition();
   const [deleting, startDelete] = useTransition();
@@ -612,7 +678,32 @@ function StatementReview({
   if (base !== saved) {
     setBase(saved);
     setEdits(saved);
+    setShares(startShares);
   }
+
+  const shareOf = new Map(kinds.map((k) => [k.key, parseShare(shares[k.key] ?? "")]));
+  /** The live share for a line, or null when none (or not a valid amount yet). */
+  const lineShare = (l: StatementLine) => {
+    const v = shareOf.get(kindKey(l.description, l.unitPrice));
+    return typeof v === "number" && !Number.isNaN(v) ? v : null;
+  };
+  const routePay = (r: StatementRoute) => {
+    let any = false;
+    let total = 0;
+    for (const l of r.lines) {
+      const v = lineShare(l);
+      if (v === null) continue;
+      any = true;
+      total += (l.quantity ?? 1) * v;
+    }
+    return any ? Math.round(total * 100) / 100 : null;
+  };
+  const shareChanges = kinds.filter((k) => {
+    const v = shareOf.get(k.key);
+    return !Number.isNaN(v) && (v ?? null) !== k.saved;
+  });
+  const badShares = kinds.filter((k) => Number.isNaN(shareOf.get(k.key)));
+  const prefilled = kinds.filter((k) => k.saved === null && remembered.has(k.key) && shareOf.get(k.key) === remembered.get(k.key));
 
   // The word the partner groups lines by ("route", "tour"…), as printed on the document.
   const unit = s.groupLabel.charAt(0).toUpperCase() + s.groupLabel.slice(1);
@@ -625,11 +716,9 @@ function StatementReview({
 
   const rows = s.routes.map((r) => {
     const e = edits[r.id];
-    const pay = parseMoney(e.pay);
-    const invalid = Number.isNaN(pay);
-    const payNum = invalid ? null : pay;
-    const changed = e.driverId !== saved[r.id].driverId || e.pay.trim() !== saved[r.id].pay;
-    return { r, e, payNum, invalid, changed, margin: payNum === null ? null : r.amount - payNum };
+    const payNum = routePay(r);
+    const changed = e.driverId !== saved[r.id].driverId;
+    return { r, e, payNum, changed, margin: payNum === null ? null : r.amount - payNum };
   });
 
   // Search and filter. Rows with unsaved changes stay visible, so a route does not vanish while you edit it.
@@ -656,8 +745,9 @@ function StatementReview({
   const billedWithPay = withPay.reduce((t, x) => t + x.r.amount, 0);
   const margin = billedWithPay - payTotal;
   const marginPct = billedWithPay > 0 ? (margin / billedWithPay) * 100 : null;
-  const dirty = rows.filter((x) => x.changed);
-  const anyInvalid = rows.some((x) => x.invalid);
+  const driverChanges = rows.filter((x) => x.changed);
+  const dirtyCount = driverChanges.length + shareChanges.length + badShares.length;
+  const anyInvalid = badShares.length > 0;
   const subtotalIssues = rows.filter((x) => x.r.printedSubtotal !== null && !near(x.r.printedSubtotal, x.r.amount));
   const totalOk = s.totalExcl === null ? null : near(s.totalExcl, billed);
   const vatOk = s.totalExcl === null || s.vat === null || s.totalIncl === null ? null : near(s.totalExcl + s.vat, s.totalIncl);
@@ -672,14 +762,23 @@ function StatementReview({
     });
 
   function save() {
-    if (anyInvalid || dirty.length === 0) return;
-    const assignments: PayAssignment[] = dirty.map((x) => ({ routeId: x.r.id, driverId: x.e.driverId || null, pay: x.payNum }));
+    if (!canEdit || anyInvalid || dirtyCount === 0) return;
+    const driverRows: DriverAssignment[] = driverChanges.map((x) => ({ routeId: x.r.id, driverId: x.e.driverId || null }));
+    const shareRows: ShareSetting[] = shareChanges.map((k) => ({
+      description: k.description,
+      unitPrice: k.unitPrice,
+      rate: shareOf.get(k.key) ?? null,
+    }));
     startSave(async () => {
-      const res = await saveStatementPay(s.id, assignments);
-      if (res.ok) toast(t.paySaved(dirty.length));
+      const res = await saveStatement(s.id, driverRows, shareRows);
+      if (res.ok) toast(t.paySaved(driverRows.length + shareRows.length));
       else toast(res.error, true);
     });
   }
+  const withShare = kinds.filter((k) => {
+    const v = shareOf.get(k.key);
+    return typeof v === "number" && !Number.isNaN(v);
+  }).length;
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -732,7 +831,7 @@ function StatementReview({
       key: "pay",
       value: money(payTotal),
       label: t.driverPay,
-      badge: <Chip tone={withPay.length === rows.length ? "ok" : "warn"}>{t.unitsDone(withPay.length, rows.length, unitsWord)}</Chip>,
+      badge: <Chip tone={withShare === kinds.length ? "ok" : "warn"}>{t.sharesDone(withShare, kinds.length)}</Chip>,
     },
     {
       key: "margin",
@@ -839,6 +938,16 @@ function StatementReview({
         </div>
       )}
 
+      <SharesPanel
+        kinds={kinds}
+        shares={shares}
+        shareOf={shareOf}
+        canEdit={canEdit}
+        prefilled={prefilled.length > 0}
+        partner={s.partner}
+        onChange={(key, v) => setShares((m) => ({ ...m, [key]: v }))}
+      />
+
       <section className="glass" style={{ borderRadius: 24, overflow: "hidden" }}>
         <div
           style={{
@@ -911,7 +1020,7 @@ function StatementReview({
                   {t.tryAnotherUnit(unitWord, unitsWord)}
                 </EmptyRow>
               )}
-              {pageRows.map(({ r, e, invalid, changed, margin: m }) => {
+              {pageRows.map(({ r, e, payNum, changed, margin: m }) => {
                 const isOpen = open.has(r.id);
                 const mismatch = r.printedSubtotal !== null && !near(r.printedSubtotal, r.amount);
                 const stopLines = r.lines.filter((l) => /stop/i.test(l.description) && typeof l.quantity === "number");
@@ -983,6 +1092,7 @@ function StatementReview({
                           width={200}
                           placeholder={t.chooseDriver}
                           value={e.driverId}
+                          disabled={!canEdit}
                           onChange={(v) => set(r.id, { driverId: v })}
                           options={[
                             { value: "", label: t.noDriver },
@@ -991,38 +1101,8 @@ function StatementReview({
                           ]}
                         />
                       </td>
-                      <td data-label={t.driverPay} style={{ ...td, textAlign: "right" }}>
-                        <div style={{ position: "relative", display: "inline-block", width: 130 }}>
-                          <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 9, fontSize: 13, color: "var(--muted)" }}>
-                            €
-                          </span>
-                          <input
-                            aria-label={t.payFor(unitWord, r.code)}
-                            aria-invalid={invalid || undefined}
-                            inputMode="decimal"
-                            placeholder={fmtNum(0, 2, 2)}
-                            value={e.pay}
-                            onChange={(ev) => set(r.id, { pay: ev.target.value })}
-                            onBlur={() => {
-                              const v = parseMoney(e.pay);
-                              if (v !== null && !Number.isNaN(v)) set(r.id, { pay: payText(v) });
-                            }}
-                            style={{
-                              width: "100%",
-                              height: 36,
-                              padding: "0 10px 0 22px",
-                              borderRadius: 10,
-                              border: `1px solid ${invalid ? "var(--err)" : changed ? "var(--green)" : "var(--line)"}`,
-                              background: "var(--field)",
-                              font: `600 13px ${F.body}`,
-                              color: "var(--text)",
-                              textAlign: "right",
-                              fontVariantNumeric: "tabular-nums",
-                              transition: "border-color .2s, box-shadow .2s",
-                              boxShadow: changed ? "0 0 0 3px var(--tint)" : "none",
-                            }}
-                          />
-                        </div>
+                      <td data-label={t.driverPay} aria-label={t.payFor(unitWord, r.code)} style={{ ...td, ...num, fontWeight: 600 }}>
+                        {payNum === null ? <span style={{ color: "var(--faint)", fontWeight: 400 }}>—</span> : money(payNum)}
                       </td>
                       <td data-label={t.margin} style={{ ...td, ...num, padding: "10px 16px 10px 8px" }}>
                         {m === null ? (
@@ -1041,7 +1121,7 @@ function StatementReview({
                       <tr style={{ background: "var(--head)", animation: "none" }}>
                         <td className="mt-hide" />
                         <td colSpan={6} style={{ padding: "4px 16px 14px 8px" }}>
-                          <LinesTable route={r} unit={unitWord} />
+                          <LinesTable route={r} unit={unitWord} share={lineShare} />
                         </td>
                       </tr>
                     )}
@@ -1094,7 +1174,7 @@ function StatementReview({
         {shownRows.length > 0 && <Pagination {...bar} noun={{ one: unitWord, many: unitsWord }} />}
       </section>
 
-      {dirty.length > 0 && (
+      {canEdit && dirtyCount > 0 && (
         <div
           className="confirm-in"
           role="region"
@@ -1115,12 +1195,15 @@ function StatementReview({
           }}
         >
           <span style={{ fontWeight: 600 }}>
-            {t.unsaved(dirty.length)}
+            {t.unsaved(dirtyCount)}
             {anyInvalid && <span style={{ color: "#FFD3CC", fontWeight: 500 }}> · {t.fixAmounts}</span>}
           </span>
           <button
             type="button"
-            onClick={() => setEdits(saved)}
+            onClick={() => {
+              setEdits(saved);
+              setShares(savedShares);
+            }}
             disabled={saving}
             style={{ ...btnGhost, height: 36, background: "transparent", color: "#FFFFFF", borderColor: "rgba(255,255,255,.25)" }}
           >
@@ -1158,8 +1241,182 @@ function StatementReview({
   );
 }
 
+/** The driver's share per unit for each kind of line; route pay is worked out from these. */
+function SharesPanel({
+  kinds,
+  shares,
+  shareOf,
+  canEdit,
+  prefilled,
+  partner,
+  onChange,
+}: {
+  kinds: Kind[];
+  shares: Record<string, string>;
+  shareOf: Map<string, number | null>;
+  canEdit: boolean;
+  prefilled: boolean;
+  partner: string;
+  onChange: (key: string, value: string) => void;
+}) {
+  const t = useT("invoicing").statements;
+  const totals = kinds.map((k) => {
+    const v = shareOf.get(k.key);
+    const ok = typeof v === "number" && !Number.isNaN(v);
+    return ok ? Math.round(k.units * (v as number) * 100) / 100 : null;
+  });
+  const driverTotal = totals.reduce<number>((a, x) => a + (x ?? 0), 0);
+  const billedWithShare = kinds.reduce((a, k, i) => a + (totals[i] === null ? 0 : k.billed), 0);
+  return (
+    <section className="glass" style={{ borderRadius: 24, overflow: "hidden" }}>
+      <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.sharesTitle}</h2>
+          <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.sharesSub}</div>
+        </div>
+        {prefilled && (
+          <div
+            role="note"
+            style={{
+              padding: "8px 12px",
+              borderRadius: 12,
+              background: "var(--info-bg)",
+              color: "var(--info)",
+              fontSize: 13,
+              alignSelf: "flex-start",
+            }}
+          >
+            {t.sharesFromLast(partner)}
+          </div>
+        )}
+        {!canEdit && <div style={{ fontSize: 13, color: "var(--muted)" }}>{t.sharesReadOnly}</div>}
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table className="mt" style={{ width: "100%", minWidth: 820, borderCollapse: "collapse", fontSize: 14 }}>
+          <thead>
+            <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
+              <th style={{ ...th, padding: "10px 8px 10px 16px" }}>{t.colService}</th>
+              <th style={{ ...th, textAlign: "right" }}>{t.colPartnerPrice}</th>
+              <th style={{ ...th, textAlign: "right" }}>{t.colQtyTotal}</th>
+              <th style={{ ...th, textAlign: "right" }}>{t.colBilled}</th>
+              <th style={th}>{t.colDriverGets}</th>
+              <th style={{ ...th, textAlign: "right" }}>{t.colDriverTotal}</th>
+              <th style={{ ...th, textAlign: "right", padding: "10px 16px 10px 8px" }}>{t.margin}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {kinds.map((k, i) => {
+              const v = shareOf.get(k.key);
+              const bad = Number.isNaN(v);
+              const changed = !bad && (v ?? null) !== k.saved;
+              const total = totals[i];
+              const m = total === null ? null : k.billed - total;
+              const price = k.unitPrice === null ? null : unitPrice(k.unitPrice);
+              return (
+                <tr key={k.key} style={{ borderTop: "1px solid var(--row-line)", background: changed ? "var(--tint)" : undefined }}>
+                  <td className="mt-main" style={{ ...td, padding: "10px 8px 10px 16px" }}>
+                    <span style={{ fontWeight: 600 }}>{k.description}</span>
+                    <span style={{ display: "block", fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>{t.lineCount(k.lines)}</span>
+                  </td>
+                  <td data-label={t.colPartnerPrice} style={{ ...td, ...num, color: "var(--text2)" }}>
+                    {price ?? "—"}
+                  </td>
+                  <td data-label={t.colQtyTotal} style={{ ...td, ...num, color: "var(--text2)" }}>
+                    {k.perLine ? t.lineCount(k.lines) : qty(k.units)}
+                  </td>
+                  <td data-label={t.colBilled} style={{ ...td, ...num, fontWeight: 600 }}>
+                    {money(k.billed)}
+                  </td>
+                  <td data-label={t.colDriverGets} style={td}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ position: "relative", display: "inline-block", width: 120 }}>
+                        <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 9, fontSize: 13, color: "var(--muted)" }}>
+                          €
+                        </span>
+                        <input
+                          aria-label={t.shareFor(k.description, price)}
+                          aria-invalid={bad || undefined}
+                          inputMode="decimal"
+                          placeholder={t.noShare}
+                          readOnly={!canEdit}
+                          value={shares[k.key] ?? ""}
+                          onChange={(ev) => onChange(k.key, ev.target.value)}
+                          onBlur={() => {
+                            const p = parseShare(shares[k.key] ?? "");
+                            if (p !== null && !Number.isNaN(p)) onChange(k.key, shareText(p));
+                          }}
+                          style={{
+                            width: "100%",
+                            height: 36,
+                            padding: "0 10px 0 22px",
+                            borderRadius: 10,
+                            border: `1px solid ${bad ? "var(--err)" : changed ? "var(--green)" : "var(--line)"}`,
+                            background: canEdit ? "var(--field)" : "transparent",
+                            font: `600 13px ${F.body}`,
+                            color: "var(--text)",
+                            textAlign: "right",
+                            fontVariantNumeric: "tabular-nums",
+                            boxShadow: changed ? "0 0 0 3px var(--tint)" : "none",
+                          }}
+                        />
+                      </span>
+                      <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{k.perLine ? t.perLine : t.perUnit}</span>
+                    </span>
+                  </td>
+                  <td data-label={t.colDriverTotal} style={{ ...td, ...num, fontWeight: 600 }}>
+                    {total === null ? <span style={{ color: "var(--faint)", fontWeight: 400 }}>—</span> : money(total)}
+                  </td>
+                  <td data-label={t.margin} style={{ ...td, ...num, padding: "10px 16px 10px 8px" }}>
+                    {m === null ? (
+                      <span style={{ color: "var(--faint)" }}>—</span>
+                    ) : (
+                      <span style={{ fontWeight: 700, color: m >= 0 ? "var(--ok)" : "var(--crit)" }}>
+                        {money(m)}
+                        {k.billed > 0 && (
+                          <span style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--muted)" }}>
+                            {fmtNum((m / k.billed) * 100, 1, 1)}%
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr style={{ borderTop: "2px solid var(--line)", fontWeight: 700 }}>
+              <td className="mt-main" colSpan={3} style={{ ...td, padding: "14px 8px 14px 16px" }}>
+                {t.total}
+              </td>
+              <td data-label={t.colBilled} style={{ ...td, ...num, padding: "14px 8px" }}>
+                {money(kinds.reduce((a, k) => a + k.billed, 0))}
+              </td>
+              <td className="mt-hide" />
+              <td data-label={t.colDriverTotal} style={{ ...td, ...num, padding: "14px 8px" }}>
+                {money(driverTotal)}
+              </td>
+              <td
+                data-label={t.margin}
+                style={{
+                  ...td,
+                  ...num,
+                  padding: "14px 16px 14px 8px",
+                  color: billedWithShare - driverTotal >= 0 ? "var(--ok)" : "var(--crit)",
+                }}
+              >
+                {totals.some((x) => x !== null) ? money(billedWithShare - driverTotal) : "—"}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 /** `unit` is the group word in lowercase ("route"). */
-function LinesTable({ route, unit }: { route: StatementRoute; unit: string }) {
+function LinesTable({ route, unit, share }: { route: StatementRoute; unit: string; share: (l: StatementLine) => number | null }) {
   const t = useT("invoicing").statements;
   const dated = route.lines.some((l) => l.date);
   const mismatch = route.printedSubtotal !== null && !near(route.printedSubtotal, route.amount);
@@ -1172,6 +1429,7 @@ function LinesTable({ route, unit }: { route: StatementRoute; unit: string }) {
           <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>{t.colQty}</th>
           <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>{t.colUnitPrice}</th>
           <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>{t.colAmount}</th>
+          <th style={{ ...th, fontWeight: 600, textAlign: "right" }}>{t.colDriverShare}</th>
           <th style={{ ...th, fontWeight: 600 }}>{t.colRemark}</th>
         </tr>
       </thead>
@@ -1199,6 +1457,9 @@ function LinesTable({ route, unit }: { route: StatementRoute; unit: string }) {
             <td data-label={t.colAmount} style={{ padding: "7px 8px", ...num, fontWeight: 600 }}>
               {money(l.amount)}
             </td>
+            <td data-label={t.colDriverShare} style={{ padding: "7px 8px", ...num, color: "var(--text2)" }}>
+              {share(l) === null ? "—" : money((l.quantity ?? 1) * (share(l) as number))}
+            </td>
             <td className={l.remark ? undefined : "mt-hide"} data-label={t.colRemark} style={{ padding: "7px 8px", color: "var(--muted)" }}>
               {l.remark ?? ""}
             </td>
@@ -1216,6 +1477,7 @@ function LinesTable({ route, unit }: { route: StatementRoute; unit: string }) {
           <td data-label={t.colAmount} style={{ padding: "8px", ...num, fontWeight: 700 }}>
             {money(route.amount)}
           </td>
+          <td className="mt-hide" />
           <td className="mt-hide" />
         </tr>
       </tbody>

@@ -12,7 +12,9 @@ import { requireUser } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ImportResult = { ok: true; id: string } | { ok: false; error: string };
-export type PayAssignment = { routeId: string; driverId: string | null; pay: number | null };
+export type DriverAssignment = { routeId: string; driverId: string | null };
+/** The driver's share per unit for one kind of line (description + partner unit price); null clears it. */
+export type ShareSetting = { description: string; unitPrice: number | null; rate: number | null };
 
 const BUCKET = "partner-statements";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -111,25 +113,47 @@ export async function importStatement(path: string, fileName: string): Promise<I
   return { ok: true, id };
 }
 
-/** Saves the driver and pay for some routes of a statement. */
-export async function saveStatementPay(statementId: string, assignments: PayAssignment[]): Promise<ActionResult> {
+/** Saves route drivers and driver shares; the database works out each route's driver pay from the shares. */
+export async function saveStatement(statementId: string, drivers: DriverAssignment[], shares: ShareSetting[]): Promise<ActionResult> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).actions;
   if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: t.invalidStatement };
-  if (!Array.isArray(assignments) || assignments.length === 0 || assignments.length > 500) return { ok: false, error: t.nothingToSave };
-
-  const rows = [];
-  for (const a of assignments) {
-    if (!a || typeof a.routeId !== "string" || !UUID.test(a.routeId)) return { ok: false, error: t.invalidRoute };
-    if (a.driverId !== null && (typeof a.driverId !== "string" || !UUID.test(a.driverId))) return { ok: false, error: t.invalidDriver };
-    if (a.pay !== null && (typeof a.pay !== "number" || !Number.isFinite(a.pay) || a.pay < 0 || a.pay > 1_000_000)) {
-      return { ok: false, error: t.payPositive };
-    }
-    rows.push({ route_id: a.routeId, driver_id: a.driverId, driver_pay: a.pay === null ? null : cents(a.pay) });
+  if (!Array.isArray(drivers) || !Array.isArray(shares) || drivers.length + shares.length === 0 || drivers.length + shares.length > 1000) {
+    return { ok: false, error: t.nothingToSave };
   }
 
-  const { error } = await supabase.rpc("save_partner_statement_pay", { statement: statementId, assignments: rows });
-  if (error) return { ok: false, error: t.couldNotSavePay };
+  const driverRows = [];
+  for (const a of drivers) {
+    if (!a || typeof a.routeId !== "string" || !UUID.test(a.routeId)) return { ok: false, error: t.invalidRoute };
+    if (a.driverId !== null && (typeof a.driverId !== "string" || !UUID.test(a.driverId))) return { ok: false, error: t.invalidDriver };
+    driverRows.push({ route_id: a.routeId, driver_id: a.driverId });
+  }
+  const shareRows = [];
+  for (const s of shares) {
+    if (!s || typeof s.description !== "string" || s.description.length === 0 || s.description.length > 500) {
+      return { ok: false, error: t.nothingToSave };
+    }
+    if (s.unitPrice !== null && (typeof s.unitPrice !== "number" || !Number.isFinite(s.unitPrice)))
+      return { ok: false, error: t.nothingToSave };
+    if (s.rate !== null && (typeof s.rate !== "number" || !Number.isFinite(s.rate) || s.rate < 0 || s.rate > 100_000)) {
+      return { ok: false, error: t.payPositive };
+    }
+    // Shares keep up to four decimals, like the partner's unit prices.
+    shareRows.push({
+      description: s.description,
+      unit_price: s.unitPrice,
+      driver_rate: s.rate === null ? null : Math.round(s.rate * 10_000) / 10_000,
+    });
+  }
+
+  const { error } = await supabase.rpc("save_partner_statement", { statement: statementId, drivers: driverRows, rates: shareRows });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: t.notAllowedPay };
+    if (error.code === "23514") return { ok: false, error: t.negativePay };
+    if (error.code === "P0002") return { ok: false, error: t.notFound };
+    console.error("Saving statement shares failed", error);
+    return { ok: false, error: t.couldNotSavePay };
+  }
 
   revalidatePath("/invoicing");
   return { ok: true };

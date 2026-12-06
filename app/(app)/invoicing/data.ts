@@ -5,6 +5,7 @@
  */
 
 import "server-only";
+import { may } from "@/lib/access";
 import { addDays, daysBetween, eur, mondayOf, todayIso } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
 import type { Formatters } from "@/lib/i18n/format";
@@ -177,7 +178,7 @@ function periodLabel(f: Formatters, start: string | null, end: string | null) {
 
 /** Imported partner statements, the one opened (if any), and the drivers to pick from. */
 export async function loadStatements(selectedId: string | null): Promise<StatementsData> {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const [t, f] = await Promise.all([getT("invoicing"), getFormat()]);
 
   const [listRes, driverRes] = await Promise.all([
@@ -227,7 +228,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
     const { data, error } = await supabase
       .from("partner_statements")
       .select(
-        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, currency, group_label, total_excl_vat, vat_rate, vat_amount, total_incl_vat, notes, file_path, file_name, model, created_at, partner:partners(name), routes:partner_statement_routes(id, position, code, label, printed_subtotal, amount, driver_id, driver_pay, lines:partner_statement_lines(position, description, line_date, quantity, unit_price, amount, remark))",
+        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, currency, group_label, total_excl_vat, vat_rate, vat_amount, total_incl_vat, notes, file_path, file_name, model, created_at, partner:partners(name), routes:partner_statement_routes(id, position, code, label, printed_subtotal, amount, driver_id, driver_pay, lines:partner_statement_lines(position, description, line_date, quantity, unit_price, amount, remark, driver_rate))",
       )
       .eq("id", selectedId)
       .maybeSingle();
@@ -242,6 +243,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         unit_price: unknown;
         amount: unknown;
         remark: string | null;
+        driver_rate: unknown;
       };
       type RouteRow = {
         id: string;
@@ -291,11 +293,25 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
               unitPrice: num(l.unit_price),
               amount: Number(l.amount),
               remark: l.remark,
+              driverRate: num(l.driver_rate),
             })),
         })),
+        remembered: [],
       };
+      // The shares used last time for this partner fill in the kinds of line that have none yet.
+      if (data.partner_id) {
+        const { data: rates } = await supabase
+          .from("partner_driver_rates")
+          .select("description, unit_price, driver_rate")
+          .eq("partner_id", data.partner_id);
+        selected.remembered = (rates ?? []).map((r) => ({
+          description: r.description as string,
+          unitPrice: num(r.unit_price),
+          rate: Number(r.driver_rate),
+        }));
+      }
     }
   }
 
-  return { list, selected, drivers };
+  return { list, selected, drivers, canEdit: may(user, "invoicing", 2) };
 }
