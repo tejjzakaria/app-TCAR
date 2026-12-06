@@ -218,6 +218,9 @@ const en = {
     total: (h: string) => `Total ${h} h`,
     breakHint: "Breaks follow the Working Hours Act: 30 minutes after 5.5 hours, 45 after 10.",
     approved: "Approved on the Hours page. Undo the approval there to change it.",
+    /** Under a shift: what the driver clocked in the app. "Driver app: 06:47–15:31 · 30 min break" */
+    clocked: (from: string, to: string | null, pause: number | null): string =>
+      to ? `Driver app: ${from}–${to}${pause ? ` · ${pause} min break` : ""}` : `Driver app: clocked in ${from}, not out yet`,
     allWorked: "Mark the rest as worked",
     save: (n: number) => (n === 0 ? "Nothing changed" : `Save ${count(n, "shift", "shifts")}`),
     saving: "Saving…",

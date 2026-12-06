@@ -17,6 +17,7 @@ import { place, plannedHours, timeRange } from "../_ui/shift";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { badge, card, muted, pageTitle, smallKicker } from "../_ui/styles";
 import { TabBar } from "../_ui/tabs";
+import { showPlate } from "@/lib/van-check";
 
 /** How far back and ahead a driver can page, in weeks. */
 const BACK = 4;
@@ -186,7 +187,7 @@ function DayRow({ day, today, shift: s, f, t }: { day: string; today: string; sh
                 )}
                 {s.vehicle && (
                   <span>
-                    {t.van} {s.vehicle}
+                    {t.van} {showPlate(s.vehicle)}
                   </span>
                 )}
               </div>

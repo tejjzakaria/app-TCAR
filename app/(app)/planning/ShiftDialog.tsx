@@ -103,6 +103,7 @@ export function ShiftDialog({
           status: shift?.status ?? "planned",
           changedSincePublish: false,
           worked: null,
+          clock: null,
         },
         look,
       ).map((w) => ({ text: describe(w, t, f, depots), serious: isSerious(w) }))

@@ -204,6 +204,8 @@ const nl: typeof en = {
     total: (h) => `Totaal ${h} uur`,
     breakHint: "Pauzes volgen de Arbeidstijdenwet: 30 minuten na 5,5 uur, 45 na 10 uur.",
     approved: "Goedgekeurd op de pagina Uren. Maak de goedkeuring daar ongedaan om dit te wijzigen.",
+    clocked: (from, to, pause) =>
+      to ? `Chauffeursapp: ${from}–${to}${pause ? ` · ${pause} min pauze` : ""}` : `Chauffeursapp: ingeklokt ${from}, nog niet uit`,
     allWorked: "De rest als gewerkt markeren",
     save: (n) => (n === 0 ? "Niets gewijzigd" : `${count(n, "dienst", "diensten")} opslaan`),
     saving: "Opslaan…",

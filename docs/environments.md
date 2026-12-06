@@ -160,6 +160,23 @@ Drivers sign in with an **email and a password that the office sets**. Nothing i
 | `invite-driver` function (email + password) | ✅ deployed | ✅ deployed |
 | Site URL | `https://app-tcar-staging.vercel.app` | `https://app-tcar.vercel.app` (redirects: localhost and `https://app-tcar.vercel.app/**`) |
 
+### Van check and clock (step 2)
+
+Before a shift the driver opens **Start van check** on Today:
+1. **Scan the van.** In the app's camera: the number plate (read by OpenAI, so `OPENAI_API_KEY` must be set for that environment) or the QR sticker. Typing the plate always works. A plate we don't know is refused. A different van than planned is allowed and flagged.
+2. **Six photos:** front, back, both sides, interior, and the dashboard with the mileage. Then the driver says whether there is new damage, with a note.
+3. **Clock in.** A timer runs on Today. **Clock out** asks for the break.
+
+Where it shows in the portal:
+- **Fleet → Van checks:** the last 60 days, with the photos, the damage and the clock times. **QR stickers** opens a sheet to print, one sticker per van (`/fleet/stickers`).
+- **Planning → Confirm hours:** a shift the driver clocked in and out fills in with those times, and shows "Driver app: 06:47–15:31".
+
+Tables `van_checks` and `shift_clocks`; photos are in the private bucket `van-checks`. Drivers write only through the `driver_*` functions, and may upload only into their own open check's folder.
+
+| | Staging | Production |
+| --- | --- | --- |
+| Migration `20261206180000_driver_van_check` | ✅ 2026-12-06 | ⏳ not yet |
+
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
 - A trigger on `team_members` refuses a team member whose email belongs to a driver login.
@@ -169,7 +186,7 @@ Drivers sign in with an **email and a password that the office sets**. Nothing i
 - **Production:** the Phone provider is on with Twilio values saved. Nobody can use it, because no account has a phone number and sign-ups are off.
 - **Production:** the `LINK_BASE_URL` secret is set but `invite-driver` no longer reads it.
 
-## Demo data on staging## Demo data on staging
+## Demo data on staging
 
 Staging has made-up, linked demo data, so every page has something to show. `npm run db:seed-staging` (`scripts/db/seed-staging.ts`) builds it. It refuses any project other than staging, and it refuses to run when `.env.local` doesn't point at staging.
 

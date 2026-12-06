@@ -22,6 +22,19 @@ export const D = {
   plusBox: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 8v8M8 12h8",
   download: "M12 3v12M7 10l5 5 5-5M5 21h14",
   close: "M6 6l12 12M18 6L6 18",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  plate: "M2 7h20v10H2zM6 12h.01M18 12h.01",
+  qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4h-4",
+  scan: "M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10",
+  camera: "M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  front: "M5 20v-8l2-6h10l2 6v8M5 14h14M7 17h2M15 17h2",
+  back: "M5 20V6h14v14M5 11h14M12 6v14M7 17h1M16 17h1",
+  side: "M2 16V8h11l3 3h4a2 2 0 0 1 2 2v3M2 16h20M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  interior: "M7 21v-4h10v4M7 17V8a3 3 0 0 1 3-3h1a3 3 0 0 1 3 3v9M14 12h3l1 5",
+  dashboard: "M4 16a8 8 0 1 1 16 0M12 16l4-4M4 20h16",
+  power: "M12 3v9M6.3 7.3a8 8 0 1 0 11.4 0",
+  stop: "M7 7h10v10H7z",
+  warn: "M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
 } as const;
 
 export function Ic({ d, size = 20, style }: { d: string; size?: number; style?: CSSProperties }) {

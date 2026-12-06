@@ -172,3 +172,82 @@ export async function loadOfficePhone(): Promise<string | null> {
   const { data, error } = await db.rpc("driver_office_phone");
   return !error && typeof data === "string" ? data : null;
 }
+
+export type DriverCheck = {
+  id: string;
+  plate: string;
+  method: "plate" | "qr" | "typed";
+  matched: boolean;
+  photos: string[];
+  damage: boolean | null;
+  damageNote: string | null;
+  completedAt: string | null;
+};
+
+export type DriverClock = { in: string; out: string | null; breakMinutes: number | null };
+
+/** Today's shift as the van check and the clock see it. */
+export type DriverTodayShift = Omit<DriverShift, "cancelled" | "changed"> & { check: DriverCheck | null; clock: DriverClock | null };
+
+type RawTodayShift = {
+  id: string;
+  day: string;
+  partner: string;
+  depot: string;
+  district: string;
+  route: string | null;
+  vehicle: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  note: string | null;
+  check: {
+    id: string;
+    plate: string;
+    method: "plate" | "qr" | "typed";
+    matched: boolean;
+    photos: string[] | null;
+    damage: boolean | null;
+    damage_note: string | null;
+    completed_at: string | null;
+  } | null;
+  clock: { in: string; out: string | null; break_minutes: number | null } | null;
+};
+
+/**
+ * The shift the driver works on now (still clocked in, else today's), with its
+ * van check and clock. Null shift when there is none in a published week.
+ */
+export async function loadDriverToday(): Promise<{ today: string; shift: DriverTodayShift | null }> {
+  const { supabase } = await requireDriver();
+  const { data, error } = await supabase.rpc("driver_today");
+  if (error) throw new Error(error.message);
+  const r = data as { today: string; shift: RawTodayShift | null } | null;
+  if (!r) redirect("/driver/sign-in?gone=1");
+  const s = r.shift;
+  return {
+    today: r.today,
+    shift: s && {
+      id: s.id,
+      day: s.day,
+      partner: s.partner,
+      depot: s.depot,
+      district: s.district,
+      route: s.route,
+      vehicle: s.vehicle,
+      startsAt: s.starts_at,
+      endsAt: s.ends_at,
+      note: s.note,
+      check: s.check && {
+        id: s.check.id,
+        plate: s.check.plate,
+        method: s.check.method,
+        matched: s.check.matched,
+        photos: s.check.photos ?? [],
+        damage: s.check.damage,
+        damageNote: s.check.damage_note,
+        completedAt: s.check.completed_at,
+      },
+      clock: s.clock && { in: s.clock.in, out: s.clock.out, breakMinutes: s.clock.break_minutes },
+    },
+  };
+}

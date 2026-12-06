@@ -19,6 +19,17 @@ export const DRIVING_DOCS = ["Driving licence", "ID card", "Residence permit"];
 
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
 /** "08:30" in Dutch time, from a timestamp. */
+/** The driver app's clock for a planned shift (one row at most). */
+function clockOf(c: ClockRow | ClockRow[] | null): PlanShift["clock"] {
+  const row = Array.isArray(c) ? c[0] : c;
+  if (!row) return null;
+  return {
+    startsAt: localTime(row.clock_in_at),
+    endsAt: row.clock_out_at ? localTime(row.clock_out_at) : null,
+    breakMinutes: row.clock_out_at ? row.break_minutes : null,
+  };
+}
+
 const localTime = (ts: string) =>
   new Date(ts).toLocaleTimeString("nl-NL", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -45,7 +56,10 @@ type ShiftRow = {
   updated_at: string;
   /** Hidden by Row Level Security from people who may not see Hours. */
   worked: WorkedRow;
+  clock: ClockRow | ClockRow[] | null;
 };
+
+type ClockRow = { clock_in_at: string; clock_out_at: string | null; break_minutes: number | null };
 
 /** Everything the Planning board shows for one week (Monday to Sunday). */
 export async function loadPlanning(requestedWeek: string | null): Promise<PlanningData> {
@@ -78,7 +92,7 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
     supabase
       .from("plan_shifts")
       .select(
-        "id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at, worked:shifts(starts_at, ends_at, break_minutes, hours, approved)",
+        "id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at, worked:shifts(starts_at, ends_at, break_minutes, hours, approved), clock:shift_clocks(clock_in_at, clock_out_at, break_minutes)",
       )
       .gte("day", monday)
       .lte("day", sunday),
@@ -201,6 +215,7 @@ export async function loadPlanning(requestedWeek: string | null): Promise<Planni
               approved: r.worked.approved,
             }
           : null,
+      clock: clockOf(r.clock),
     }));
 
   // ── Drivers ──

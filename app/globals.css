@@ -1568,6 +1568,45 @@ article:hover .row-more,
   }
 }
 
+/* Van check: the scan line, a pop for ticks and the matched banner, a spinner. */
+.drv-scanline {
+  animation: drv-scan 2.2s ease-in-out infinite alternate;
+}
+@keyframes drv-scan {
+  to {
+    top: calc(100% - 2px);
+  }
+}
+.drv-pop {
+  animation: drv-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1.2) both;
+}
+@keyframes drv-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+.drv-spin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: drv-spin 0.8s linear infinite;
+}
+@keyframes drv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drv-scanline,
+  .drv-pop,
+  .drv-spin {
+    animation: none;
+  }
+}
+
 /* The tab bar floats above the content and the home bar. */
 .drv-tabs {
   position: fixed;

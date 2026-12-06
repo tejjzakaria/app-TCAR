@@ -30,6 +30,7 @@ import { eur } from "@/lib/dates";
 import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import type { FieldValue } from "@/lib/tables/types";
+import { VanChecksTable, type VanCheck } from "./van-checks";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
 
@@ -84,9 +85,9 @@ export type FuelCard = {
   notes: string | null;
   raw: Record<string, FieldValue>;
 };
-export type FleetData = { vehicles: Vehicle[]; assignments: Assignment[]; fuelCards: FuelCard[] };
+export type FleetData = { vehicles: Vehicle[]; assignments: Assignment[]; fuelCards: FuelCard[]; vanChecks: VanCheck[] };
 
-type TabId = "vehicles" | "assignments" | "cards";
+type TabId = "vehicles" | "assignments" | "cards" | "checks";
 const ALL = "all";
 const STATUS_TONE: Record<string, Tone> = { Active: "ok", "Off road": "warn", Returned: "neutral", Sold: "neutral", Blocked: "crit" };
 const DATE_TONE: Record<DateState, Tone> = { expired: "crit", soon: "warn", ok: "neutral", none: "neutral" };
@@ -110,7 +111,7 @@ const options = (values: (string | null)[], all: string) => [
 
 // ── View ──────────────────────────────────────────────────────────────────
 
-export function FleetView({ vehicles, assignments, fuelCards }: FleetData) {
+export function FleetView({ vehicles, assignments, fuelCards, vanChecks }: FleetData) {
   const t = useT("fleet");
   const page = useT("pages").app.fleet;
   const [tab, setTab] = useState<TabId>("vehicles");
@@ -156,11 +157,13 @@ export function FleetView({ vehicles, assignments, fuelCards }: FleetData) {
           { id: "vehicles", label: t.tabs.vehicles, count: vehicles.length },
           { id: "assignments", label: t.tabs.assignments, count: assignments.length },
           { id: "cards", label: t.tabs.cards, count: fuelCards.length },
+          { id: "checks", label: t.tabs.checks, count: vanChecks.length },
         ]}
       />
       {tab === "vehicles" && <VehiclesTable vehicles={vehicles} focus={vehicleFocus} setFocus={setVehicleFocus} />}
       {tab === "assignments" && <AssignmentsTable assignments={assignments} />}
       {tab === "cards" && <CardsTable cards={fuelCards} />}
+      {tab === "checks" && <VanChecksTable checks={vanChecks} />}
     </>
   );
 }

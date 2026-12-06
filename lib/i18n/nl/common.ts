@@ -9,6 +9,7 @@ import type en from "../en/common";
 /** Dutch: words used all over the portal (buttons, empty values, yes/no). Same keys as ../en/common.ts. */
 const nl: typeof en = {
   cancel: "Annuleren",
+  print: "Afdrukken",
   save: "Opslaan",
   saveChanges: "Wijzigingen opslaan",
   saving: "Opslaan…",

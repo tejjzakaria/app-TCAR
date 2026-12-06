@@ -27,6 +27,11 @@ function saved(s: PlanShift, days: Map<string, PlanDay>): Row {
   if (s.status === "confirmed" && s.worked) {
     return { outcome: "worked", startsAt: s.worked.startsAt, endsAt: s.worked.endsAt, breakMinutes: String(s.worked.breakMinutes) };
   }
+  // Not confirmed yet, and the driver clocked in and out in the app: start from those times.
+  if (s.clock?.endsAt) {
+    const pause = s.clock.breakMinutes ?? usualBreak(s.clock.startsAt, s.clock.endsAt);
+    return { outcome: s.status === "no_show" ? "no_show" : "planned", startsAt: s.clock.startsAt, endsAt: s.clock.endsAt, breakMinutes: String(pause) };
+  }
   const day = days.get(dayKey(s.depotId, s.day));
   const startsAt = s.startsAt ?? day?.startsAt ?? "";
   const endsAt = s.endsAt ?? day?.endsAt ?? "";
@@ -235,6 +240,11 @@ function ShiftLine({ shift, row, name, onChange }: { shift: PlanShift; row: Row;
           {shift.route ?? t.cell.noRoute}
           {shift.startsAt ? ` · ${shift.startsAt}${shift.endsAt ? `–${shift.endsAt}` : ""}` : ""}
         </div>
+        {shift.clock && (
+          <div style={{ fontSize: 12, color: "var(--green)", fontWeight: 600, marginTop: 2 }}>
+            {t.confirm.clocked(shift.clock.startsAt, shift.clock.endsAt, shift.clock.breakMinutes)}
+          </div>
+        )}
         {locked && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{t.confirm.approved}</div>}
       </div>
       <fieldset

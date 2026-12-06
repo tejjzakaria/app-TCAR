@@ -5,10 +5,11 @@
  */
 
 import "server-only";
-import { daysBetween, todayIso } from "@/lib/dates";
+import { addDays, daysBetween, todayIso } from "@/lib/dates";
 import { fetchAll } from "@/lib/fetch-all";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
+import type { VanCheck } from "./van-checks";
 import type { Assignment, DateState, FleetData, FuelCard, Vehicle } from "./view";
 
 /** A date this close (in days) counts as "due soon". */
@@ -67,7 +68,24 @@ export async function loadFleet(): Promise<FleetData> {
     vehicle: One<{ plate: string }>;
   };
 
-  const [vehicleRows, assignmentRows, cardRows] = await Promise.all([
+  type CheckRow = {
+    id: string;
+    day: string;
+    plate: string;
+    method: string;
+    matched: boolean;
+    photos: Record<string, { path: string; taken_at: string }> | null;
+    damage: boolean | null;
+    damage_note: string | null;
+    completed_at: string | null;
+    driver: One<{ id: string; full_name: string }>;
+    planned: One<{ plate: string }>;
+    shift: One<{ route: string | null; depot: One<{ city: string; partner: One<{ name: string }> }> }>;
+    clock: { clock_in_at: string; clock_out_at: string | null; break_minutes: number | null }[] | null;
+  };
+  const since = addDays(today, -60);
+
+  const [vehicleRows, assignmentRows, cardRows, checkRows] = await Promise.all([
     fetchAll<VehicleRow>(
       (from, to) =>
         supabase
@@ -97,6 +115,19 @@ export async function loadFleet(): Promise<FleetData> {
           .order("id")
           .range(from, to),
       "fuel cards",
+    ),
+    fetchAll<CheckRow>(
+      (from, to) =>
+        supabase
+          .from("van_checks")
+          .select(
+            "id, day, plate, method, matched, photos, damage, damage_note, completed_at, driver:drivers(id, full_name), planned:vehicles!van_checks_planned_vehicle_id_fkey(plate), shift:plan_shifts(route, depot:depots(city, partner:partners(name))), clock:shift_clocks(clock_in_at, clock_out_at, break_minutes)",
+          )
+          .gte("day", since)
+          .order("day", { ascending: false })
+          .order("started_at", { ascending: false })
+          .range(from, to),
+      "van checks",
     ),
   ]);
 
@@ -175,5 +206,27 @@ export async function loadFleet(): Promise<FleetData> {
     }))
     .sort((a, b) => Number(a.status !== "Active") - Number(b.status !== "Active") || (a.driver ?? "~").localeCompare(b.driver ?? "~"));
 
-  return { vehicles, assignments, fuelCards };
+  const vanChecks: VanCheck[] = checkRows.map((c) => {
+    const depot = c.shift?.depot;
+    const clock = c.clock?.[0] ?? null;
+    return {
+      id: c.id,
+      day: c.day,
+      plate: c.plate,
+      method: c.method,
+      matched: c.matched,
+      planned: c.planned?.plate ?? null,
+      driverId: c.driver?.id ?? null,
+      driver: c.driver?.full_name ?? null,
+      where: [depot ? (depot.partner ? `${depot.partner.name} ${depot.city}` : depot.city) : null, c.shift?.route].filter(Boolean).join(" · ") || null,
+      photos: Object.keys(c.photos ?? {}).length,
+      damage: c.damage,
+      damageNote: c.damage_note,
+      completed: Boolean(c.completed_at),
+      clockIn: clock?.clock_in_at ?? null,
+      clockOut: clock?.clock_out_at ?? null,
+    };
+  });
+
+  return { vehicles, assignments, fuelCards, vanChecks };
 }

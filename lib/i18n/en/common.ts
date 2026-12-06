@@ -7,6 +7,7 @@
 /** English: words used all over the portal (buttons, empty values, yes/no). Dutch is in ../nl/common.ts with the same keys. */
 const en = {
   cancel: "Cancel",
+  print: "Print",
   save: "Save",
   saveChanges: "Save changes",
   saving: "Saving…",
