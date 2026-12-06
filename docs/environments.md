@@ -70,7 +70,7 @@ You do the steps marked 🔑, because they involve accounts or secrets.
    - **Staging:** https://app-tcar-staging.vercel.app deploys from the `staging` git branch. Three variables override the production values for that branch only (Preview, branch `staging`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `PII_ENCRYPTION_KEY`, all with the **staging** values. `OPENAI_API_KEY` is shared. On 2026-12-06 the built JavaScript was checked: the staging site references only the staging project, and the production site only the production project.
    - **Other Preview deployments** (any other branch) still get the production values. Don't open preview branches against production data; push to `staging` instead.
    - **Updating staging:** `git push origin main:staging` (or merge into `staging`). Each new commit on the branch deploys and moves the domain. A commit that Vercel has already built for `main` doesn't deploy again on its own: use Deployments → ⋯ → Create Deployment → `staging`.
-   - **Vercel Authentication:** Vercel puts its own login in front of Preview deployments, the staging domain included, unless it is turned off under Settings → Deployment Protection.
+   - **Vercel Authentication:** turned **off** on 2026-12-06 (Settings → Deployment Protection), so the client can open the staging link without a Vercel account. This makes every Preview deployment public, not only staging. The app itself still asks for a sign-in and the authenticator code. Preview deployments of other branches use production data, so keep them rare, or turn the protection back on when the client's testing ends.
 
    Redeploy after you change any variable.
 
