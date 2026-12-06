@@ -12,8 +12,10 @@ import { loadOfficePhone } from "@/lib/supabase/driver";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { SignInForm } from "./form";
 
+// Just the app's name: drivers add the app to the Home Screen from this page,
+// and iOS suggests the page title as the icon's name.
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getT("driverApp")).signIn.pageTitle };
+  return { title: { absolute: "Team Cargo" } };
 }
 
 /** Phone number, then the 6-digit code from the text message. */

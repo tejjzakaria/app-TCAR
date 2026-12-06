@@ -14,13 +14,12 @@ export function GET() {
   return Response.json(
     {
       id: "/driver",
-      name: "Team Cargo Driver",
+      name: "Team Cargo",
       short_name: "Team Cargo",
       description: "Your route, shifts and van check.",
       lang: "nl",
       start_url: "/driver",
-      // The whole site. With "/driver", iOS 26 treats Today (/driver itself)
-      // as outside the app and shows Safari's address bar and buttons.
+      // The whole site, so no driver page can ever count as outside the app.
       scope: "/",
       display: "standalone",
       orientation: "portrait",
