@@ -1586,6 +1586,22 @@ article:hover .row-more,
     transform: scale(0.9);
   }
 }
+/* The label of a slide button: a light that runs towards the end. */
+.drv-shine {
+  background: linear-gradient(90deg, var(--text) 40%, var(--muted) 50%, var(--text) 60%) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: drv-shine 2.6s linear infinite;
+}
+@keyframes drv-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
 .drv-spin {
   width: 14px;
   height: 14px;
@@ -1602,6 +1618,7 @@ article:hover .row-more,
 @media (prefers-reduced-motion: reduce) {
   .drv-scanline,
   .drv-pop,
+  .drv-shine,
   .drv-spin {
     animation: none;
   }

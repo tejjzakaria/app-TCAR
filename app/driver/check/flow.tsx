@@ -16,6 +16,7 @@ import type { DriverCheck, DriverClock, DriverTodayShift } from "@/lib/supabase/
 import { nlClock, showPlate } from "@/lib/van-check";
 import { Elapsed } from "../_ui/elapsed";
 import { D, Ic } from "../_ui/icons";
+import { SlideButton } from "../_ui/slide-button";
 import { muted } from "../_ui/styles";
 import { explain } from "./errors";
 import { PhotosStep } from "./photos-step";
@@ -154,21 +155,21 @@ export function SumRow({ title, sub, warn }: { title: string; sub: string; warn?
   );
 }
 
-/** Step 3: the summary and the big round Clock in button. */
+/** Step 3: the summary, the time now, and the slider that clocks in. */
 function ClockIn({ shift, check, t, onIn }: { shift: DriverTodayShift; check: DriverCheck; t: CheckT; onIn: (c: DriverClock) => void }) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const clockIn = async () => {
-    if (busy) return;
-    setBusy(true);
     setError(null);
     const { data, error: err } = await createDriverBrowserClient().rpc("driver_clock_in", { shift: shift.id });
-    setBusy(false);
-    if (err) return setError(explain(err, t.errors));
+    if (err) {
+      setError(explain(err, t.errors));
+      return false;
+    }
     onIn({ in: data as string, out: null, breakMinutes: null });
     router.refresh();
+    return true;
   };
 
   return (
@@ -190,35 +191,18 @@ function ClockIn({ shift, check, t, onIn }: { shift: DriverTodayShift; check: Dr
           warn={Boolean(check.damage)}
         />
       </div>
-      {error && <p style={errorBox}>{error}</p>}
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, padding: "8px 0" }}>
-        <button
-          type="button"
-          className="press"
-          onClick={clockIn}
-          disabled={busy}
-          aria-label={t.clockInNow}
-          style={{
-            width: 200,
-            height: 200,
-            borderRadius: "50%",
-            border: 0,
-            cursor: "pointer",
-            background: "#D4F25A",
-            color: "#1B2A06",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
-            boxShadow: "0 0 0 12px rgba(212,242,90,.25), 0 24px 50px -16px rgba(110,140,10,.8)",
-          }}
-        >
-          <Ic d={D.power} size={34} style={{ strokeWidth: 2.2 }} />
-          <span style={{ font: `700 22px ${F.display}` }}>{busy ? "…" : t.clockIn}</span>
-          <NowClock />
-        </button>
-        {shift.startsAt && <span style={{ fontSize: 13, color: "var(--muted)" }}>{t.startsAt(shift.startsAt)}</span>}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "12px 0 4px" }}>
+        <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.timeNow}</span>
+        <NowClock />
+        {shift.startsAt && <span style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>{t.startsAt(shift.startsAt)}</span>}
+      </div>
+      {error && (
+        <p role="alert" style={errorBox}>
+          {error}
+        </p>
+      )}
+      <div style={{ marginTop: "auto" }}>
+        <SlideButton label={t.slideClockIn} busyLabel={t.clockingIn} icon={D.power} onComplete={clockIn} />
       </div>
     </>
   );
@@ -237,7 +221,7 @@ function NowClock() {
     };
   }, []);
   return (
-    <span style={{ font: `500 13px ${F.mono}` }} suppressHydrationWarning>
+    <span style={{ font: `700 44px ${F.display}`, letterSpacing: "-.03em", minHeight: 54 }} suppressHydrationWarning>
       {now ?? ""}
     </span>
   );
@@ -265,31 +249,29 @@ function OnShift({
   onOut: (c: DriverClock) => void;
 }) {
   const router = useRouter();
-  const [asking, setAsking] = useState(false);
-  const [pause, setPause] = useState(0);
+  const [changing, setChanging] = useState(false);
+  // The break the driver picked; until then the usual one for the time worked.
+  const [picked, setPicked] = useState<number | null>(null);
   const [other, setOther] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const open = () => {
-    setPause(usualBreak((Date.now() - new Date(clock.in).getTime()) / 60000));
-    setOther("");
-    setError(null);
-    setAsking(true);
-  };
+  const usual = useUsualBreak(clock.in);
+  const pause = other.trim() ? Number(other.trim()) : (picked ?? usual);
 
   const clockOut = async () => {
-    if (busy) return;
-    const minutes = other.trim() ? Number(other.trim()) : pause;
-    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) return setError(t.errors.breakInvalid);
-    setBusy(true);
+    if (!Number.isInteger(pause) || pause < 0 || pause > 600) {
+      setError(t.errors.breakInvalid);
+      return false;
+    }
     setError(null);
-    const { data, error: err } = await createDriverBrowserClient().rpc("driver_clock_out", { shift: shift.id, break_minutes: minutes });
-    setBusy(false);
-    if (err) return setError(explain(err, t.errors));
+    const { data, error: err } = await createDriverBrowserClient().rpc("driver_clock_out", { shift: shift.id, break_minutes: pause });
+    if (err) {
+      setError(explain(err, t.errors));
+      return false;
+    }
     const r = data as { in: string; out: string; break_minutes: number };
     onOut({ in: r.in, out: r.out, breakMinutes: r.break_minutes });
     router.refresh();
+    return true;
   };
 
   return (
@@ -326,85 +308,117 @@ function OnShift({
         <Stat label={t.plannedFinish}>{shift.endsAt ?? "–"}</Stat>
       </div>
 
-      {asking ? (
-        <section className="glass" style={{ borderRadius: 24, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>{t.breakTitle}</h2>
-            <p style={{ ...muted, fontSize: 13, marginTop: 2 }}>{t.breakBody}</p>
+      <section className="glass" style={{ borderRadius: 24, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.breakLabel}</div>
+            <div style={{ font: `700 18px ${F.display}`, marginTop: 2 }}>{Number.isInteger(pause) ? `${pause} ${t.minutes}` : "–"}</div>
           </div>
-          <div role="radiogroup" aria-label={t.breakTitle} style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>
-            {[0, 15, 30, 45, 60].map((m) => {
-              const on = !other.trim() && pause === m;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  className="press"
-                  onClick={() => {
-                    setPause(m);
-                    setOther("");
-                  }}
-                  style={{
-                    height: 48,
-                    borderRadius: 14,
-                    cursor: "pointer",
-                    border: on ? "2px solid var(--green)" : "1px solid var(--line)",
-                    background: on ? "var(--tint)" : "var(--field)",
-                    color: "var(--text)",
-                    font: `700 15px ${F.body}`,
-                  }}
-                >
-                  {m}
-                  <span style={{ display: "block", fontSize: 10, fontWeight: 500, color: "var(--muted)" }}>{t.minutes}</span>
-                </button>
-              );
-            })}
-          </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: 600 }}>
-            {t.otherMinutes}
-            <input
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={other}
-              onChange={(e) => setOther(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
-              placeholder="–"
-              style={{
-                width: 90,
-                height: 44,
-                padding: "0 12px",
-                borderRadius: 12,
-                border: "1px solid var(--line)",
-                background: "var(--field)",
-                color: "var(--text)",
-                font: `700 16px ${F.mono}`,
-              }}
-            />
-            <span style={{ color: "var(--muted)", fontWeight: 500 }}>{t.minutes}</span>
-          </label>
-          {error && <p style={errorBox}>{error}</p>}
-          <button type="button" className="drv-cta press" onClick={clockOut} disabled={busy}>
-            <Ic d={D.stop} size={18} />
-            {busy ? "…" : t.confirmClockOut}
+          <button
+            type="button"
+            className="press"
+            aria-expanded={changing}
+            onClick={() => setChanging(!changing)}
+            style={{
+              height: 40,
+              padding: "0 14px",
+              borderRadius: 12,
+              border: "1px solid var(--line)",
+              background: "var(--field)",
+              color: "var(--text)",
+              font: `600 14px ${F.body}`,
+              cursor: "pointer",
+            }}
+          >
+            {changing ? t.done : t.change}
           </button>
-          <button type="button" className="drv-btn2 press" onClick={() => setAsking(false)} disabled={busy}>
-            {t.cancel}
-          </button>
-        </section>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
-          <button type="button" className="drv-cta press" onClick={open}>
-            <Ic d={D.stop} size={18} />
-            {t.clockOut}
-          </button>
-          <Link href="/driver" className="drv-btn2 press">
-            {t.backToToday}
-          </Link>
         </div>
+        {changing && (
+          <>
+            <p style={{ ...muted, fontSize: 13 }}>{t.breakBody}</p>
+            <div role="radiogroup" aria-label={t.breakTitle} style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>
+              {[0, 15, 30, 45, 60].map((m) => {
+                const on = !other.trim() && pause === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className="press"
+                    onClick={() => {
+                      setPicked(m);
+                      setOther("");
+                    }}
+                    style={{
+                      height: 48,
+                      borderRadius: 14,
+                      cursor: "pointer",
+                      border: on ? "2px solid var(--green)" : "1px solid var(--line)",
+                      background: on ? "var(--tint)" : "var(--field)",
+                      color: "var(--text)",
+                      font: `700 15px ${F.body}`,
+                    }}
+                  >
+                    {m}
+                    <span style={{ display: "block", fontSize: 10, fontWeight: 500, color: "var(--muted)" }}>{t.minutes}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: 600 }}>
+              {t.otherMinutes}
+              <input
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={other}
+                onChange={(e) => setOther(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
+                placeholder="–"
+                style={{
+                  width: 90,
+                  height: 44,
+                  padding: "0 12px",
+                  borderRadius: 12,
+                  border: "1px solid var(--line)",
+                  background: "var(--field)",
+                  color: "var(--text)",
+                  font: `700 16px ${F.mono}`,
+                }}
+              />
+              <span style={{ color: "var(--muted)", fontWeight: 500 }}>{t.minutes}</span>
+            </label>
+          </>
+        )}
+      </section>
+
+      {error && (
+        <p role="alert" style={errorBox}>
+          {error}
+        </p>
       )}
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
+        <SlideButton label={t.slideClockOut} busyLabel={t.clockingOut} icon={D.stop} onComplete={clockOut} />
+        <Link href="/driver" className="drv-btn2 press">
+          {t.backToToday}
+        </Link>
+      </div>
     </>
   );
+}
+
+/** The usual break for the time since clocking in, kept current every half minute. */
+function useUsualBreak(since: string) {
+  const [minutes, setMinutes] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setMinutes((Date.now() - new Date(since).getTime()) / 60000);
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 30_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
+  }, [since]);
+  return minutes === null ? 0 : usualBreak(minutes);
 }
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {

@@ -190,8 +190,9 @@ const en = {
     sumPhotosSub: "Sent to the office",
     sumDamage: "New damage reported",
     sumNoDamage: "No new damage",
-    clockIn: "Clock in",
-    clockInNow: "Clock in now",
+    timeNow: "Time now",
+    slideClockIn: "Slide to clock in",
+    clockingIn: "Clocking in…",
     /** "Your shift starts at 07:00" */
     startsAt: (time: string) => `Your shift starts at ${time}`,
 
@@ -202,12 +203,14 @@ const en = {
     route: "Route",
     van: "Van",
     plannedFinish: "Planned finish",
-    clockOut: "Clock out",
+    slideClockOut: "Slide to clock out",
+    clockingOut: "Clocking out…",
+    change: "Change",
+    done: "Done",
     breakTitle: "How long was your break?",
     breakBody: "All breaks today together. The office checks your hours.",
     minutes: "min",
     otherMinutes: "Other",
-    confirmClockOut: "Clock out now",
     cancel: "Cancel",
     doneTitle: "Shift done",
     /** "You worked 7:44 hours today. Thanks, Ahmed!" */
