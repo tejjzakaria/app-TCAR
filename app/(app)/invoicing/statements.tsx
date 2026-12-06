@@ -1177,7 +1177,7 @@ function StatementReview({
 
       {canEdit && dirtyCount > 0 && (
         <div
-          className="confirm-in"
+          className="confirm-in save-bar"
           role="region"
           aria-label={t.unsavedLabel}
           style={{
@@ -1261,158 +1261,236 @@ function SharesPanel({
   onChange: (key: string, value: string) => void;
 }) {
   const t = useT("invoicing").statements;
-  const totals = kinds.map((k) => {
+  const done = kinds.filter((k) => {
     const v = shareOf.get(k.key);
-    const ok = typeof v === "number" && !Number.isNaN(v);
-    return ok ? Math.round(k.units * (v as number) * 100) / 100 : null;
-  });
-  const driverTotal = totals.reduce<number>((a, x) => a + (x ?? 0), 0);
-  const billedWithShare = kinds.reduce((a, k, i) => a + (totals[i] === null ? 0 : k.billed), 0);
+    return typeof v === "number" && !Number.isNaN(v);
+  }).length;
   return (
     <section className="glass" style={{ borderRadius: 24, overflow: "hidden" }}>
-      <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
-        <div>
+      <div style={{ padding: "16px 18px 14px", display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "10px 24px" }}>
+        <div style={{ flex: "1 1 320px", minWidth: 0 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t.sharesTitle}</h2>
           <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.sharesSub}</div>
         </div>
-        {prefilled && (
+        <div style={{ flex: "0 1 220px", minWidth: 160, display: "flex", flexDirection: "column", gap: 6, paddingTop: 2 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--muted)" }}>
+            <span>{t.sharesProgress(done, kinds.length)}</span>
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>{kinds.length ? Math.round((done / kinds.length) * 100) : 0}%</span>
+          </div>
           <div
-            role="note"
-            style={{
-              padding: "8px 12px",
-              borderRadius: 12,
-              background: "var(--info-bg)",
-              color: "var(--info)",
-              fontSize: 13,
-              alignSelf: "flex-start",
-            }}
+            role="progressbar"
+            aria-label={t.sharesProgress(done, kinds.length)}
+            aria-valuemin={0}
+            aria-valuemax={kinds.length}
+            aria-valuenow={done}
+            style={{ height: 6, borderRadius: 99, background: "var(--track)", overflow: "hidden" }}
           >
-            {t.sharesFromLast(partner)}
+            <div
+              style={{
+                width: `${kinds.length ? (done / kinds.length) * 100 : 0}%`,
+                height: "100%",
+                borderRadius: 99,
+                background: "var(--bar)",
+                transition: "width .3s ease",
+              }}
+            />
+          </div>
+        </div>
+        {(prefilled || !canEdit) && (
+          <div style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {prefilled && (
+              <div
+                role="note"
+                style={{ padding: "8px 12px", borderRadius: 12, background: "var(--info-bg)", color: "var(--info)", fontSize: 13 }}
+              >
+                {t.sharesFromLast(partner)}
+              </div>
+            )}
+            {!canEdit && <div style={{ fontSize: 13, color: "var(--muted)", padding: "8px 0" }}>{t.sharesReadOnly}</div>}
           </div>
         )}
-        {!canEdit && <div style={{ fontSize: 13, color: "var(--muted)" }}>{t.sharesReadOnly}</div>}
       </div>
-      <div style={{ overflowX: "auto" }}>
-        <table className="mt" style={{ width: "100%", minWidth: 820, borderCollapse: "collapse", fontSize: 14 }}>
-          <thead>
-            <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
-              <th style={{ ...th, padding: "10px 8px 10px 16px" }}>{t.colService}</th>
-              <th style={{ ...th, textAlign: "right" }}>{t.colPartnerPrice}</th>
-              <th style={{ ...th, textAlign: "right" }}>{t.colQtyTotal}</th>
-              <th style={{ ...th, textAlign: "right" }}>{t.colBilled}</th>
-              <th style={th}>{t.colDriverGets}</th>
-              <th style={{ ...th, textAlign: "right" }}>{t.colDriverTotal}</th>
-              <th style={{ ...th, textAlign: "right", padding: "10px 16px 10px 8px" }}>{t.margin}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {kinds.map((k, i) => {
-              const v = shareOf.get(k.key);
-              const bad = Number.isNaN(v);
-              const changed = !bad && (v ?? null) !== k.saved;
-              const total = totals[i];
-              const m = total === null ? null : k.billed - total;
-              const price = k.unitPrice === null ? null : unitPrice(k.unitPrice);
-              return (
-                <tr key={k.key} style={{ borderTop: "1px solid var(--row-line)", background: changed ? "var(--tint)" : undefined }}>
-                  <td className="mt-main" style={{ ...td, padding: "10px 8px 10px 16px" }}>
-                    <span style={{ fontWeight: 600 }}>{k.description}</span>
-                    <span style={{ display: "block", fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>{t.lineCount(k.lines)}</span>
-                  </td>
-                  <td data-label={t.colPartnerPrice} style={{ ...td, ...num, color: "var(--text2)" }}>
-                    {price ?? "—"}
-                  </td>
-                  <td data-label={t.colQtyTotal} style={{ ...td, ...num, color: "var(--text2)" }}>
-                    {k.perLine ? t.lineCount(k.lines) : qty(k.units)}
-                  </td>
-                  <td data-label={t.colBilled} style={{ ...td, ...num, fontWeight: 600 }}>
-                    {money(k.billed)}
-                  </td>
-                  <td data-label={t.colDriverGets} style={td}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                      <span style={{ position: "relative", display: "inline-block", width: 120 }}>
-                        <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 9, fontSize: 13, color: "var(--muted)" }}>
-                          €
-                        </span>
-                        <input
-                          aria-label={t.shareFor(k.description, price)}
-                          aria-invalid={bad || undefined}
-                          inputMode="decimal"
-                          placeholder={t.noShare}
-                          readOnly={!canEdit}
-                          value={shares[k.key] ?? ""}
-                          onChange={(ev) => onChange(k.key, ev.target.value)}
-                          onBlur={() => {
-                            const p = parseShare(shares[k.key] ?? "");
-                            if (p !== null && !Number.isNaN(p)) onChange(k.key, shareText(p));
-                          }}
-                          style={{
-                            width: "100%",
-                            height: 36,
-                            padding: "0 10px 0 22px",
-                            borderRadius: 10,
-                            border: `1px solid ${bad ? "var(--err)" : changed ? "var(--green)" : "var(--line)"}`,
-                            background: canEdit ? "var(--field)" : "transparent",
-                            font: `600 13px ${F.body}`,
-                            color: "var(--text)",
-                            textAlign: "right",
-                            fontVariantNumeric: "tabular-nums",
-                            boxShadow: changed ? "0 0 0 3px var(--tint)" : "none",
-                          }}
-                        />
-                      </span>
-                      <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{k.perLine ? t.perLine : t.perUnit}</span>
-                    </span>
-                  </td>
-                  <td data-label={t.colDriverTotal} style={{ ...td, ...num, fontWeight: 600 }}>
-                    {total === null ? <span style={{ color: "var(--faint)", fontWeight: 400 }}>—</span> : money(total)}
-                  </td>
-                  <td data-label={t.margin} style={{ ...td, ...num, padding: "10px 16px 10px 8px" }}>
-                    {m === null ? (
-                      <span style={{ color: "var(--faint)" }}>—</span>
-                    ) : (
-                      <span style={{ fontWeight: 700, color: m >= 0 ? "var(--ok)" : "var(--crit)" }}>
-                        {money(m)}
-                        {k.billed > 0 && (
-                          <span style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--muted)" }}>
-                            {fmtNum((m / k.billed) * 100, 1, 1)}%
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr style={{ borderTop: "2px solid var(--line)", fontWeight: 700 }}>
-              <td className="mt-main" colSpan={3} style={{ ...td, padding: "14px 8px 14px 16px" }}>
-                {t.total}
-              </td>
-              <td data-label={t.colBilled} style={{ ...td, ...num, padding: "14px 8px" }}>
-                {money(kinds.reduce((a, k) => a + k.billed, 0))}
-              </td>
-              <td className="mt-hide" />
-              <td data-label={t.colDriverTotal} style={{ ...td, ...num, padding: "14px 8px" }}>
-                {money(driverTotal)}
-              </td>
-              <td
-                data-label={t.margin}
-                style={{
-                  ...td,
-                  ...num,
-                  padding: "14px 16px 14px 8px",
-                  color: billedWithShare - driverTotal >= 0 ? "var(--ok)" : "var(--crit)",
-                }}
-              >
-                {totals.some((x) => x !== null) ? money(billedWithShare - driverTotal) : "—"}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 290px), 1fr))",
+          gap: 12,
+          padding: "0 16px 16px",
+        }}
+      >
+        {kinds.map((k) => (
+          <ShareCard
+            key={k.key}
+            kind={k}
+            text={shares[k.key] ?? ""}
+            value={shareOf.get(k.key)}
+            canEdit={canEdit}
+            onChange={(v) => onChange(k.key, v)}
+          />
+        ))}
       </div>
     </section>
+  );
+}
+
+/** One service: what the partner pays, what the driver gets, and how the money splits. */
+function ShareCard({
+  kind: k,
+  text,
+  value,
+  canEdit,
+  onChange,
+}: {
+  kind: Kind;
+  text: string;
+  value: number | null | undefined;
+  canEdit: boolean;
+  onChange: (value: string) => void;
+}) {
+  const t = useT("invoicing").statements;
+  const bad = Number.isNaN(value);
+  const set = typeof value === "number" && !bad;
+  const changed = !bad && (value ?? null) !== k.saved;
+  const total = set ? Math.round(k.units * value * 100) / 100 : null;
+  const margin = total === null ? null : Math.round((k.billed - total) * 100) / 100;
+  const price = k.unitPrice === null ? null : unitPrice(k.unitPrice);
+  const loss = margin !== null && margin < 0;
+  // Driver's part of what the partner pays (can pass 100% when the share is above the price).
+  const driverPart = total === null || k.billed <= 0 ? null : total / k.billed;
+  // The bar spans the larger of billed and driver total, so an overspend shows as red at the end.
+  const span = total === null ? 0 : Math.max(k.billed, total, 0.01);
+  const darkW = total === null ? 0 : (Math.max(0, Math.min(total, k.billed)) / span) * 100;
+  const restW = total === null ? 0 : (Math.abs(k.billed - total) / span) * 100;
+  const pct = (x: number) => `${fmtNum(x * 100, 0, 0)}%`;
+  const meta = k.perLine ? t.lineCount(k.lines) : price ? `${qty(k.units)} × ${price}` : `${t.colQtyTotal} ${qty(k.units)}`;
+  return (
+    <article
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+        padding: 14,
+        borderRadius: 18,
+        border: `1px solid ${bad ? "var(--crit-line)" : changed ? "var(--green)" : "var(--line)"}`,
+        background: changed ? "var(--tint)" : "var(--field)",
+        transition: "border-color .15s ease, background .15s ease",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: 15, lineHeight: 1.3, overflowWrap: "anywhere" }}>{k.description}</div>
+          <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+            {meta}
+            {!k.perLine && <> · {t.lineCount(k.lines)}</>}
+          </div>
+        </div>
+        <div style={{ textAlign: "right", flex: "none" }}>
+          <div style={{ fontWeight: 700, fontSize: 15, fontVariantNumeric: "tabular-nums" }}>{money(k.billed)}</div>
+          <div style={{ fontSize: 11, color: "var(--muted)" }}>{t.colBilled}</div>
+        </div>
+      </div>
+
+      <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span style={{ fontSize: 13, color: "var(--text2)", flex: "none" }}>{t.colDriverGets}</span>
+        <span style={{ position: "relative", flex: 1, minWidth: 0 }}>
+          <span aria-hidden="true" style={{ position: "absolute", left: 12, top: 11, fontSize: 14, color: "var(--muted)" }}>
+            €
+          </span>
+          <input
+            aria-label={t.shareFor(k.description, price)}
+            className="share-in"
+            aria-invalid={bad || undefined}
+            inputMode="decimal"
+            placeholder={t.noShare}
+            readOnly={!canEdit}
+            value={text}
+            onChange={(ev) => onChange(ev.target.value)}
+            onBlur={() => {
+              const p = parseShare(text);
+              if (p !== null && !Number.isNaN(p)) onChange(shareText(p));
+            }}
+            style={{
+              width: "100%",
+              height: 40,
+              padding: "0 12px 0 26px",
+              borderRadius: 12,
+              border: `1px solid ${bad ? "var(--err)" : changed ? "var(--green)" : "var(--line-strong)"}`,
+              background: canEdit ? "var(--sel)" : "transparent",
+              font: `700 15px ${F.body}`,
+              color: "var(--text)",
+              textAlign: "right",
+              fontVariantNumeric: "tabular-nums",
+              boxShadow: changed ? "0 0 0 3px var(--ring)" : "none",
+            }}
+          />
+        </span>
+        <span style={{ fontSize: 12, color: "var(--muted)", flex: "none" }}>{k.perLine ? t.perLine : t.perUnit}</span>
+      </label>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div
+          aria-hidden="true"
+          style={{ display: "flex", gap: 2, height: 8, borderRadius: 99, overflow: "hidden", background: "var(--track)" }}
+        >
+          {total !== null && (
+            <>
+              <div style={{ width: `${darkW}%`, background: "var(--brand)", borderRadius: 99, transition: "width .25s ease" }} />
+              <div
+                style={{
+                  width: `${restW}%`,
+                  background: loss ? "var(--crit)" : "var(--primary)",
+                  borderRadius: 99,
+                  transition: "width .25s ease",
+                }}
+              />
+            </>
+          )}
+        </div>
+        {total === null ? (
+          <div style={{ fontSize: 12, color: bad ? "var(--crit)" : "var(--faint)" }}>{bad ? t.badShare : t.noShareYet}</div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontVariantNumeric: "tabular-nums" }}>
+            <ShareFigure color="var(--brand)" label={t.toDriver} note={driverPart === null ? null : pct(driverPart)} value={money(total)} />
+            <ShareFigure
+              color={loss ? "var(--crit)" : "var(--primary)"}
+              label={t.margin}
+              note={driverPart === null ? null : pct(1 - driverPart)}
+              value={money(margin ?? 0)}
+              tone={loss ? "var(--crit)" : "var(--ok)"}
+              end
+            />
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/** A label with a colour dot and percentage, the amount under it. */
+function ShareFigure({
+  color,
+  label,
+  note,
+  value,
+  tone,
+  end,
+}: {
+  color: string;
+  label: string;
+  note: string | null;
+  value: string;
+  tone?: string;
+  end?: boolean;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: end ? "flex-end" : "flex-start", gap: 2, minWidth: 0 }}>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--muted)" }}>
+        <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: color, flex: "none" }} />
+        {label}
+        {note && <span style={{ color: "var(--faint)" }}>· {note}</span>}
+      </span>
+      <b style={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", color: tone ?? "var(--text)" }}>{value}</b>
+    </div>
   );
 }
 
