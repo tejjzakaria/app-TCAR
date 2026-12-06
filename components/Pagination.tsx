@@ -90,7 +90,7 @@ export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChan
         {total === 0 ? t.nothing : t.showing(num(from), num(to), num(total), word)}
         {note}
       </span>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <div className="pg-ctl" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <Select
           variant="pill"
           label={t.rowsPerPage}

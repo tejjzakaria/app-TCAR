@@ -117,7 +117,11 @@ export function TextInput({
 
 /** A grid of fields, six columns wide. */
 export function Grid({ children }: { children: ReactNode }) {
-  return <div style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: "14px 14px" }}>{children}</div>;
+  return (
+    <div className="fgrid" style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: "14px 14px" }}>
+      {children}
+    </div>
+  );
 }
 
 export function Section({ title, note, children, action }: { title: string; note?: ReactNode; children: ReactNode; action?: ReactNode }) {

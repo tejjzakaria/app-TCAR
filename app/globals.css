@@ -1033,15 +1033,19 @@ article:hover .row-more,
   }
 }
 @media (max-width: 900px) {
-  .side {
-    display: none !important;
-  }
   .g3,
   .k3 {
     grid-template-columns: minmax(0, 1fr) !important;
   }
   .subnav {
     width: 100% !important;
+    flex-direction: row !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .subnav > * {
+    flex: none;
+    white-space: nowrap;
   }
 }
 
@@ -1113,5 +1117,335 @@ article:hover .row-more,
 @media (max-width: 1000px) {
   .dash-grid > section {
     grid-column: span 12 !important;
+  }
+}
+
+/* ───────────────────────── Phones and small tablets ───────────────────────── */
+
+/* Card labels (DataTable) and the drawer's own controls only show on small screens. */
+.mt-l,
+.pb-day,
+.side-scrim,
+.side-close {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .app {
+    height: 100dvh !important;
+  }
+  .app > .shell {
+    padding: 10px !important;
+    gap: 0 !important;
+  }
+  .app main {
+    gap: 12px !important;
+    padding: 0 0 12px !important;
+  }
+
+  /* The sidebar becomes a drawer, opened from the top bar's menu button. */
+  .side {
+    position: fixed;
+    z-index: 70;
+    top: 10px;
+    left: 10px;
+    bottom: 10px;
+    height: auto !important;
+    width: min(300px, calc(100vw - 48px)) !important;
+    background: var(--menu) !important;
+    transform: translateX(calc(-100% - 24px));
+    visibility: hidden;
+    transition:
+      transform 0.32s cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0s linear 0.32s;
+  }
+  .side[data-open="true"] {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .side-close {
+    display: grid;
+  }
+  .side-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 69;
+    border: 0;
+    padding: 0;
+    background: rgba(6, 20, 12, 0.38);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .side-scrim[data-open="true"] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Top bar: menu button and actions on one line, the page title under them. */
+  .tb {
+    padding: 12px !important;
+    gap: 12px !important;
+    border-radius: 20px !important;
+  }
+  .tb-menu {
+    display: grid !important;
+    order: -2;
+  }
+  .tb-actions {
+    order: -1;
+    margin-left: auto;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+  }
+  .tb-title {
+    order: 0;
+    width: 100%;
+    padding: 0 4px;
+  }
+  .tb-h1 {
+    font-size: 23px !important;
+  }
+  .tb-wide {
+    display: none !important;
+  }
+
+  /* Tab bars scroll sideways instead of wrapping onto several lines. */
+  .app [role="tablist"] {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+  .app [role="tablist"]::-webkit-scrollbar {
+    display: none;
+  }
+  .app [role="tablist"] > * {
+    flex: none !important;
+    white-space: nowrap;
+  }
+
+  /* Summary tiles: as many as fit, two per row on phones (below). */
+  .tiles {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  /* Dialogs: a sheet that rises from the bottom and uses the full width. */
+  dialog.cdlg {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    max-height: 92dvh !important;
+    margin: auto 0 0 !important;
+    border-radius: 24px 24px 0 0 !important;
+  }
+  dialog.cdlg > form,
+  dialog.cdlg > div {
+    max-height: 92dvh !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  /* Quick add opens under the top bar, across the screen. */
+  .qa-menu {
+    position: fixed !important;
+    left: 10px !important;
+    right: 10px !important;
+    top: 72px !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+  /* New driver steps: numbers only, except the step you are on. */
+  li:has(> .step-btn:not([aria-current])) {
+    flex: none !important;
+  }
+  .step-btn:not([aria-current]) > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  /* Driver's week: day and yes/no on one line, where the answer came from under it. */
+  .dw-row {
+    grid-template-columns: 84px minmax(0, 1fr) !important;
+    row-gap: 2px !important;
+  }
+  .dw-row > :nth-child(3):not(:empty) {
+    grid-column: 2;
+  }
+  /* Form grids: every field on its own line. */
+  .fgrid > * {
+    grid-column: 1 / -1 !important;
+  }
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .kpis > a {
+    padding: 12px 12px 10px !important;
+    border-radius: 20px !important;
+  }
+  .kpi-v {
+    font-size: 21px !important;
+  }
+  .xl > [data-odd] {
+    visibility: hidden !important;
+  }
+  .tb-qa-text {
+    display: none !important;
+  }
+  .qa {
+    width: 44px;
+    padding: 0 !important;
+    justify-content: center;
+  }
+  .tiles > * {
+    padding: 12px !important;
+    gap: 10px !important;
+    border-radius: 18px !important;
+  }
+  .tiles > * > svg {
+    width: 22px !important;
+    height: 22px !important;
+  }
+  /* Toolbars: search fields and pickers take the whole line. */
+  .tbar > label,
+  .app main .search {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+  .tbar > label input,
+  .app main .search input {
+    width: 100% !important;
+  }
+  /* Page controls: rows per page on one line, Previous · page · Next under it. */
+  .pg-ctl {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .pg-ctl > :first-child,
+  .pg-ctl > :nth-child(n + 5) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* Tables become cards. A cell marks its role with a class (mt-main: the title,
+   mt-act: the menu, mt-hide: not on the card) and its label with data-label or
+   a .mt-l span; DataTable does this for every page that uses it. */
+@media (max-width: 760px) {
+  .m-hide {
+    display: none !important;
+  }
+  /* Two cards side by side stack. */
+  .pair {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* Planning board: one day at a time. */
+  .pb-grid {
+    display: none !important;
+  }
+  .pb-day {
+    display: flex;
+  }
+  .app .pb-day [role="tablist"] > * {
+    flex: 1 0 42px !important;
+  }
+  table.mt {
+    display: block;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  table.mt thead {
+    display: none;
+  }
+  table.mt tbody,
+  table.mt tfoot {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+  }
+  table.mt tfoot {
+    padding-top: 0;
+  }
+  table.mt tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--row-line) !important;
+    border-radius: 18px;
+    background: var(--field);
+  }
+  table.mt tr:has(> td[colspan]:only-child) {
+    padding: 0;
+    border: 0 !important;
+    background: transparent;
+  }
+  table.mt td,
+  table.mt th {
+    display: flow-root;
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: 5px 0 !important;
+    text-align: right !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  table.mt td[colspan]:only-child {
+    padding: 0 !important;
+    text-align: center !important;
+  }
+  table.mt td[data-label]::before,
+  table.mt .mt-l {
+    content: attr(data-label);
+    display: block;
+    float: left;
+    max-width: 50%;
+    margin-right: 12px;
+    font:
+      500 12px/20px var(--font-body),
+      system-ui,
+      sans-serif;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--muted);
+    text-align: left;
+    white-space: normal;
+  }
+  table.mt .mt-main {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 0 0 6px !important;
+    text-align: left !important;
+    font-weight: 600;
+  }
+  table.mt .mt-act {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    padding: 0 !important;
+  }
+  table.mt .mt-hide {
+    display: none;
+  }
+  table.mt .mt-full {
+    text-align: left !important;
+  }
+  table.mt .mt-col {
+    align-items: flex-end;
+  }
+  /* A full-width row that is not an empty state, e.g. a day heading or details. */
+  table.mt td.mt-sub[colspan] {
+    padding: 4px 4px 0 !important;
+    text-align: left !important;
   }
 }

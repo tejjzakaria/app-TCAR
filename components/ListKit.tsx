@@ -147,7 +147,11 @@ export function StatTiles({ tiles }: { tiles: Tile[] }) {
 
 /** The line of tabs, search and filters above a table. */
 export function Toolbar({ children }: { children: ReactNode }) {
-  return <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>{children}</div>;
+  return (
+    <div className="tbar" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      {children}
+    </div>
+  );
 }
 
 export type Column<T> = {
@@ -160,6 +164,12 @@ export type Column<T> = {
   nowrap?: boolean;
   /** With a row kit: the registry field this column edits on double-click. */
   field?: string;
+  /**
+   * On phones rows become cards (globals.css, .mt). By default the first column is
+   * the card's title and the rest are "label  value" lines; "main" makes this one
+   * the title instead, "plain" drops its label, "hide" leaves it off the card.
+   */
+  card?: "main" | "plain" | "hide";
 };
 
 type TableProps<T> = {
@@ -185,13 +195,20 @@ export function DataTable<T>({ columns: cols, rows: all, rowKey, minWidth = 900,
   const columns: Column<T>[] = kit
     ? [...cols, { label: <span className="sr-only-tc">{tc.actions}</span>, render: (r) => kit.menu(r), align: "right", width: 46 }]
     : cols;
+  const mainAt = Math.max(
+    0,
+    cols.findIndex((c) => c.card === "main"),
+  );
+  /** The card role of column i on phones. */
+  const cardClass = (c: Column<T>, i: number) =>
+    kit && i === columns.length - 1 ? "mt-act" : i === mainAt ? "mt-main" : c.card === "hide" ? "mt-hide" : undefined;
   const pad = (i: number) => (i === 0 ? "10px 8px 10px 16px" : i === columns.length - 1 ? "10px 16px 10px 8px" : "10px 8px");
   return (
     <section style={{ ...panelGlass, overflow: "hidden" }}>
       {kit?.dialogs}
       {title && <div style={{ padding: "14px 16px 10px", font: `600 15px ${F.display}` }}>{title}</div>}
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", minWidth, borderCollapse: "collapse", fontSize: 14 }}>
+        <table className="mt" style={{ width: "100%", minWidth, borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
             <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
               {columns.map((c, i) => (
@@ -216,6 +233,7 @@ export function DataTable<T>({ columns: cols, rows: all, rowKey, minWidth = 900,
                 {columns.map((c, i) => (
                   <td
                     key={i}
+                    className={cardClass(c, i)}
                     style={{
                       padding: pad(i),
                       textAlign: c.align ?? "left",
@@ -224,6 +242,7 @@ export function DataTable<T>({ columns: cols, rows: all, rowKey, minWidth = 900,
                       fontVariantNumeric: c.align === "right" ? "tabular-nums" : undefined,
                     }}
                   >
+                    {!cardClass(c, i) && c.card !== "plain" && <span className="mt-l">{c.label}</span>}
                     {kit && c.field ? kit.cell(r, c.field, c.render(r), c.align) : c.render(r)}
                   </td>
                 ))}
@@ -313,6 +332,7 @@ export function Tabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
+      className="tabs"
       style={{ display: "flex", gap: 4, padding: 4, borderRadius: 14, background: "var(--chip)", flexWrap: "wrap" }}
     >
       {tabs.map((tb) => {
@@ -327,6 +347,8 @@ export function Tabs<T extends string>({
             style={{
               height: 36,
               padding: "0 14px",
+              flex: "none",
+              whiteSpace: "nowrap",
               border: 0,
               borderRadius: 10,
               cursor: "pointer",

@@ -28,7 +28,7 @@ export function SearchBox({ value, onChange, placeholder, label, height = 44, wi
   const t = useT("ui");
   const iconTop = (height - 16) / 2;
   return (
-    <div role="search" style={{ position: "relative", width, flex: "none", ...style }}>
+    <div role="search" className="search" style={{ position: "relative", width, flex: "none", ...style }}>
       <Icon
         d={ICONS.search}
         size={16}

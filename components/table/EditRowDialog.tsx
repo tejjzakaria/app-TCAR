@@ -122,6 +122,7 @@ export function EditRowDialog({
         </div>
 
         <div
+          className="pair"
           style={{
             flex: 1,
             minHeight: 0,
