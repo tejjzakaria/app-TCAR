@@ -38,7 +38,7 @@ You do the steps marked 🔑, because they involve accounts or secrets.
    npm run db:migrate -- --project=qspyaliwswkbxjhjpkry --apply
    ```
    This also creates the storage buckets `partner-statements` and `driver-documents` with their policies. On a new project the first migrations add demo rows, and `clean_slate` removes them again. What remains is the company details, the five partner companies and a demo team list with no sign-in accounts.
-3. **Configure auth.** Go to Authentication → URL Configuration:
+3. **Configure auth.** ✅ Partly done on 2026-12-06: Site URL `http://localhost:3000`, redirect URL `http://localhost:3000/**`, sign-ups off, TOTP on. Once the Vercel staging address exists, set it as the Site URL and add its redirect URLs. Go to Authentication → URL Configuration:
    - Site URL: the staging address, e.g. `https://<staging-alias>.vercel.app`
    - Redirect URLs:
      `http://localhost:3000/**`
