@@ -35,7 +35,9 @@ const en = {
     nothingToSave: "Nothing to save.",
     invalidRoute: "Invalid route.",
     invalidDriver: "Invalid driver.",
-    payPositive: "Pay must be a positive amount.",
+    payPositive: "A share must be a positive amount.",
+    notAllowedPay: 'Setting driver shares needs Invoicing "Edit".',
+    negativePay: "A route's driver pay can't come out below zero. Check the shares on lines with a negative quantity.",
     couldNotSavePay: "Could not save driver pay. Try again.",
     couldNotDelete: "Could not delete the statement. Try again.",
     notFound: "Statement not found.",
@@ -123,7 +125,7 @@ const en = {
     statementsNoun: { one: "statement", many: "statements" },
 
     // Review
-    paySaved: (n: number) => `Driver pay saved for ${count(n, "route", "routes")}.`,
+    paySaved: (n: number) => `Saved ${count(n, "change", "changes")}. Driver pay is worked out again.`,
     deleted: "Statement deleted.",
     pdfFailed: "The PDF could not be opened.",
     billedExcl: "Billed excl. VAT",
@@ -132,18 +134,15 @@ const en = {
     linesAddUpTo: (amount: string) => `Lines add up to ${amount}`,
     linesDiffer: (amount: string) => `! Lines differ by ${amount}`,
     driverPay: "Driver pay",
-    /** "8/12 routes" */
-    unitsDone: (done: number, total: number, units: string) => `${done}/${total} ${units}`,
     margin: "Margin",
-    fillInPay: "Fill in pay",
+    fillInPay: "Set the shares",
     backLabel: "Back to all statements",
     allStatements: "← All statements",
     noNumber: "No number",
     printedAs: (name: string) => `Printed as "${name}"`,
     unknownPartner: "Unknown partner",
     /** "1 Nov – 30 Nov 2026 · dated 2 Dec 2026 · imported 3 Dec 2026" */
-    meta: (period: string, date: string | null, imported: string) =>
-      `${period}${date ? ` · dated ${date}` : ""} · imported ${imported}`,
+    meta: (period: string, date: string | null, imported: string) => `${period}${date ? ` · dated ${date}` : ""} · imported ${imported}`,
     viewPdf: "View PDF",
     checkBeforePaying: "Check before paying out.",
     /** "Routes R12, R14: the lines don't add up to the printed subtotal." unit/units are lowercase. */
@@ -182,7 +181,7 @@ const en = {
     partnerDrivers: (partner: string) => `${partner} drivers`,
     otherDrivers: "Other drivers",
     drivers: "Drivers",
-    payFor: (unit: string, code: string) => `Driver pay for ${unit} ${code}`,
+    payFor: (unit: string, code: string) => `Driver pay for ${unit} ${code}, from the shares`,
     total: "Total",
     assigned: (done: number, total: number) => `${done}/${total} assigned`,
     /** "VAT 21% · total incl. VAT" */
@@ -194,7 +193,22 @@ const en = {
     savePay: "Save driver pay",
     confirmDelete: (partner: string, number: string | null) => `Delete ${partner} statement${number ? ` ${number}` : ""}?`,
     deleteStatement: "Delete statement",
-    deleteBody: "The PDF, every route and line, and the driver pay you entered are removed. This cannot be undone.",
+    deleteBody: "The PDF, every route and line, and the driver shares set on it are removed. This cannot be undone.",
+
+    // Driver share per kind of line
+    sharesTitle: "Driver share per unit",
+    sharesSub: "What the driver gets for each unit the partner pays for. Each route's driver pay is worked out from these.",
+    sharesFromLast: (partner: string) => `Filled in from the last ${partner} statement. Check them, then save.`,
+    sharesReadOnly: 'You can see the shares; changing them needs Invoicing "Edit".',
+    sharesDone: (done: number, total: number) => `${done}/${total} services`,
+    colPartnerPrice: "Partner price",
+    colQtyTotal: "Quantity",
+    colDriverGets: "Driver gets",
+    colDriverTotal: "Driver total",
+    perUnit: "per unit",
+    perLine: "per line",
+    shareFor: (service: string, price: string | null) => `Driver share for ${service}${price ? ` at ${price}` : ""}`,
+    noShare: "No share",
 
     // Lines of one route
     colDate: "Date",
@@ -203,6 +217,7 @@ const en = {
     colUnitPrice: "Unit price",
     colAmount: "Amount",
     colRemark: "Remark",
+    colDriverShare: "Driver",
     unitTotal: (unit: string) => `${capFirst(unit)} total`,
     printed: (amount: string) => `printed ${amount}`,
     matchesPrinted: "✓ matches printed subtotal",
