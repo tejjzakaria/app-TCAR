@@ -24,6 +24,7 @@ const KIND_ICON: Record<NotificationKind, string> = {
   flags: ICONS.flag,
   sick: ICONS.planning,
   docSent: ICONS.documents,
+  vanCheck: ICONS.fleet,
 };
 const TONE: Record<AppNotification["tone"], { bg: string; fg: string }> = {
   crit: { bg: "var(--crit-bg)", fg: "var(--crit)" },

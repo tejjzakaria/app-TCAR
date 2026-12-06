@@ -12,6 +12,7 @@ import type { AppNotification, NotificationKind, ShellData } from "@/lib/notific
 import { may, type AreaKey, type Level } from "@/lib/access";
 import { loadCoverage } from "@/lib/planning/coverage";
 import { requireUser } from "@/lib/supabase/server";
+import { showPlate } from "@/lib/van-check";
 
 /** Who gets which kind: people who can act on it (full access gets all). */
 const FOR: Record<NotificationKind, [AreaKey, Level]> = {
@@ -22,6 +23,7 @@ const FOR: Record<NotificationKind, [AreaKey, Level]> = {
   flags: ["drivers", 3],
   sick: ["planning", 2],
   docSent: ["documents", 2],
+  vanCheck: ["fleet", 2],
 };
 /** The Settings → Notifications switch that turns a kind off. */
 const PREF: Partial<Record<NotificationKind, NotifKey>> = {
@@ -54,7 +56,7 @@ export async function shellContext(): Promise<ShellData> {
   };
 
   const skip = Promise.resolve({ data: null, error: null, count: null });
-  const [docs, apps, roster, requests, invoices, flags, sick, docSent] = await Promise.all([
+  const [docs, apps, roster, requests, invoices, flags, sick, docSent, vanChecks] = await Promise.all([
     wants("doc")
       ? supabase
           .from("driver_documents")
@@ -123,6 +125,19 @@ export async function shellContext(): Promise<ShellData> {
           .select("id, doc_type, submitted_at, driver:drivers(full_name), partner:partners(name)")
           .eq("status", "pending")
           .order("submitted_at", { ascending: false })
+          .limit(30)
+      : skip,
+    // Van checks with new damage or not the planned van, not followed up yet (last two weeks).
+    wants("vanCheck")
+      ? supabase
+          .from("van_checks")
+          .select(
+            "id, plate, matched, damage, damage_note, started_at, completed_at, driver:drivers(full_name), planned:vehicles!van_checks_planned_vehicle_id_fkey(plate)",
+          )
+          .is("handled_at", null)
+          .or("damage.is.true,matched.is.false")
+          .gte("day", addDays(today, -14))
+          .order("started_at", { ascending: false })
           .limit(30)
       : skip,
   ]);
@@ -271,6 +286,44 @@ export async function shellContext(): Promise<ShellData> {
       at: s.submitted_at,
       tone: "info",
     });
+  }
+
+  for (const c of (vanChecks.data ?? []) as unknown as {
+    id: string;
+    plate: string;
+    matched: boolean;
+    damage: boolean | null;
+    damage_note: string | null;
+    started_at: string;
+    completed_at: string | null;
+    driver: { full_name: string } | null;
+    planned: { plate: string } | null;
+  }[]) {
+    const name = one(c.driver)?.full_name ?? common.aDriver;
+    const planned = one(c.planned)?.plate ?? null;
+    const plate = showPlate(c.plate);
+    list.push(
+      c.damage
+        ? {
+            // A new key once damage is reported, so it shows as unread even if the wrong-van alert was read.
+            key: `van:${c.id}:damage`,
+            kind: "vanCheck",
+            title: t.vanDamage(plate),
+            body: t.vanDamageBody(name, c.damage_note),
+            href: "/fleet?tab=checks&focus=action",
+            at: c.completed_at ?? c.started_at,
+            tone: "crit",
+          }
+        : {
+            key: `van:${c.id}:other`,
+            kind: "vanCheck",
+            title: t.vanOther(plate),
+            body: t.vanOtherBody(name, planned ? showPlate(planned) : null),
+            href: "/fleet?tab=checks&focus=action",
+            at: c.started_at,
+            tone: "warn",
+          },
+    );
   }
 
   // Newest first; nothing dated in the future.

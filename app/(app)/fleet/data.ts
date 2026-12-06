@@ -78,6 +78,8 @@ export async function loadFleet(): Promise<FleetData> {
     damage: boolean | null;
     damage_note: string | null;
     completed_at: string | null;
+    handled_at: string | null;
+    handled_by: string | null;
     driver: One<{ id: string; full_name: string }>;
     planned: One<{ plate: string }>;
     shift: One<{ route: string | null; depot: One<{ city: string; partner: One<{ name: string }> }> }>;
@@ -121,7 +123,7 @@ export async function loadFleet(): Promise<FleetData> {
         supabase
           .from("van_checks")
           .select(
-            "id, day, plate, method, matched, photos, damage, damage_note, completed_at, driver:drivers(id, full_name), planned:vehicles!van_checks_planned_vehicle_id_fkey(plate), shift:plan_shifts(route, depot:depots(city, partner:partners(name))), clock:shift_clocks(clock_in_at, clock_out_at, break_minutes)",
+            "id, day, plate, method, matched, photos, damage, damage_note, completed_at, handled_at, handled_by, driver:drivers(id, full_name), planned:vehicles!van_checks_planned_vehicle_id_fkey(plate), shift:plan_shifts(route, depot:depots(city, partner:partners(name))), clock:shift_clocks(clock_in_at, clock_out_at, break_minutes)",
           )
           .gte("day", since)
           .order("day", { ascending: false })
@@ -225,6 +227,8 @@ export async function loadFleet(): Promise<FleetData> {
       completed: Boolean(c.completed_at),
       clockIn: clock?.clock_in_at ?? null,
       clockOut: clock?.clock_out_at ?? null,
+      handledAt: c.handled_at,
+      handledBy: c.handled_by,
     };
   });
 

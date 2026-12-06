@@ -410,6 +410,20 @@ export const TABLES = {
     },
   },
 
+  payroll_periods: {
+    noun: "payrollPeriod",
+    idKind: "uuid",
+    area: "payroll",
+    fields: {
+      employer: text(80, { required: true }),
+      adp_client_number: text(40),
+      starts_on: date({ required: true }),
+      ends_on: date({ required: true, notBefore: "starts_on" }),
+      status: select(["Open", "Exported", "Closed"]),
+    },
+    cascades: [rel("payroll_lines", "period_id", "payrollLine")],
+  },
+
   team_members: {
     noun: "teamMember",
     idKind: "uuid",

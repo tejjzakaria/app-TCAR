@@ -6,18 +6,22 @@
  */
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { EmptyAction } from "@/components/EmptyState";
 import { ICONS } from "@/components/Icon";
 import { Chip, ClearButton, DataTable, DriverLink, Mono, Toolbar, dateCell, type Column } from "@/components/ListKit";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
+import { may } from "@/lib/access";
 import { F } from "@/lib/fonts";
-import { useT } from "@/lib/i18n/client";
+import { useFormat, useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
+import { todayIso } from "@/lib/dates";
+import { useShell } from "@/lib/shell-store";
+import { toast } from "@/lib/toast";
 import { nlClock, showPlate } from "@/lib/van-check";
-import { vanCheckPhotos, type CheckPhoto } from "./actions";
+import { markVanCheckHandled, vanCheckPhotos, type CheckPhoto } from "./actions";
 
 export type VanCheck = {
   id: string;
@@ -36,21 +40,42 @@ export type VanCheck = {
   completed: boolean;
   clockIn: string | null;
   clockOut: string | null;
+  /** When the office followed up a damage or wrong-van report, and who. */
+  handledAt: string | null;
+  handledBy: string | null;
 };
 
-type Focus = "all" | "damage" | "other" | "open";
+export type Focus = "all" | "action" | "damage" | "other" | "open";
+
+/** New damage or not the planned van: someone in the office should follow it up. */
+export const needsFollowUp = (c: Pick<VanCheck, "damage" | "matched">) => c.damage === true || !c.matched;
 
 /** The Fleet page's "Van checks" tab: what drivers checked before their shift. */
-export function VanChecksTable({ checks }: { checks: VanCheck[] }) {
+export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCheck[]; initialFocus?: Focus }) {
   const t = useT("fleet");
   const tk = t.checks;
+  const f = useFormat();
+  const me = useShell()?.user;
+  const canHandle = !!me && may(me, "fleet", 2);
   const [q, setQ] = useState("");
-  const [focus, setFocus] = useState<Focus>("all");
+  const [focus, setFocus] = useState<Focus>(initialFocus);
   const [open, setOpen] = useState<VanCheck | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  const handle = (c: VanCheck, handled: boolean) => {
+    setBusy(c.id);
+    startTransition(async () => {
+      const r = await markVanCheckHandled(c.id, handled).catch(() => ({ ok: false }));
+      setBusy(null);
+      if (!r.ok) toast({ tone: "crit", text: tk.handleFailed });
+    });
+  };
 
   const rows = checks.filter(
     (c) =>
       (focus === "all" ||
+        (focus === "action" && needsFollowUp(c) && !c.handledAt) ||
         (focus === "damage" && c.damage) ||
         (focus === "other" && !c.matched) ||
         (focus === "open" && !c.completed)) &&
@@ -133,6 +158,57 @@ export function VanChecksTable({ checks }: { checks: VanCheck[] }) {
           <span style={{ color: "var(--muted)" }}>{tk.notClocked}</span>
         ),
     },
+    {
+      label: tk.cols.followUp,
+      render: (c) => {
+        if (!needsFollowUp(c)) return <span style={{ color: "var(--muted)" }}>{tk.nothingToDo}</span>;
+        if (c.handledAt) {
+          return (
+            <span style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 12, color: "var(--text2)" }}>
+              <span>
+                <Chip tone="ok">{tk.handled(f.dayMonth(todayIso(new Date(c.handledAt))), null)}</Chip>
+              </span>
+              <span style={{ color: "var(--muted)", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                {c.handledBy}
+                {canHandle && (
+                  <button
+                    type="button"
+                    onClick={() => handle(c, false)}
+                    disabled={busy === c.id}
+                    style={{ border: 0, padding: 0, background: "transparent", color: "var(--green)", font: `600 12px ${F.body}`, cursor: "pointer" }}
+                  >
+                    {tk.undoHandled}
+                  </button>
+                )}
+              </span>
+            </span>
+          );
+        }
+        return canHandle ? (
+          <button
+            type="button"
+            onClick={() => handle(c, true)}
+            disabled={busy === c.id}
+            style={{
+              height: 32,
+              padding: "0 12px",
+              borderRadius: 10,
+              border: 0,
+              background: "var(--btn)",
+              color: "#fff",
+              font: `600 13px ${F.body}`,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+              opacity: busy === c.id ? 0.6 : 1,
+            }}
+          >
+            {tk.markHandled}
+          </button>
+        ) : (
+          <Chip tone="warn">{tk.focus.action}</Chip>
+        );
+      },
+    },
   ];
 
   return (
@@ -147,6 +223,7 @@ export function VanChecksTable({ checks }: { checks: VanCheck[] }) {
           onChange={(v) => setFocus(v as Focus)}
           options={[
             { value: "all", label: tk.focus.all },
+            { value: "action", label: tk.focus.action },
             { value: "damage", label: tk.focus.damage },
             { value: "other", label: tk.focus.other },
             { value: "open", label: tk.focus.open },
@@ -174,7 +251,7 @@ export function VanChecksTable({ checks }: { checks: VanCheck[] }) {
         </Link>
       </Toolbar>
       <DataTable
-        minWidth={1000}
+        minWidth={1140}
         columns={columns}
         rows={pageRows}
         rowKey={(c) => c.id}

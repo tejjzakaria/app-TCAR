@@ -8,9 +8,10 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
-import { decryptPii } from "@/lib/crypto/pii";
+import { decryptPii, encryptPii, last4 } from "@/lib/crypto/pii";
 import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
+import { isIban } from "@/lib/validate";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FIELDS = { bsn: "bsn_enc", iban: "iban_enc", id_number: "id_number_enc" } as const;
@@ -43,6 +44,30 @@ export async function revealPrivateField(driverId: string, field: PrivateField):
   } catch {
     return { ok: false, error: t.decryptFailed };
   }
+}
+
+export type IbanResult = { ok: true; last4: string } | { ok: false; error: string };
+
+/**
+ * Sets or replaces a driver's bank account (IBAN), for people allowed to edit
+ * private details. Stored encrypted, with the last four characters for display.
+ */
+export async function changeIban(driverId: string, iban: string): Promise<IbanResult> {
+  const [{ supabase, allowed }, { private: t }] = await Promise.all([requireAccess("private", 2), getT("driver")]);
+  if (!allowed) return { ok: false, error: t.ibanNotAllowed };
+  if (typeof driverId !== "string" || !UUID.test(driverId)) return { ok: false, error: t.ibanFailed };
+  const value = typeof iban === "string" ? iban.replace(/[\s.-]/g, "").toUpperCase() : "";
+  if (!isIban(value)) return { ok: false, error: t.ibanBad };
+
+  const { error } = await supabase
+    .from("driver_private")
+    .upsert(
+      { driver_id: driverId, iban_enc: encryptPii(value), iban_last4: last4(value), updated_at: new Date().toISOString() },
+      { onConflict: "driver_id" },
+    );
+  if (error) return { ok: false, error: error.code === "42501" ? t.ibanNotAllowed : t.ibanFailed };
+  refresh();
+  return { ok: true, last4: last4(value) };
 }
 
 export type FlagResult = { ok: true } | { ok: false; error: string };

@@ -8,7 +8,7 @@
 
 import type { Permissions } from "@/lib/access";
 
-export type NotificationKind = "doc" | "application" | "shift" | "invoice" | "flags" | "sick" | "docSent";
+export type NotificationKind = "doc" | "application" | "shift" | "invoice" | "flags" | "sick" | "docSent" | "vanCheck";
 
 export type AppNotification = {
   /** Stable while the thing it is about stays the same, e.g. "doc:<id>:2026-12-31". */

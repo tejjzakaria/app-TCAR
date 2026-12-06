@@ -26,6 +26,7 @@ const nl: typeof en = {
     "/partner-work": "Partnerwerk",
     "/invoicing": "Facturatie",
     "/deductions": "Inhoudingen",
+    "/payroll": "Salaris",
     "/bank": "Bank",
     "/logs": "Logboek",
     "/settings": "Instellingen",
@@ -71,7 +72,7 @@ const nl: typeof en = {
   markUnreadOf: (title) => `Markeren als ongelezen: ${title}`,
   cantSaveRead: "Gelezen en ongelezen kunnen nog niet worden opgeslagen.",
   updatesEvery: "Wordt elke twee minuten bijgewerkt.",
-  kinds: { doc: "Documenten", application: "Sollicitaties", shift: "Diensten", invoice: "Facturen", flags: "Controlemeldingen", sick: "Ziek", docSent: "Van chauffeur" },
+  kinds: { doc: "Documenten", application: "Sollicitaties", shift: "Diensten", invoice: "Facturen", flags: "Controlemeldingen", sick: "Ziek", docSent: "Van chauffeur", vanCheck: "Buschecks" },
   dismiss: "Sluiten",
 };
 

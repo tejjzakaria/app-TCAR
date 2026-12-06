@@ -6,6 +6,7 @@
  * Phone: +31682057991
  */
 
+import { revalidatePath } from "next/cache";
 import { requireAccess } from "@/lib/supabase/server";
 import { PHOTO_KINDS } from "@/lib/van-check";
 
@@ -36,4 +37,21 @@ export async function vanCheckPhotos(checkId: string): Promise<{ ok: true; photo
       takenAt: photos[k]?.taken_at ?? null,
     })),
   };
+}
+
+/**
+ * Marks a van check's damage or wrong-van report as handled (or not, to undo).
+ * Fleet "Edit" only; the database lets them change just these two columns.
+ */
+export async function markVanCheckHandled(checkId: string, handled = true): Promise<{ ok: boolean }> {
+  const { supabase, user, allowed } = await requireAccess("fleet", 2);
+  if (!allowed || typeof checkId !== "string" || !/^[0-9a-f-]{36}$/i.test(checkId)) return { ok: false };
+  const { data, error } = await supabase
+    .from("van_checks")
+    .update(handled ? { handled_at: new Date().toISOString(), handled_by: user.email } : { handled_at: null, handled_by: null })
+    .eq("id", checkId)
+    .select("id");
+  if (error || !data?.length) return { ok: false };
+  revalidatePath("/fleet");
+  return { ok: true };
 }

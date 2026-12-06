@@ -30,6 +30,7 @@ import en_hours from "./en/hours";
 import en_partnerWork from "./en/partnerWork";
 import en_invoicing from "./en/invoicing";
 import en_deductions from "./en/deductions";
+import en_payroll from "./en/payroll";
 import en_bank from "./en/bank";
 import en_logs from "./en/logs";
 import en_settings from "./en/settings";
@@ -61,6 +62,7 @@ import nl_hours from "./nl/hours";
 import nl_partnerWork from "./nl/partnerWork";
 import nl_invoicing from "./nl/invoicing";
 import nl_deductions from "./nl/deductions";
+import nl_payroll from "./nl/payroll";
 import nl_bank from "./nl/bank";
 import nl_logs from "./nl/logs";
 import nl_settings from "./nl/settings";
@@ -101,6 +103,7 @@ export const MESSAGES = {
     partnerWork: en_partnerWork,
     invoicing: en_invoicing,
     deductions: en_deductions,
+    payroll: en_payroll,
     bank: en_bank,
     logs: en_logs,
     settings: en_settings,
@@ -134,6 +137,7 @@ export const MESSAGES = {
     partnerWork: nl_partnerWork,
     invoicing: nl_invoicing,
     deductions: nl_deductions,
+    payroll: nl_payroll,
     bank: nl_bank,
     logs: nl_logs,
     settings: nl_settings,

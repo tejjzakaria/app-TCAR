@@ -101,7 +101,7 @@ const nl: typeof en = {
     searchLabel: "Zoek buschecks",
     searchPlaceholder: "Kenteken, chauffeur, route…",
     show: "Tonen",
-    focus: { all: "Alle checks", damage: "Nieuwe schade", other: "Niet de ingeplande bus", open: "Niet afgerond" },
+    focus: { all: "Alle checks", action: "Opvolgen", damage: "Nieuwe schade", other: "Niet de ingeplande bus", open: "Niet afgerond" },
     stickers: "QR-stickers",
     stickersHint: "Print een QR-sticker voor elke bus. Chauffeurs scannen die om hun buscheck te starten.",
     cols: {
@@ -112,6 +112,7 @@ const nl: typeof en = {
       photos: "Foto's",
       damage: "Schade",
       clock: "Geklokt",
+      followUp: "Opvolging",
     },
     planned: (plate) => `Ingepland: ${plate}`,
     notPlanned: "Niet de ingeplande bus",
@@ -142,6 +143,11 @@ const nl: typeof en = {
     noMatchTitle: "Geen buschecks gevonden",
     tryAnother: "Probeer een andere zoekopdracht, of wis de filters.",
     last: "Laatste 60 dagen.",
+    markHandled: "Afgehandeld",
+    undoHandled: "Ongedaan maken",
+    handled: (when, who) => `Afgehandeld · ${when}${who ? ` · ${who}` : ""}`,
+    handleFailed: "Opslaan lukte niet. Probeer opnieuw.",
+    nothingToDo: "—",
   },
 };
 

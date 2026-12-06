@@ -106,7 +106,7 @@ const en = {
     searchLabel: "Search van checks",
     searchPlaceholder: "Plate, driver, route…",
     show: "Show",
-    focus: { all: "All checks", damage: "New damage", other: "Not the planned van", open: "Not finished" },
+    focus: { all: "All checks", action: "Needs follow-up", damage: "New damage", other: "Not the planned van", open: "Not finished" },
     stickers: "QR stickers",
     stickersHint: "Print a QR sticker for each van. Drivers scan it to start their van check.",
     cols: {
@@ -117,6 +117,7 @@ const en = {
       photos: "Photos",
       damage: "Damage",
       clock: "Clocked",
+      followUp: "Follow-up",
     },
     /** "Planned: V-123-AB" */
     planned: (plate: string) => `Planned: ${plate}`,
@@ -150,6 +151,12 @@ const en = {
     noMatchTitle: "No van checks match",
     tryAnother: "Try another search, or clear the filters.",
     last: "Last 60 days.",
+    markHandled: "Mark handled",
+    undoHandled: "Undo",
+    /** "Handled · 7 Dec · anna@teamcargo.nl" */
+    handled: (when: string, who: string | null) => `Handled · ${when}${who ? ` · ${who}` : ""}`,
+    handleFailed: "Could not save. Try again.",
+    nothingToDo: "—",
   },
 };
 

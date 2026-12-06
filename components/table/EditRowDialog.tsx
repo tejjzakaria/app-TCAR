@@ -19,15 +19,21 @@ const NONE = "__none__";
 
 export type EditField = { key: string; def: FieldDef; value: FieldValue };
 
-/** Edit every editable field of a row at once (the ⋯ menu's Edit). */
+/** Edit every editable field of a row at once (the ⋯ menu's Edit). Also adds a new row, with submitAll. */
 export function EditRowDialog({
   title,
   fields,
   onSave,
   onClose,
+  submitAll = false,
+  submitLabel,
 }: {
   title: string;
   fields: EditField[];
+  /** Send every field, changed or not (for adding a row from suggested values). */
+  submitAll?: boolean;
+  /** The save button's label, e.g. "Add"; default "Save changes". */
+  submitLabel?: string;
   /** Resolves to an error (and the field it is about), or null when saved. */
   onSave: (patch: Record<string, FieldValue>) => Promise<{ error: string; field?: string } | null>;
   onClose: () => void;
@@ -53,7 +59,7 @@ export function EditRowDialog({
       const parsed = parseField(f.def, draft[f.key], t);
       if (!parsed.ok) return setError({ error: parsed.error, field: f.key });
       const before = f.value ?? null;
-      if (parsed.value !== before && !(typeof before === "number" && Number(parsed.value) === before)) patch[f.key] = parsed.value;
+      if (submitAll || (parsed.value !== before && !(typeof before === "number" && Number(parsed.value) === before))) patch[f.key] = parsed.value;
     }
     if (!Object.keys(patch).length) return onClose();
     setBusy(true);
@@ -237,7 +243,7 @@ export function EditRowDialog({
               opacity: busy ? 0.6 : 1,
             }}
           >
-            {busy ? tc.saving : tc.saveChanges}
+            {busy ? tc.saving : (submitLabel ?? tc.saveChanges)}
           </button>
         </div>
       </form>

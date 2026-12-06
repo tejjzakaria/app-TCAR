@@ -39,6 +39,7 @@ const nl: typeof en = {
     linkedSystemId: { one: "systeemkoppeling", many: "systeemkoppelingen", this: "deze systeemkoppeling" },
     teamMember: { one: "teamlid", many: "teamleden", this: "dit teamlid" },
     payrollLine: { one: "loonregel", many: "loonregels", this: "deze loonregel" },
+    payrollPeriod: { one: "loonperiode", many: "loonperiodes", this: "deze loonperiode" },
     reviewFlag: { one: "controlemelding", many: "controlemeldingen", this: "deze controlemelding" },
     partnerBadge: { one: "partnerbadge", many: "partnerbadges", this: "deze partnerbadge" },
     rosterDay: { one: "roosterdag", many: "roosterdagen", this: "deze roosterdag" },
@@ -226,6 +227,13 @@ const nl: typeof en = {
     driver_external_ids: {
       external_id: "ID in dat systeem",
     },
+    payroll_periods: {
+      employer: "Werkgever",
+      adp_client_number: "ADP-klantnummer",
+      starts_on: "Begint op",
+      ends_on: "Eindigt op",
+      status: "Status",
+    },
     team_members: {
       full_name: "Naam",
       active: "Actief",
@@ -238,6 +246,7 @@ const nl: typeof en = {
     partners: "Plaatsingen, aanvragen, roosterdagen en urenstaten bij de depots worden met de depots verwijderd.",
     partner_statements: "De geüploade pdf wordt ook verwijderd.",
     team_members: "Ze kunnen niet meer inloggen op het portaal.",
+    payroll_periods: "Chauffeurs zien deze weken dan niet meer als uitbetaald.",
   },
 
   patterns: {

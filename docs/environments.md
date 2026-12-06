@@ -218,6 +218,18 @@ curl -s -X POST https://<ref>.supabase.co/functions/v1/push-send -H 'Content-Typ
 | Migration `20261207090000_driver_push` | ✅ 2026-12-06 | ✅ 2026-12-06 |
 | Edge Function `push-send` (deployed and run once) | ✅ 2026-12-06 | ✅ 2026-12-06 |
 
+### Driver app ↔ portal links
+
+What the driver app showed that the office could not act on, and what the office did that never reached the app:
+- **Hours:** weekly timesheets count in the driver app, with the portal's Hours rule: a driver and depot with a timesheet for a week keeps the timesheet only, so its shifts are not counted twice. Approving a timesheet sends the same "hours approved" notification as shifts.
+- **Payroll** (new page, area Payroll): payroll periods with their status. A period that is **Exported** or **Closed** makes the driver app show the weeks that end in it as "Paid". `exported_at` is filled in by the database when a period leaves Open, and cleared when it is opened again. Adding needs Payroll "Edit"; deleting "Edit + delete".
+- **Van checks:** new damage or not the planned van shows in the bell (Fleet "Edit", last two weeks) until someone clicks **Mark handled** on **Fleet → Van checks** (filter "Needs follow-up"). `handled_at` and `handled_by` are the only columns the office may change.
+- **Bank account:** people who may edit private details can add or change a driver's IBAN on the driver page. It is stored encrypted; the audit log records the change without the number.
+
+| | Staging | Production |
+| --- | --- | --- |
+| Migration `20261207120000_driver_portal_links` | ✅ 2026-12-07 | ✅ 2026-12-07 |
+
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
 - A trigger on `team_members` refuses a team member whose email belongs to a driver login.

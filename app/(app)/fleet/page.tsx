@@ -17,16 +17,20 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("pages")).app.fleet.heading };
 }
 
-export default function FleetPage() {
+export default function FleetPage({ searchParams }: PageProps<"/fleet">) {
   return (
     <Suspense fallback={<PageSkeleton page="fleet" tiles={4} />}>
       <AreaGate area="fleet" page="fleet" icon={ICONS.fleet}>
-        <FleetLoader />
+        <FleetLoader searchParams={searchParams} />
       </AreaGate>
     </Suspense>
   );
 }
 
-async function FleetLoader() {
-  return <FleetView {...await loadFleet()} />;
+/** ?tab=checks&focus=action opens the van checks that need follow-up (the bell links there). */
+async function FleetLoader({ searchParams }: { searchParams: PageProps<"/fleet">["searchParams"] }) {
+  const [data, params] = await Promise.all([loadFleet(), searchParams]);
+  const checks = params.tab === "checks";
+  const focus = checks && params.focus === "action" ? "action" : undefined;
+  return <FleetView key={checks ? `checks-${focus ?? "all"}` : "fleet"} {...data} initialTab={checks ? "checks" : undefined} initialFocus={focus} />;
 }

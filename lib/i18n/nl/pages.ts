@@ -23,6 +23,7 @@ const nl: typeof en = {
     partnerWork: { eyebrow: "ADMINISTRATIE", heading: "Partnerwerk" },
     invoicing: { eyebrow: "ADMINISTRATIE", heading: "Facturatie" },
     deductions: { eyebrow: "ADMINISTRATIE", heading: "Inhoudingen" },
+    payroll: { eyebrow: "ADMINISTRATIE", heading: "Salaris" },
     bank: { eyebrow: "ADMINISTRATIE", heading: "Bank" },
     logs: { eyebrow: "INZICHTEN", heading: "Logboek" },
     settings: { eyebrow: "ACCOUNT", heading: "Instellingen" },

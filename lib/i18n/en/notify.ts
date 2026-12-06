@@ -35,6 +35,14 @@ const en = {
   sickBack: { unsure: "not sure", next_day: "the next day", days: "in 2–3 days", week: "next week" } as Record<string, string>,
   docSent: (type: string) => `${type} sent for review`,
   docSentBody: (driver: string) => `${driver} photographed it in the driver app`,
+  /** "New damage on V-482-TK" */
+  vanDamage: (plate: string) => `New damage on ${plate}`,
+  /** "Ahmed Bakker · Scratch on the left door" */
+  vanDamageBody: (driver: string, note: string | null) => (note ? `${driver} · ${note}` : `${driver} reported it in the van check`),
+  /** "Not the planned van: V-482-TK" */
+  vanOther: (plate: string) => `Not the planned van: ${plate}`,
+  /** "Ahmed Bakker · planned: V-123-AB" */
+  vanOtherBody: (driver: string, planned: string | null) => (planned ? `${driver} · planned: ${planned}` : `${driver} · no van was planned`),
 };
 
 export default en;

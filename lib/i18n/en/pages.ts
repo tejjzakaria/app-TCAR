@@ -24,6 +24,7 @@ const en = {
     partnerWork: { eyebrow: "ADMIN", heading: "Partner work" },
     invoicing: { eyebrow: "ADMIN", heading: "Invoicing" },
     deductions: { eyebrow: "ADMIN", heading: "Deductions" },
+    payroll: { eyebrow: "ADMIN", heading: "Payroll" },
     bank: { eyebrow: "ADMIN", heading: "Bank" },
     logs: { eyebrow: "INSIGHTS", heading: "Logs" },
     settings: { eyebrow: "ACCOUNT", heading: "Settings" },

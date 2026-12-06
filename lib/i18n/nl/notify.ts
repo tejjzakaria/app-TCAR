@@ -32,6 +32,10 @@ const nl: typeof en = {
   sickBack: { unsure: "weet nog niet", next_day: "de dag erna", days: "over 2–3 dagen", week: "volgende week" },
   docSent: (type) => `${type} verstuurd ter controle`,
   docSentBody: (driver) => `${driver} heeft hem gefotografeerd in de chauffeursapp`,
+  vanDamage: (plate) => `Nieuwe schade aan ${plate}`,
+  vanDamageBody: (driver, note) => (note ? `${driver} · ${note}` : `${driver} meldde het bij de buscheck`),
+  vanOther: (plate) => `Niet de ingeplande bus: ${plate}`,
+  vanOtherBody: (driver, planned) => (planned ? `${driver} · ingepland: ${planned}` : `${driver} · er was geen bus ingepland`),
 };
 
 export default nl;

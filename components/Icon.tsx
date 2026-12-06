@@ -47,6 +47,7 @@ export const ICONS = {
   route: "M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 15V9a4 4 0 0 1 4-4h6M18 9v6a4 4 0 0 1-4 4H8",
   deductions: "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
   leave: "M12 3v18M5 8a7 7 0 0 1 14 0zM9 21h6",
+  payroll: "M3 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3zM3 7l12-4v4M16.5 14h.01",
   bank: "M3 21h18M3 10h18M5 6l7-3 7 3M6 10v8M10 10v8M14 10v8M18 10v8",
   arrowRight: "M5 12h14M13 6l6 6-6 6",
   plus: "M12 5v14M5 12h14",

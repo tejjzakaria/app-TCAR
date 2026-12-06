@@ -80,6 +80,7 @@ const GROUPS: { label: keyof Messages<"nav">["groups"]; items: Item[]; pinned?: 
       { href: "/partner-work", d: ICONS.route, area: "partner_work" },
       { href: "/invoicing", d: ICONS.invoicing, area: "invoicing" },
       { href: "/deductions", d: ICONS.deductions, area: "deductions" },
+      { href: "/payroll", d: ICONS.payroll, area: "payroll" },
       { href: "/bank", d: ICONS.bank, area: "bank" },
     ],
   },

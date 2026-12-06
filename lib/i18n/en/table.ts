@@ -43,6 +43,7 @@ const en = {
     linkedSystemId: { one: "linked system id", many: "linked system ids", this: "this linked system id" },
     teamMember: { one: "team member", many: "team members", this: "this team member" },
     payrollLine: { one: "payroll line", many: "payroll lines", this: "this payroll line" },
+    payrollPeriod: { one: "payroll period", many: "payroll periods", this: "this payroll period" },
     reviewFlag: { one: "review flag", many: "review flags", this: "this review flag" },
     partnerBadge: { one: "partner badge", many: "partner badges", this: "this partner badge" },
     rosterDay: { one: "roster day", many: "roster days", this: "this roster day" },
@@ -231,6 +232,13 @@ const en = {
     driver_external_ids: {
       external_id: "Id in that system",
     },
+    payroll_periods: {
+      employer: "Employer",
+      adp_client_number: "ADP client number",
+      starts_on: "Starts on",
+      ends_on: "Ends on",
+      status: "Status",
+    },
     team_members: {
       full_name: "Name",
       active: "Active",
@@ -244,6 +252,7 @@ const en = {
     partners: "Placements, requests, roster days and timesheets at its depots are deleted with the depots.",
     partner_statements: "The uploaded PDF is deleted too.",
     team_members: "They can no longer sign in to the portal.",
+    payroll_periods: "Drivers no longer see these weeks as paid.",
   },
 
   /** Shown when a text field does not match its pattern. */

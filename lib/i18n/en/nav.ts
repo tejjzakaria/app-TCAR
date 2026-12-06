@@ -26,6 +26,7 @@ const en = {
     "/partner-work": "Partner work",
     "/invoicing": "Invoicing",
     "/deductions": "Deductions",
+    "/payroll": "Payroll",
     "/bank": "Bank",
     "/logs": "Logs",
     "/settings": "Settings",
@@ -74,7 +75,7 @@ const en = {
   markUnreadOf: (title: string) => `Mark as unread: ${title}`,
   cantSaveRead: "Read and unread can’t be saved yet.",
   updatesEvery: "Updates every two minutes.",
-  kinds: { doc: "Documents", application: "Applications", shift: "Shifts", invoice: "Invoices", flags: "Review flags", sick: "Sick", docSent: "Sent by driver" },
+  kinds: { doc: "Documents", application: "Applications", shift: "Shifts", invoice: "Invoices", flags: "Review flags", sick: "Sick", docSent: "Sent by driver", vanCheck: "Van checks" },
   // Toasts
   dismiss: "Dismiss",
 };

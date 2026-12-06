@@ -19,9 +19,12 @@ import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
+import { may } from "@/lib/access";
+import { useShell } from "@/lib/shell-store";
 import type { FieldValue } from "@/lib/tables/types";
 import { resolveFlag, revealPrivateField, type PrivateField } from "../actions";
 import { AppAccess, type AppAccessState } from "./app-access";
+import { IbanDialog } from "./iban-dialog";
 import type { DocLevel, DriverFlag, FlagKind, Status } from "../view";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -875,11 +878,39 @@ function PrivateCard({ driverId, priv }: { driverId: string; priv: Profile["priv
   const t = td.private;
   const f = useFormat();
   const range = makeRange(td, f);
+  const me = useShell()?.user;
+  const canEditIban = !!me && may(me, "private", 2);
+  const [ibanOpen, setIbanOpen] = useState(false);
+  const linkBtn = { border: 0, padding: 0, background: "transparent", color: "var(--green)", font: `600 12px ${F.body}`, cursor: "pointer" } as const;
+  const ibanCell = priv?.ibanLast4 ? (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <Reveal key={`iban-${priv.ibanLast4}`} driverId={driverId} field="iban" last4={priv.ibanLast4} />
+      {canEditIban && (
+        <button type="button" onClick={() => setIbanOpen(true)} style={linkBtn}>
+          {t.changeIban}
+        </button>
+      )}
+    </span>
+  ) : canEditIban ? (
+    <button type="button" onClick={() => setIbanOpen(true)} style={linkBtn}>
+      {t.addIban}
+    </button>
+  ) : null;
   return (
     <Card title={t.title} wide>
       <div style={{ fontSize: 12, color: "var(--muted)", marginTop: -4 }}>{t.intro}</div>
+      {ibanOpen && <IbanDialog driverId={driverId} onClose={() => setIbanOpen(false)} />}
       {!priv ? (
-        <Nothing>{t.none}</Nothing>
+        <>
+          <Nothing>{t.none}</Nothing>
+          {canEditIban && (
+            <div>
+              <button type="button" onClick={() => setIbanOpen(true)} style={{ ...linkBtn, fontSize: 13 }}>
+                {t.addIban}
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <Facts
           rows={[
@@ -888,7 +919,7 @@ function PrivateCard({ driverId, priv }: { driverId: string; priv: Profile["priv
             [t.address, priv.address],
             [t.privateEmail, priv.privateEmail],
             ["BSN", priv.bsnLast4 ? <Reveal key="bsn" driverId={driverId} field="bsn" last4={priv.bsnLast4} /> : null],
-            ["IBAN", priv.ibanLast4 ? <Reveal key="iban" driverId={driverId} field="iban" last4={priv.ibanLast4} /> : null],
+            ["IBAN", ibanCell],
             [priv.idType ?? t.id, priv.idLast4 ? <Reveal key="id" driverId={driverId} field="id_number" last4={priv.idLast4} /> : null],
             [t.idValidUntil, priv.idExpiresOn ? f.date(priv.idExpiresOn) : null],
             [

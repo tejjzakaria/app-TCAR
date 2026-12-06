@@ -30,7 +30,7 @@ import { eur } from "@/lib/dates";
 import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import type { FieldValue } from "@/lib/tables/types";
-import { VanChecksTable, type VanCheck } from "./van-checks";
+import { VanChecksTable, type Focus as CheckFocus, type VanCheck } from "./van-checks";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
 
@@ -111,10 +111,17 @@ const options = (values: (string | null)[], all: string) => [
 
 // ── View ──────────────────────────────────────────────────────────────────
 
-export function FleetView({ vehicles, assignments, fuelCards, vanChecks }: FleetData) {
+export function FleetView({
+  vehicles,
+  assignments,
+  fuelCards,
+  vanChecks,
+  initialTab = "vehicles",
+  initialFocus,
+}: FleetData & { initialTab?: TabId; initialFocus?: CheckFocus }) {
   const t = useT("fleet");
   const page = useT("pages").app.fleet;
-  const [tab, setTab] = useState<TabId>("vehicles");
+  const [tab, setTab] = useState<TabId>(initialTab);
   const active = vehicles.filter((v) => v.status === "Active");
   const deadlines = active.filter(
     (v) => v.apkState === "expired" || v.apkState === "soon" || v.rvvState === "expired" || v.rvvState === "soon",
@@ -163,7 +170,7 @@ export function FleetView({ vehicles, assignments, fuelCards, vanChecks }: Fleet
       {tab === "vehicles" && <VehiclesTable vehicles={vehicles} focus={vehicleFocus} setFocus={setVehicleFocus} />}
       {tab === "assignments" && <AssignmentsTable assignments={assignments} />}
       {tab === "cards" && <CardsTable cards={fuelCards} />}
-      {tab === "checks" && <VanChecksTable checks={vanChecks} />}
+      {tab === "checks" && <VanChecksTable checks={vanChecks} initialFocus={initialFocus} />}
     </>
   );
 }
