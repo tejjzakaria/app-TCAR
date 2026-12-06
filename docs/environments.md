@@ -7,7 +7,7 @@ The portal has two Supabase projects. They share **schema only, never data**.
 | Environment | Supabase project | App runs on | Supabase URL and key come from |
 | --- | --- | --- | --- |
 | Local dev | **staging** (`qspyaliwswkbxjhjpkry`) | `npm run dev` on :3000 | `.env.local` (never committed) |
-| Staging | **staging** (`qspyaliwswkbxjhjpkry`) | Vercel Preview deployments | Vercel → Settings → Environment Variables → **Preview** |
+| Staging | **staging** (`qspyaliwswkbxjhjpkry`) | https://app-tcar-staging.vercel.app (the `staging` git branch) | Vercel → Settings → Environment Variables → **Preview, branch `staging`** |
 | Production | **production** (`yvfuiebivlmnlaupfgyj`) | Vercel Production deployment | Vercel → Settings → Environment Variables → **Production** |
 
 Staging is the project `app-tcar-staging` (region eu-central-1; production is in eu-west-1). It is a second project on the Free plan, not a Supabase branch: branching needs the Pro plan. A Free project pauses after 7 days without traffic. Restore it from the dashboard (Project → Restore). This keeps the data.
@@ -38,7 +38,7 @@ You do the steps marked 🔑, because they involve accounts or secrets.
    npm run db:migrate -- --project=qspyaliwswkbxjhjpkry --apply
    ```
    This also creates the storage buckets `partner-statements` and `driver-documents` with their policies. On a new project the first migrations add demo rows, and `clean_slate` removes them again. What remains is the company details, the five partner companies and a demo team list with no sign-in accounts.
-3. **Configure auth.** ✅ Partly done on 2026-12-06: Site URL `http://localhost:3000`, redirect URL `http://localhost:3000/**`, sign-ups off, TOTP on. Once the Vercel staging address exists, set it as the Site URL and add its redirect URLs. Go to Authentication → URL Configuration:
+3. **Configure auth.** ✅ Done on 2026-12-06: Site URL `https://app-tcar-staging.vercel.app`, redirect URLs `http://localhost:3000/**`, `https://app-tcar-staging.vercel.app/**` and `https://app-tcar-git-staging-skafandri2.vercel.app/**`, sign-ups off, TOTP on. For reference, the general recipe: Go to Authentication → URL Configuration:
    - Site URL: the staging address, e.g. `https://<staging-alias>.vercel.app`
    - Redirect URLs:
      `http://localhost:3000/**`
@@ -65,7 +65,12 @@ You do the steps marked 🔑, because they involve accounts or secrets.
    ```
    Secrets (Edge Functions → Secrets on the **staging** project): set `LINK_BASE_URL` to the staging address. **Leave the Twilio secrets unset on staging.** Then no text messages go out from staging, and `send-links` fails with an error instead.
 6. 🔑 **Point local dev at staging.** ✅ Done on 2026-12-06. The production values were moved to `.env.prod.local`, which is git-ignored and not loaded by Next.js; keep it for Vercel Production. Copy the staging URL and publishable key into `.env.local`. Generate a new `PII_ENCRYPTION_KEY` for staging (see the command in `.env.example`). Restart `npm run dev`.
-7. **Vercel.** ✅ Live since 2026-12-06 at https://app-tcar.vercel.app (team `skafandri2`, project `app-tcar`, deploys from `main`). As of 2026-12-06 the four variables are set for **Production and Preview** and both point at the **production** Supabase project. So Preview deployments use production data. To give Preview its own staging data, change the Preview values to the staging URL, key and `PII_ENCRYPTION_KEY`, then redeploy.
+7. **Vercel.** ✅ Done on 2026-12-06. Team `skafandri2`, project `app-tcar`.
+   - **Production:** https://app-tcar.vercel.app deploys from `main`. The four variables are set for "Production and Preview" with the **production** values.
+   - **Staging:** https://app-tcar-staging.vercel.app deploys from the `staging` git branch. Three variables override the production values for that branch only (Preview, branch `staging`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `PII_ENCRYPTION_KEY`, all with the **staging** values. `OPENAI_API_KEY` is shared. On 2026-12-06 the built JavaScript was checked: the staging site references only the staging project, and the production site only the production project.
+   - **Other Preview deployments** (any other branch) still get the production values. Don't open preview branches against production data; push to `staging` instead.
+   - **Updating staging:** `git push origin main:staging` (or merge into `staging`). Each new commit on the branch deploys and moves the domain. A commit that Vercel has already built for `main` doesn't deploy again on its own: use Deployments → ⋯ → Create Deployment → `staging`.
+   - **Vercel Authentication:** Vercel puts its own login in front of Preview deployments, the staging domain included, unless it is turned off under Settings → Deployment Protection.
 
    Redeploy after you change any variable.
 
@@ -153,7 +158,7 @@ Drivers sign in with an **email and a password that the office sets**. Nothing i
 | --- | --- | --- |
 | Migrations `20261206140000_driver_app`, `20261206160000_driver_app_password` | ✅ 2026-12-06 | ✅ 2026-12-06 |
 | `invite-driver` function (email + password) | ✅ deployed | ✅ deployed |
-| Site URL | `http://localhost:3000` | `https://app-tcar.vercel.app` (redirects: localhost and `https://app-tcar.vercel.app/**`) |
+| Site URL | `https://app-tcar-staging.vercel.app` | `https://app-tcar.vercel.app` (redirects: localhost and `https://app-tcar.vercel.app/**`) |
 
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
