@@ -1662,7 +1662,17 @@ function RouteRates({
   const t = useT("invoicing").statements;
   if (items.length === 0) return null;
   return (
-    <div style={{ margin: "8px 0 12px", padding: 12, borderRadius: 16, border: "1px solid var(--line)", background: "var(--field)" }}>
+    <div
+      style={{
+        margin: "8px 0 12px",
+        padding: 12,
+        borderRadius: 16,
+        border: "1px solid var(--line)",
+        background: "var(--field)",
+        textAlign: "left",
+        width: "100%",
+      }}
+    >
       <div style={{ marginBottom: 10 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>{t.routeRatesTitle(unit)}</div>
         <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{canEdit ? t.routeRatesSub(unit) : t.sharesReadOnly}</div>
@@ -1687,9 +1697,9 @@ function RouteRates({
                 background: changed ? "var(--tint)" : "var(--sel-row)",
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13, overflowWrap: "anywhere" }}>{k.description}</div>
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px 10px" }}>
+                <div style={{ flex: "1 1 130px", minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 13, overflowWrap: "break-word" }}>{k.description}</div>
                   <div style={{ fontSize: 12, color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
                     {k.perLine ? t.lineCount(it.units) : price ? `${qty(it.units)} × ${price}` : `${t.colQtyTotal} ${qty(it.units)}`}
                   </div>
@@ -1728,7 +1738,9 @@ function RouteRates({
                 </span>
                 <span style={{ fontSize: 11, color: "var(--muted)", flex: "none", width: 52 }}>{k.perLine ? t.perLine : t.perUnit}</span>
               </div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 22 }}>
+              <div
+                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, minHeight: 22 }}
+              >
                 <span style={{ fontSize: 12, color: bad ? "var(--crit)" : "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
                   {bad ? (
                     t.badShare
