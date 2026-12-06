@@ -14,7 +14,7 @@ const nl: typeof en = {
   signIn: {
     pageTitle: "Inloggen",
     kicker: "CHAUFFEURSAPP",
-    title: "Goedemorgen.\nKlaar om te rijden?",
+    title: "Welkom.\nKlaar om te rijden?",
     intro: "Log in met het telefoonnummer dat je aan Team Cargo hebt gegeven. We sturen je een code per sms.",
     phoneLabel: "Telefoonnummer",
     phonePlaceholder: "6 1234 5678",

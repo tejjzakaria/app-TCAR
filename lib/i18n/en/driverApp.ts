@@ -12,7 +12,7 @@ const en = {
   signIn: {
     pageTitle: "Sign in",
     kicker: "DRIVER APP",
-    title: "Good morning.\nReady to roll?",
+    title: "Welcome.\nReady to roll?",
     intro: "Sign in with the phone number you gave Team Cargo. We'll text you a code.",
     phoneLabel: "Phone number",
     phonePlaceholder: "6 1234 5678",
