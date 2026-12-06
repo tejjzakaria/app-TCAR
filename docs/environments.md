@@ -65,9 +65,7 @@ You do the steps marked 🔑, because they involve accounts or secrets.
    ```
    Secrets (Edge Functions → Secrets on the **staging** project): set `LINK_BASE_URL` to the staging address. **Leave the Twilio secrets unset on staging.** Then no text messages go out from staging, and `send-links` fails with an error instead.
 6. 🔑 **Point local dev at staging.** ✅ Done on 2026-12-06. The production values were moved to `.env.prod.local`, which is git-ignored and not loaded by Next.js; keep it for Vercel Production. Copy the staging URL and publishable key into `.env.local`. Generate a new `PII_ENCRYPTION_KEY` for staging (see the command in `.env.example`). Restart `npm run dev`.
-7. 🔑 **Vercel.** Not set up yet as of 2026-12-06, so there is no staging or production deployment. When you create the Vercel project, go to Project → Settings → Environment Variables:
-   - **Production**: the production URL and key, plus the production `PII_ENCRYPTION_KEY` (these should already be set).
-   - **Preview**: the staging URL and key, plus the staging `PII_ENCRYPTION_KEY`. To use one fixed staging URL, scope these to a `staging` git branch and give that branch a domain under Settings → Domains.
+7. **Vercel.** ✅ Live since 2026-12-06 at https://app-tcar.vercel.app (team `skafandri2`, project `app-tcar`, deploys from `main`). As of 2026-12-06 the four variables are set for **Production and Preview** and both point at the **production** Supabase project. So Preview deployments use production data. To give Preview its own staging data, change the Preview values to the staging URL, key and `PII_ENCRYPTION_KEY`, then redeploy.
 
    Redeploy after you change any variable.
 
@@ -105,6 +103,8 @@ The CLI records applied migrations in `supabase_migrations.schema_migrations` in
 
 ### One-time step on production (before its first `db push` or `db:migrate`)
 
+✅ Done on 2026-12-06. Production's schema was first compared object by object with staging (tables, columns, functions, policies, triggers), and the 21 migrations were recorded with the SQL below. `20261206140000_driver_app` was then applied with `db:migrate --production`. Keep the steps for reference.
+
 Production's migrations were pasted into the SQL Editor, so its migration history table is empty. **Do not run either tool on production before fixing that.** Both would run every migration again, including `clean_slate`, which deletes data. `db:migrate` refuses to run while a database has tables but no history. Mark the existing migrations as applied first. This writes only to the history table and does not change the schema. `migration repair` needs port 5432. Where that port is blocked, run the equivalent in the production SQL Editor:
 
 ```sql
@@ -140,6 +140,27 @@ npx supabase@3.5.0 migration list --remote=yvfuiebivlmnlaupfgyj   # all 21 local
 Only list migrations that production really has. Check with `migration list` first.
 
 If you prefer to keep pasting into the SQL Editor for production, that still works. Paste on staging first, then on production. In that case never run `db push` against production.
+
+## Driver app (`/driver`)
+
+Drivers sign in with their phone number and a texted code. They have no email or password. The office invites each driver from the driver's page in the portal: **Driver app → Send invite**. This calls the `invite-driver` Edge Function, which creates a phone-only sign-in account and links it in `driver_logins`.
+
+| | Staging | Production |
+| --- | --- | --- |
+| Migration `20261206140000_driver_app` | ✅ 2026-12-06 | ✅ 2026-12-06 |
+| `invite-driver` function | ✅ deployed | ✅ deployed |
+| `LINK_BASE_URL` secret | not set | `https://app-tcar.vercel.app` |
+| Phone provider | ✅ on | 🔑 needs Twilio (below) |
+| Texts | none: the Send SMS hook `public.staging_send_sms` swallows them | Twilio |
+| Site URL | `http://localhost:3000` | `https://app-tcar.vercel.app` (redirects: localhost and `https://app-tcar.vercel.app/**`) |
+
+**Staging, with no texts.** Authentication → Auth Hooks → Send SMS points at `public.staging_send_sms`. That function does nothing, so no text ever leaves staging. It was created in the SQL Editor and is **not** a migration: never add it to production. To sign in on staging, add a test number under Authentication → Sign In / Providers → Phone → *Test Phone Numbers and OTPs*. Use the form `31600295129=<six digits>`, with no `+`. The number must belong to a driver who has been invited; the demo driver Ciprian Popescu has `+31600295129`. Keep the code out of git.
+
+**Production, 🔑 Twilio.** You paste these yourself:
+1. Authentication → Sign In / Providers → Phone: turn on, provider Twilio, then the Account SID, Auth Token and Messaging Service SID. Save. This is what texts the sign-in codes.
+2. Edge Functions → Secrets: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`. These are optional. With them, `invite-driver` also texts the driver the app link. Without them, the portal shows the link to copy and send yourself.
+
+Until step 1 is done, drivers on production cannot receive a code and so cannot sign in.
 
 ## Demo data on staging
 
