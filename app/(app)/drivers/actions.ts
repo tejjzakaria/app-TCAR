@@ -68,11 +68,9 @@ export async function resolveFlag(flagId: string): Promise<FlagResult> {
   return { ok: true };
 }
 
-export type AppAccessResult =
-  | { ok: true; texted: boolean; phone?: string; url: string | null }
-  | { ok: false; error: string };
+export type AppAccessResult = { ok: true; url: string | null } | { ok: false; error: string };
 
-/** This site's driver app address, for the office to share when no text went out. */
+/** This site's driver app address, for the office to pass on with the login. */
 async function driverAppUrl(): Promise<string | null> {
   const h = await headers();
   const origin = h.get("origin");
@@ -84,25 +82,40 @@ async function driverAppUrl(): Promise<string | null> {
 }
 
 /**
- * Gives a driver access to the driver app (makes their phone sign-in account
- * and texts them the address when texts are set up), or takes it away. The
- * invite-driver Edge Function does the work: the key that makes sign-in
- * accounts stays inside Supabase, and it checks the caller again.
+ * Gives a driver access to the driver app with an email and a password the
+ * office sets (or changes them), or takes the access away. The invite-driver
+ * Edge Function does the work: the key that makes sign-in accounts stays
+ * inside Supabase, and it checks the caller again.
  */
-export async function driverAppAccess(driverId: string, action: "invite" | "revoke"): Promise<AppAccessResult> {
+export async function driverAppAccess(
+  driverId: string,
+  action: "save" | "revoke",
+  login?: { email: string; password: string },
+): Promise<AppAccessResult> {
   const [{ supabase, allowed }, { app: t }] = await Promise.all([requireAccess("drivers", 2), getT("driver")]);
   if (!allowed) return { ok: false, error: t.errors.denied };
-  if (typeof driverId !== "string" || !UUID.test(driverId) || (action !== "invite" && action !== "revoke"))
+  if (typeof driverId !== "string" || !UUID.test(driverId) || (action !== "save" && action !== "revoke"))
     return { ok: false, error: t.errors.unknown };
+  const email = typeof login?.email === "string" ? login.email.trim().toLowerCase() : "";
+  const password = typeof login?.password === "string" ? login.password : "";
+  if (action === "save") {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: t.errors.email };
+    if (password && (password.length < 8 || password.length > 72)) return { ok: false, error: t.errors.weak };
+  }
 
-  const { data, error } = await supabase.functions.invoke("invite-driver", { body: { driverId, action } });
+  const { error } = await supabase.functions.invoke("invite-driver", {
+    body: action === "save" ? { driverId, action, email, password } : { driverId, action },
+  });
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const res = error.context as Response;
       const body = (await res.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
       // The function answers in English; show its common answers in the page's language.
       if (body?.code === "denied" || res.status === 403) return { ok: false, error: t.errors.denied };
-      if (body?.code === "phone") return { ok: false, error: t.errors.phone };
+      if (body?.code === "email") return { ok: false, error: t.errors.email };
+      if (body?.code === "password") return { ok: false, error: t.errors.password };
+      if (body?.code === "weak") return { ok: false, error: t.errors.weak };
+      if (body?.code === "staff") return { ok: false, error: t.errors.staff };
       if (body?.code === "inactive") return { ok: false, error: t.errors.inactive };
       if (body?.code === "taken") return { ok: false, error: t.errors.taken };
       if (body?.code === "setup") return { ok: false, error: t.errors.notDeployed };
@@ -113,6 +126,5 @@ export async function driverAppAccess(driverId: string, action: "invite" | "revo
     return { ok: false, error: t.errors.unreachable };
   }
   refresh();
-  const d = (data ?? {}) as { texted?: boolean; phone?: string };
-  return { ok: true, texted: Boolean(d.texted), phone: d.phone, url: await driverAppUrl() };
+  return { ok: true, url: await driverAppUrl() };
 }

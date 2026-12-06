@@ -6,30 +6,32 @@
 
 // Gives a driver access to the driver app, or takes it away.
 //
-//   action "invite":  makes (or updates) a phone-only sign-in account on the
-//                     driver's number, links it to the driver, and texts them
-//                     the app's address when Twilio is set up.
+//   action "save":    makes the driver's login (email + password), or changes
+//                     its email and/or password. The password is set by the
+//                     office and passed on to the driver; it is never stored
+//                     anywhere but in Supabase Auth.
 //   action "revoke":  unlinks the account and deletes it, which ends every
 //                     session on every phone.
 //
 // Who may call it: a team member with Drivers "edit" who entered their
 // authenticator code (aal2). The checks and the link itself run as the caller
 // (their session, so Row Level Security and the activity log apply). Only
-// making and deleting the account uses the secret key, which Supabase provides
-// inside the function (SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEYS) and
-// which never leaves it.
+// making, changing and deleting the account uses the secret key, which
+// Supabase provides inside the function (SUPABASE_SERVICE_ROLE_KEY or
+// SUPABASE_SECRET_KEYS) and which never leaves it.
 //
-// Secrets (Edge Functions → Secrets), all optional; without them no text goes
-// out and the office shares the address itself:
-//   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM   as for send-links
-//   LINK_BASE_URL                                        the portal's address
+// No email goes out: the account is made already confirmed.
 //
 // Deploy with JWT verification off (the caller is checked below):
 //   supabase functions deploy invite-driver --no-verify-jwt
 
-import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** The same rule as the portal's form: 8 to 72 characters (bcrypt reads 72 bytes at most). */
+const MIN_PASSWORD = 8;
+const MAX_PASSWORD = 72;
 
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -59,70 +61,16 @@ const publicKey = (req: Request) =>
 
 const secretKey = () => Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || fromJsonEnv("SUPABASE_SECRET_KEYS");
 
-/** A phone number in international form (+31612345678), or null. Dutch numbers without a country code get +31. */
-function e164(raw: string | null): string | null {
-  if (!raw) return null;
-  let n = raw.replace(/[\s().-]/g, "");
-  if (n.startsWith("00")) n = `+${n.slice(2)}`;
-  else if (/^0[1-9]\d{8}$/.test(n)) n = `+31${n.slice(1)}`;
-  else if (/^6\d{8}$/.test(n)) n = `+31${n}`;
-  return /^\+[1-9]\d{7,14}$/.test(n) ? n : null;
-}
-
-type Twilio = { sid: string; token: string; from: string; base: string };
-
-function twilioConfig(): Twilio | null {
-  const sid = Deno.env.get("TWILIO_ACCOUNT_SID") ?? "";
-  const token = Deno.env.get("TWILIO_AUTH_TOKEN") ?? "";
-  const from = (Deno.env.get("TWILIO_FROM") ?? "").trim();
-  const base = (Deno.env.get("LINK_BASE_URL") ?? "").trim().replace(/\/+$/, "");
-  if (!/^AC[0-9a-f]{32}$/i.test(sid) || !token || !from) return null;
-  try {
-    const url = new URL(base);
-    if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash) return null;
-  } catch {
-    return null;
-  }
-  return { sid, token, from, base };
-}
-
-async function sendSms(cfg: Twilio, to: string, body: string): Promise<string | null> {
-  const form = new URLSearchParams({ To: to, Body: body });
-  if (/^MG[0-9a-f]{32}$/i.test(cfg.from)) form.set("MessagingServiceSid", cfg.from);
-  else form.set("From", cfg.from);
-  try {
-    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${cfg.sid}/Messages.json`, {
-      method: "POST",
-      headers: { Authorization: `Basic ${btoa(`${cfg.sid}:${cfg.token}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
-      body: form,
-    });
-    if (res.ok) return null;
-    const err = (await res.json().catch(() => null)) as { message?: string; code?: number } | null;
-    return err?.message ? `${err.message}${err.code ? ` (${err.code})` : ""}` : `Twilio answered ${res.status}`;
-  } catch {
-    return "Could not reach Twilio";
-  }
-}
-
-/** Plain characters only (GSM-7), so the text stays one or two SMS long. */
-const message = (url: string) =>
-  `Team Cargo: open de chauffeursapp en log in met dit nummer / open the driver app and sign in with this number: ${url}`;
-
-/**
- * An existing phone-only account on this number, found by paging through the
- * accounts (the admin API cannot search by phone). Used when making one says
- * the number is taken, for example after an earlier attempt stopped halfway.
- */
-async function findByPhone(admin: SupabaseClient, phone: string): Promise<{ id: string; email?: string } | null> {
-  const want = phone.replace(/^\+/, "");
-  for (let page = 1; page <= 50; page++) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-    if (error) return null;
-    const hit = data.users.find((u) => u.phone === want);
-    if (hit) return { id: hit.id, email: hit.email };
-    if (data.users.length < 1000) return null;
-  }
-  return null;
+/** Supabase Auth's answer about the email or password, as one of our codes. */
+function authCode(error: { code?: string; message?: string; status?: number }): { status: number; code: string; error: string } {
+  const text = error.message ?? "";
+  if (error.code === "email_exists" || /already.*registered/i.test(text))
+    return { status: 409, code: "taken", error: "Another sign-in account already uses this email." };
+  if (error.code === "weak_password" || /password/i.test(text))
+    return { status: 422, code: "weak", error: text || "Choose a stronger password." };
+  if (error.code === "email_address_invalid" || error.code === "validation_failed")
+    return { status: 422, code: "email", error: "Enter a valid email address." };
+  return { status: 502, code: "auth", error: `Supabase could not save the login: ${text || "unknown error"}` };
 }
 
 Deno.serve(async (req) => {
@@ -150,14 +98,14 @@ Deno.serve(async (req) => {
     return json(403, { ok: false, code: "denied", error: 'You need Drivers "edit" to give app access.' });
 
   // 2. What to do, for whom.
-  let body: { driverId?: unknown; action?: unknown } = {};
+  let body: { driverId?: unknown; action?: unknown; email?: unknown; password?: unknown } = {};
   try {
     body = await req.json();
   } catch {
     return json(400, { ok: false, error: "Invalid request." });
   }
   const driverId = typeof body.driverId === "string" && UUID.test(body.driverId) ? body.driverId : null;
-  const action = body.action === "revoke" ? "revoke" : body.action === "invite" ? "invite" : null;
+  const action = body.action === "revoke" ? "revoke" : body.action === "save" ? "save" : null;
   if (!driverId || !action) return json(400, { ok: false, error: "Invalid request." });
 
   // ── Revoke ──
@@ -172,55 +120,73 @@ Deno.serve(async (req) => {
     return json(200, { ok: true });
   }
 
-  // ── Invite ──
+  // ── Save ──
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!EMAIL.test(email) || email.length > 200) return json(422, { ok: false, code: "email", error: "Enter a valid email address." });
+  if (password && (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD))
+    return json(422, { ok: false, code: "weak", error: `The password needs ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.` });
+
   const { data: driver, error: driverError } = await db
     .from("drivers")
-    .select("id, full_name, phone, employment")
+    .select("id, full_name, employment")
     .eq("id", driverId)
     .maybeSingle();
   if (driverError) return json(403, { ok: false, code: "denied", error: "Could not read the driver." });
   if (!driver) return json(404, { ok: false, code: "unknown", error: "Unknown driver." });
   if (driver.employment !== "Onboarding" && driver.employment !== "Active")
     return json(409, { ok: false, code: "inactive", error: "Only drivers who work with us can use the app." });
-  const phone = e164(driver.phone);
-  if (!phone) return json(422, { ok: false, code: "phone", error: "Add a valid mobile number to the driver first." });
+
+  // Never a team member's email: their account would be the driver's. The
+  // database checks this again when linking.
+  const { data: staff } = await admin.from("team_members").select("id").ilike("email", email.replace(/[\\%_]/g, "\\$&")).limit(1);
+  if (staff && staff.length > 0)
+    return json(409, { ok: false, code: "staff", error: "This email belongs to a team member. Use another email for the driver." });
 
   const { data: existing } = await db.from("driver_logins").select("user_id").eq("driver_id", driverId).maybeSingle();
-  const attrs = { phone, phone_confirm: true, user_metadata: { full_name: driver.full_name, kind: "driver" } };
+  const meta = { full_name: driver.full_name, kind: "driver" };
 
   let account: string | null = null;
+  let created = false;
+  let previousEmail: string | null = null;
   if (existing?.user_id) {
-    // Same account, the number as it is now (the office may have changed it).
+    const { data: before } = await admin.auth.admin.getUserById(existing.user_id);
+    previousEmail = before?.user?.email ?? null;
+    // An older phone-only login has no password: it needs one now.
+    if (before?.user && !previousEmail && !password)
+      return json(422, { ok: false, code: "password", error: "Set a password for the new login." });
+    const attrs: Record<string, unknown> = { email, email_confirm: true, user_metadata: meta };
+    if (password) attrs.password = password;
     const { data, error } = await admin.auth.admin.updateUserById(existing.user_id, attrs);
     if (!error && data.user) account = data.user.id;
     else if (error && error.status !== 404) {
-      if (error.code === "phone_exists") return json(409, { ok: false, code: "taken", error: "Another sign-in account already uses this number." });
-      return json(502, { ok: false, error: `Supabase could not update the account: ${error.message}` });
+      const e = authCode(error);
+      return json(e.status, { ok: false, code: e.code, error: e.error });
     }
+    // 404: the account was deleted elsewhere; make a new one below.
   }
   if (!account) {
-    const { data, error } = await admin.auth.admin.createUser(attrs);
-    if (data?.user) account = data.user.id;
-    else if (error?.code === "phone_exists" || /already.*registered/i.test(error?.message ?? "")) {
-      // An account on this number already exists. Reuse it only when it is a
-      // phone-only account (never a team member's); the database checks again.
-      const found = await findByPhone(admin, phone);
-      if (!found || found.email) return json(409, { ok: false, code: "taken", error: "Another sign-in account already uses this number." });
-      await admin.auth.admin.updateUserById(found.id, attrs);
-      account = found.id;
-    } else return json(502, { ok: false, error: `Supabase could not make the account: ${error?.message ?? "unknown error"}` });
+    if (!password) return json(422, { ok: false, code: "password", error: "Set a password for the new login." });
+    const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: meta });
+    if (!data?.user) {
+      const e = authCode(error ?? {});
+      return json(e.status, { ok: false, code: e.code, error: e.error });
+    }
+    account = data.user.id;
+    created = true;
   }
 
-  const { error: linkError } = await db.rpc("driver_login_link", { driver: driverId, account, phone });
+  const { error: linkError } = await db.rpc("driver_login_link", { driver: driverId, account });
   if (linkError) {
-    if (linkError.code === "23505") return json(409, { ok: false, code: "taken", error: "This number is already used by another driver's app account." });
+    // Undo: a new account that could not be linked would be left over, and a
+    // changed email must not stay on an account the database refused.
+    if (created) await admin.auth.admin.deleteUser(account);
+    else if (previousEmail && previousEmail !== email) await admin.auth.admin.updateUserById(account, { email: previousEmail, email_confirm: true });
+    if (linkError.code === "23514") return json(409, { ok: false, code: "staff", error: "This email belongs to a team member. Use another email for the driver." });
+    if (linkError.code === "23505") return json(409, { ok: false, code: "taken", error: "This login already belongs to another driver." });
     if (linkError.code === "42501") return json(403, { ok: false, code: "denied", error: 'You need Drivers "edit" to give app access.' });
-    return json(500, { ok: false, error: `Could not link the account: ${linkError.message}` });
+    return json(500, { ok: false, error: `Could not link the login: ${linkError.message}` });
   }
 
-  // 3. Text the driver the app's address, when texts are set up here.
-  const cfg = twilioConfig();
-  if (!cfg) return json(200, { ok: true, texted: false, phone });
-  const smsError = await sendSms(cfg, phone, message(`${cfg.base}/driver`));
-  return json(200, { ok: true, texted: !smsError, smsError, phone });
+  return json(200, { ok: true, email, created });
 });

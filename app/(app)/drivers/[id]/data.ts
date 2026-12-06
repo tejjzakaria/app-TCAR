@@ -120,7 +120,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
   // Whether the driver has the driver app (null when never invited).
   const appQ = supabase
     .rpc("driver_app_status", { driver: id })
-    .maybeSingle<{ invited_at: string; phone: string; last_sign_in_at: string | null }>();
+    .maybeSingle<{ invited_at: string; email: string | null; last_sign_in_at: string | null }>();
 
   const [driverRes, vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes, appRes] = await Promise.all([
     driverQ,
@@ -481,7 +481,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     canSeePrivate,
     canResolveFlags: may(user, "drivers", 3),
     canEditDrivers: may(user, "drivers", 2),
-    app: appRes.data ? { invitedAt: appRes.data.invited_at, phone: appRes.data.phone, lastSignInAt: appRes.data.last_sign_in_at } : null,
+    app: appRes.data ? { invitedAt: appRes.data.invited_at, email: appRes.data.email, lastSignInAt: appRes.data.last_sign_in_at } : null,
     today,
   };
 }

@@ -618,7 +618,7 @@ function Header({ p, app, canInvite }: { p: Profile; app: AppAccessState; canInv
               {t.header.email}
             </a>
           )}
-          <AppAccess driverId={p.id} driverName={p.name} phone={p.phone} employment={p.employment} app={app} canInvite={canInvite} style={actionBtn} />
+          <AppAccess driverId={p.id} driverName={p.name} workEmail={p.email} employment={p.employment} app={app} canInvite={canInvite} style={actionBtn} />
           {kit.menu(p)}
         </div>
       </div>

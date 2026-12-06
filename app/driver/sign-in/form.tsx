@@ -8,11 +8,10 @@
 import type { AuthError } from "@supabase/supabase-js";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
 import type { Messages } from "@/lib/i18n/messages";
-import { e164, prettyPhone } from "@/lib/phone";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import { D, Ic } from "../_ui/icons";
 import { InstallCard } from "../_ui/install-card";
@@ -20,38 +19,28 @@ import { muted } from "../_ui/styles";
 
 type Errors = Messages<"driverApp">["signIn"]["errors"];
 
-/** Seconds before "Send a new code" works again. */
-const RESEND_AFTER = 60;
-
 /** Supabase's answer, in words a driver understands. */
 function explain(error: AuthError, t: Errors): string {
   const code = error.code ?? "";
-  const text = error.message.toLowerCase();
   if (error.name === "AuthRetryableFetchError" || error.status === 0) return t.network;
   if (error.status === 429 || code.startsWith("over_")) return t.rate;
-  if (code === "otp_expired" || code === "invalid_credentials" || text.includes("expired or is invalid")) return t.code;
-  // Sign-ups are off: a number without an account (not invited) gets this.
-  if (code === "otp_disabled" || code === "signup_disabled" || code === "user_not_found" || text.includes("signups not allowed")) return t.unknown;
-  if (code === "phone_provider_disabled" || code === "sms_send_failed" || text.includes("unsupported phone provider")) return t.notSetUp;
+  if (code === "invalid_credentials" || code === "email_not_confirmed" || code === "user_banned" || error.status === 400) return t.wrong;
   return t.network;
 }
 
 /**
- * The driver signs in with their phone number: Supabase texts a 6-digit code
- * (sign-ups are off, so only numbers the office invited get one), and the code
- * starts a session on the driver app's own cookie.
+ * The driver signs in with the email and password the office gave them
+ * (sign-ups are off, so only logins the office made work). The session lives
+ * on the driver app's own cookie, apart from the portal's.
  */
 export function SignInForm({ help }: { help: ReactNode }) {
   const t = useT("driverApp").signIn;
   const router = useRouter();
-  const [step, setStep] = useState<"phone" | "code">("phone");
-  const [raw, setRaw] = useState("");
-  const [phone, setPhone] = useState<string | null>(null);
-  const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [wait, setWait] = useState(0);
-  const codeRef = useRef<HTMLInputElement>(null);
 
   // Sent here because the account is no longer linked to a driver: sign out.
   useEffect(() => {
@@ -61,59 +50,21 @@ export function SignInForm({ help }: { help: ReactNode }) {
       .finally(() => setError(t.errors.gone));
   }, [t.errors.gone]);
 
-  useEffect(() => {
-    if (wait <= 0) return;
-    const id = setTimeout(() => setWait((w) => w - 1), 1000);
-    return () => clearTimeout(id);
-  }, [wait]);
-
-  useEffect(() => {
-    if (step === "code") codeRef.current?.focus();
-  }, [step]);
-
-  const send = async (number: string) => {
-    setBusy(true);
-    setError(null);
-    const { error: err } = await createDriverBrowserClient().auth.signInWithOtp({
-      phone: number,
-      options: { shouldCreateUser: false, channel: "sms" },
-    });
-    setBusy(false);
-    if (err) return setError(explain(err, t.errors));
-    setPhone(number);
-    setCode("");
-    setWait(RESEND_AFTER);
-    setStep("code");
-  };
-
-  const onPhone = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const number = e164(raw.trim());
-    if (!number) return setError(t.errors.phone);
-    void send(number);
-  };
-
-  const verify = async (token: string) => {
-    if (!phone || busy) return;
+    if (busy) return;
+    const address = email.trim().toLowerCase();
+    if (!address || !password) return setError(t.errors.missing);
     setBusy(true);
     setError(null);
-    const { error: err } = await createDriverBrowserClient().auth.verifyOtp({ phone, token, type: "sms" });
+    const { error: err } = await createDriverBrowserClient().auth.signInWithPassword({ email: address, password });
     if (err) {
       setBusy(false);
-      setCode("");
-      codeRef.current?.focus();
       return setError(explain(err, t.errors));
     }
     // Stay busy: the next page takes over.
     router.replace("/driver");
     router.refresh();
-  };
-
-  const onCode = (value: string) => {
-    const digits = value.replace(/\D/g, "").slice(0, 6);
-    setCode(digits);
-    setError(null);
-    if (digits.length === 6) void verify(digits);
   };
 
   const [line1, line2] = t.title.split("\n");
@@ -144,114 +95,57 @@ export function SignInForm({ help }: { help: ReactNode }) {
       <InstallCard />
 
       <div className="glass" style={{ borderRadius: 26, padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
-        {step === "phone" ? (
-          <form onSubmit={onPhone} noValidate style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 14, fontWeight: 600 }}>
-              {t.phoneLabel}
-              <span
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  height: 56,
-                  padding: "0 16px",
-                  borderRadius: 16,
-                  border: `1px solid ${error ? "var(--crit)" : "var(--line)"}`,
-                  background: "var(--field)",
-                }}
-              >
-                <span aria-hidden="true" style={{ fontWeight: 600, color: "var(--muted)" }}>
-                  +31
-                </span>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder={t.phonePlaceholder}
-                  value={raw}
-                  onChange={(e) => {
-                    setRaw(e.target.value);
-                    setError(null);
-                  }}
-                  aria-invalid={Boolean(error)}
-                  aria-describedby={error ? "drv-signin-error" : undefined}
-                  style={{ flex: 1, minWidth: 0, border: 0, background: "transparent", font: `500 17px ${F.body}`, color: "var(--text)", outline: "none" }}
-                />
-              </span>
-            </label>
-            <button type="submit" className="drv-cta press" disabled={busy}>
-              {busy ? t.sending : t.sendCode}
-              {!busy && <Ic d={D.arrow} size={18} style={{ strokeWidth: 2.2 }} />}
-            </button>
-          </form>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (code.length === 6) void verify(code);
-            }}
-            style={{ display: "flex", flexDirection: "column", gap: 14 }}
-          >
-            <div>
-              <label htmlFor="drv-code" style={{ fontSize: 14, fontWeight: 600 }}>
-                {t.codeLabel}
-              </label>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.sentTo(prettyPhone(phone ?? ""))}</div>
-            </div>
-            <div className="drv-code">
-              {Array.from({ length: 6 }, (_, i) => (
-                <span
-                  key={i}
-                  aria-hidden="true"
-                  style={{
-                    height: 56,
-                    borderRadius: 14,
-                    border: `1.5px solid ${i === Math.min(code.length, 5) && !busy ? "var(--green)" : error ? "var(--crit-line)" : "var(--line)"}`,
-                    background: "var(--field)",
-                    display: "grid",
-                    placeItems: "center",
-                    font: `700 22px ${F.display}`,
-                  }}
-                >
-                  {code[i] ?? ""}
-                </span>
-              ))}
+        <form onSubmit={onSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <label style={labelStyle}>
+            {t.emailLabel}
+            <span style={fieldBox(Boolean(error))}>
               <input
-                id="drv-code"
-                ref={codeRef}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]*"
-                maxLength={6}
-                value={code}
-                disabled={busy}
-                onChange={(e) => onCode(e.target.value)}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? "drv-signin-error" : undefined}
-              />
-            </div>
-            <button type="submit" className="drv-cta press" disabled={busy || code.length < 6}>
-              {busy ? t.checking : t.signIn}
-              {!busy && <Ic d={D.arrow} size={18} style={{ strokeWidth: 2.2 }} />}
-            </button>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("phone");
+                type="email"
+                inputMode="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder={t.emailPlaceholder}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
                   setError(null);
                 }}
-                style={linkBtn}
-              >
-                {t.otherNumber}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? "drv-signin-error" : undefined}
+                style={inputStyle}
+              />
+            </span>
+          </label>
+          <label style={labelStyle}>
+            {t.passwordLabel}
+            <span style={fieldBox(Boolean(error))}>
+              <input
+                type={show ? "text" : "password"}
+                autoComplete="current-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError(null);
+                }}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? "drv-signin-error" : undefined}
+                style={inputStyle}
+              />
+              <button type="button" onClick={() => setShow((v) => !v)} aria-pressed={show} style={linkBtn}>
+                {show ? t.hide : t.show}
               </button>
-              <button type="button" disabled={wait > 0 || busy} onClick={() => phone && void send(phone)} style={{ ...linkBtn, color: wait > 0 ? "var(--muted)" : "var(--green)" }}>
-                {wait > 0 ? t.resendIn(wait) : t.resend}
-              </button>
-            </div>
-          </form>
-        )}
+            </span>
+          </label>
+          <button type="submit" className="drv-cta press" disabled={busy}>
+            {busy ? t.checking : t.signIn}
+            {!busy && <Ic d={D.arrow} size={18} style={{ strokeWidth: 2.2 }} />}
+          </button>
+        </form>
         <div aria-live="assertive">
           {error && (
             <p id="drv-signin-error" role="alert" style={{ margin: 0, fontSize: 14, fontWeight: 600, lineHeight: 1.45, color: "var(--crit)" }}>
@@ -266,7 +160,31 @@ export function SignInForm({ help }: { help: ReactNode }) {
   );
 }
 
-const linkBtn = {
+const labelStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 8, fontSize: 14, fontWeight: 600 };
+
+const fieldBox = (invalid: boolean): CSSProperties => ({
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  height: 56,
+  padding: "0 16px",
+  borderRadius: 16,
+  border: `1px solid ${invalid ? "var(--crit)" : "var(--line)"}`,
+  background: "var(--field)",
+});
+
+/** 17px keeps iOS from zooming in on focus. */
+const inputStyle: CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  border: 0,
+  background: "transparent",
+  font: `500 17px ${F.body}`,
+  color: "var(--text)",
+  outline: "none",
+};
+
+const linkBtn: CSSProperties = {
   border: 0,
   background: "transparent",
   color: "var(--green)",
@@ -274,4 +192,5 @@ const linkBtn = {
   cursor: "pointer",
   minHeight: 44,
   padding: 0,
-} as const;
+  flex: "none",
+};
