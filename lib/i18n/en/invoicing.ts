@@ -201,14 +201,16 @@ const en = {
     sharesFromLast: (partner: string) => `Filled in from the last ${partner} statement. Check them, then save.`,
     sharesReadOnly: 'You can see the shares; changing them needs Invoicing "Edit".',
     sharesDone: (done: number, total: number) => `${done}/${total} services`,
-    colPartnerPrice: "Partner price",
     colQtyTotal: "Quantity",
     colDriverGets: "Driver gets",
-    colDriverTotal: "Driver total",
     perUnit: "per unit",
     perLine: "per line",
     shareFor: (service: string, price: string | null) => `Driver share for ${service}${price ? ` at ${price}` : ""}`,
     noShare: "No share",
+    sharesProgress: (done: number, total: number) => `${done} of ${total} set`,
+    noShareYet: "No share set yet",
+    badShare: "Enter an amount like 1,20, or leave it empty",
+    toDriver: "Driver",
 
     // Lines of one route
     colDate: "Date",

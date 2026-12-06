@@ -190,14 +190,16 @@ const nl: typeof en = {
     sharesFromLast: (partner) => `Ingevuld vanuit het vorige overzicht van ${partner}. Controleer ze en sla op.`,
     sharesReadOnly: 'Je kunt de aandelen bekijken; wijzigen vraagt Facturatie "Bewerken".',
     sharesDone: (done, total) => `${done}/${total} diensten`,
-    colPartnerPrice: "Partnerprijs",
     colQtyTotal: "Aantal",
     colDriverGets: "Chauffeur krijgt",
-    colDriverTotal: "Chauffeur totaal",
     perUnit: "per eenheid",
     perLine: "per regel",
     shareFor: (service, price) => `Chauffeursaandeel voor ${service}${price ? ` à ${price}` : ""}`,
     noShare: "Geen aandeel",
+    sharesProgress: (done, total) => `${done} van ${total} ingesteld`,
+    noShareYet: "Nog geen aandeel ingesteld",
+    badShare: "Vul een bedrag in zoals 1,20, of laat het leeg",
+    toDriver: "Chauffeur",
 
     // Lines of one route
     colDate: "Datum",
