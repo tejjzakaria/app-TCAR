@@ -197,7 +197,8 @@ const en = {
 
     // Driver share per kind of line
     sharesTitle: "Driver share per unit",
-    sharesSub: "What the driver gets for each unit the partner pays for. Each route's driver pay is worked out from these.",
+    sharesSub:
+      "The standard share the driver gets for each unit the partner pays for. A route that pays differently gets its own rate: open it in the table below.",
     sharesFromLast: (partner: string) => `Filled in from the last ${partner} statement. Check them, then save.`,
     sharesReadOnly: 'You can see the shares; changing them needs Invoicing "Edit".',
     sharesDone: (done: number, total: number) => `${done}/${total} services`,
@@ -211,6 +212,17 @@ const en = {
     noShareYet: "No share set yet",
     badShare: "Enter an amount like 1,20, or leave it empty",
     toDriver: "Driver",
+    routeRatesTitle: (unit: string) => `Driver rates on this ${unit}`,
+    routeRatesSub: (unit: string) =>
+      `Empty uses the standard share. Give this ${unit} its own rate when it pays the driver more or less, for example a hard ${unit}.`,
+    standardRate: (v: string) => `Standard ${v}`,
+    standard: "Standard share",
+    ownRate: "Own rate",
+    ownRatesTitle: (n: number) => (n === 1 ? "1 service on its own rate" : `${n} services on their own rate`),
+    ownRoutes: (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many} on their own rate`,
+    ownRateFor: (service: string, unit: string, code: string) => `Own rate for ${service} on ${unit} ${code}`,
+    useStandard: "Use standard",
+    filterOwnRate: "Own rate set",
 
     // Lines of one route
     colDate: "Date",

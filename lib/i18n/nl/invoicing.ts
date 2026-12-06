@@ -186,7 +186,8 @@ const nl: typeof en = {
     deleteBody: "De pdf, alle routes en regels en de ingestelde chauffeursaandelen worden verwijderd. Dit kun je niet ongedaan maken.",
 
     sharesTitle: "Chauffeursaandeel per eenheid",
-    sharesSub: "Wat de chauffeur krijgt voor elke eenheid die de partner betaalt. Het chauffeursloon per route wordt hieruit berekend.",
+    sharesSub:
+      "Het standaardaandeel dat de chauffeur krijgt voor elke eenheid die de partner betaalt. Een route die anders betaalt krijgt een eigen tarief: open hem in de tabel hieronder.",
     sharesFromLast: (partner) => `Ingevuld vanuit het vorige overzicht van ${partner}. Controleer ze en sla op.`,
     sharesReadOnly: 'Je kunt de aandelen bekijken; wijzigen vraagt Facturatie "Bewerken".',
     sharesDone: (done, total) => `${done}/${total} diensten`,
@@ -200,6 +201,17 @@ const nl: typeof en = {
     noShareYet: "Nog geen aandeel ingesteld",
     badShare: "Vul een bedrag in zoals 1,20, of laat het leeg",
     toDriver: "Chauffeur",
+    routeRatesTitle: (unit) => `Chauffeurstarieven op deze ${unit}`,
+    routeRatesSub: (unit) =>
+      `Leeg gebruikt het standaardaandeel. Geef deze ${unit} een eigen tarief als die de chauffeur meer of minder betaalt, bijvoorbeeld een zware ${unit}.`,
+    standardRate: (v) => `Standaard ${v}`,
+    standard: "Standaardaandeel",
+    ownRate: "Eigen tarief",
+    ownRatesTitle: (n) => (n === 1 ? "1 dienst met eigen tarief" : `${n} diensten met eigen tarief`),
+    ownRoutes: (n, one, many) => `${n} ${n === 1 ? one : many} met eigen tarief`,
+    ownRateFor: (service, unit, code) => `Eigen tarief voor ${service} op ${unit} ${code}`,
+    useStandard: "Standaard gebruiken",
+    filterOwnRate: "Eigen tarief ingesteld",
 
     // Lines of one route
     colDate: "Datum",
