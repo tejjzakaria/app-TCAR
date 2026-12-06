@@ -175,7 +175,7 @@ Tables `van_checks` and `shift_clocks`; photos are in the private bucket `van-ch
 
 | | Staging | Production |
 | --- | --- | --- |
-| Migration `20261206180000_driver_van_check` | ✅ 2026-12-06 | ⏳ not yet |
+| Migration `20261206180000_driver_van_check` | ✅ 2026-12-06 | ✅ 2026-12-06 |
 
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
