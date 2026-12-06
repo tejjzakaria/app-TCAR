@@ -143,26 +143,28 @@ If you prefer to keep pasting into the SQL Editor for production, that still wor
 
 ## Driver app (`/driver`)
 
-Drivers sign in with their phone number and a texted code. They have no email or password. The office invites each driver from the driver's page in the portal: **Driver app → Send invite**. This calls the `invite-driver` Edge Function, which creates a phone-only sign-in account and links it in `driver_logins`.
+Drivers sign in with an **email and a password that the office sets**. Nothing is texted or emailed. On the driver's page in the portal, go to **Driver app** and fill in:
+- **Login email:** usually the driver's work email, never a team member's email.
+- **Password:** type one or press Generate.
+
+**Create login** then calls the `invite-driver` Edge Function. It makes a confirmed sign-in account and links it in `driver_logins`. **Copy login** puts the app address, email and password on the clipboard, ready to send to the driver. The same dialog changes the email or sets a new password, and **Remove access** deletes the account.
 
 | | Staging | Production |
 | --- | --- | --- |
-| Migration `20261206140000_driver_app` | ✅ 2026-12-06 | ✅ 2026-12-06 |
-| `invite-driver` function | ✅ deployed | ✅ deployed |
-| `LINK_BASE_URL` secret | not set | `https://app-tcar.vercel.app` |
-| Phone provider | ✅ on | 🔑 needs Twilio (below) |
-| Texts | none: the Send SMS hook `public.staging_send_sms` swallows them | Twilio |
+| Migrations `20261206140000_driver_app`, `20261206160000_driver_app_password` | ✅ 2026-12-06 | ✅ 2026-12-06 |
+| `invite-driver` function (email + password) | ✅ deployed | ✅ deployed |
 | Site URL | `http://localhost:3000` | `https://app-tcar.vercel.app` (redirects: localhost and `https://app-tcar.vercel.app/**`) |
 
-**Staging, with no texts.** Authentication → Auth Hooks → Send SMS points at `public.staging_send_sms`. That function does nothing, so no text ever leaves staging. It was created in the SQL Editor and is **not** a migration: never add it to production. To sign in on staging, add a test number under Authentication → Sign In / Providers → Phone → *Test Phone Numbers and OTPs*. Use the form `31600295129=<six digits>`, with no `+`. The number must belong to a driver who has been invited; the demo driver Ciprian Popescu has `+31600295129`. Keep the code out of git.
+**Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
+- `driver_login_link` refuses an account whose email is on the team list.
+- A trigger on `team_members` refuses a team member whose email belongs to a driver login.
 
-**Production, 🔑 Twilio.** You paste these yourself:
-1. Authentication → Sign In / Providers → Phone: turn on, provider Twilio, then the Account SID, Auth Token and Messaging Service SID. Save. This is what texts the sign-in codes.
-2. Edge Functions → Secrets: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`. These are optional. With them, `invite-driver` also texts the driver the app link. Without them, the portal shows the link to copy and send yourself.
+**Text codes, for later.** The first version used phone numbers and texted codes. It is switched off in the app, and `driver_logins.phone` stays for when it comes back. Leftovers from that version:
+- **Staging:** the Phone provider is on, and the Send SMS hook points at `public.staging_send_sms`. That function does nothing and is not a migration, so never add it to production.
+- **Production:** the Phone provider is on with Twilio values saved. Nobody can use it, because no account has a phone number and sign-ups are off.
+- **Production:** the `LINK_BASE_URL` secret is set but `invite-driver` no longer reads it.
 
-Until step 1 is done, drivers on production cannot receive a code and so cannot sign in.
-
-## Demo data on staging
+## Demo data on staging## Demo data on staging
 
 Staging has made-up, linked demo data, so every page has something to show. `npm run db:seed-staging` (`scripts/db/seed-staging.ts`) builds it. It refuses any project other than staging, and it refuses to run when `.env.local` doesn't point at staging.
 
