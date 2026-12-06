@@ -59,7 +59,7 @@ You do the steps marked 🔑, because they involve accounts or secrets.
       ```
    3. Sign in on staging and set up the authenticator app when `/mfa` asks for it.
    After that, invite more test users from Settings → Team in the staging app.
-5. **Deploy the Edge Functions** (only needed for invites and texted links):
+5. **Deploy the Edge Functions** (only needed for invites and texted links). ✅ Deployed on 2026-12-06, with no secrets set:
    ```bash
    npx supabase@3.5.0 functions deploy invite-member send-links --remote=qspyaliwswkbxjhjpkry --no-verify-jwt --use-api
    ```
