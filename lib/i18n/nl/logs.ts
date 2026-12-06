@@ -22,6 +22,7 @@ const nl: typeof en = {
     driver_charge_payments: ["termijn", "termijnen"],
     driver_items: ["item in bruikleen", "items in bruikleen"],
     driver_housing: ["huisvesting", "huisvestingsgegevens"],
+    driver_logins: ["toegang tot de chauffeursapp", "toegang tot de chauffeursapp"],
     applications: ["sollicitatie", "sollicitaties"],
     placements: ["plaatsing", "plaatsingen"],
     partners: ["partner", "partners"],

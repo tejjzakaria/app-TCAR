@@ -21,6 +21,7 @@ import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
 import type { FieldValue } from "@/lib/tables/types";
 import { resolveFlag, revealPrivateField, type PrivateField } from "../actions";
+import { AppAccess, type AppAccessState } from "./app-access";
 import type { DocLevel, DriverFlag, FlagKind, Status } from "../view";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -180,7 +181,15 @@ export type Profile = {
   /** Stored values of the driver's editable columns, for editing. */
   raw: Record<string, FieldValue>;
 };
-export type ProfileData = { profile: Profile; canSeePrivate: boolean; canResolveFlags: boolean; today: string };
+export type ProfileData = {
+  profile: Profile;
+  canSeePrivate: boolean;
+  canResolveFlags: boolean;
+  canEditDrivers: boolean;
+  /** The driver app: null when the driver was never invited. */
+  app: AppAccessState;
+  today: string;
+};
 
 // ── Look ──────────────────────────────────────────────────────────────────
 
@@ -341,7 +350,7 @@ const cardName = (c: FuelCardRow, t: T) => `${c.provider ?? t.vehicles.fuelCard}
 const itemName = (i: Item) => `${i.quantity > 1 ? `${i.quantity} × ` : ""}${i.item}${i.size ? ` · ${i.size}` : ""}`;
 const dash = <span style={{ color: "var(--muted)", fontWeight: 400 }}>—</span>;
 
-export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today }: ProfileData) {
+export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEditDrivers, app, today }: ProfileData) {
   const t = useT("driver");
   const f = useFormat();
   const range = makeRange(t, f);
@@ -405,7 +414,7 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
         </Link>
       </div>
 
-      <Header p={p} />
+      <Header p={p} app={app} canInvite={canEditDrivers} />
 
       <StatTiles tiles={tiles} />
 
@@ -551,7 +560,7 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, today 
   );
 }
 
-function Header({ p }: { p: Profile }) {
+function Header({ p, app, canInvite }: { p: Profile; app: AppAccessState; canInvite: boolean }) {
   const t = useT("driver");
   const td = useT("drivers");
   const f = useFormat();
@@ -609,6 +618,7 @@ function Header({ p }: { p: Profile }) {
               {t.header.email}
             </a>
           )}
+          <AppAccess driverId={p.id} driverName={p.name} phone={p.phone} employment={p.employment} app={app} canInvite={canInvite} style={actionBtn} />
           {kit.menu(p)}
         </div>
       </div>

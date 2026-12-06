@@ -31,6 +31,7 @@ const AREA_GROUPS: { key: keyof Messages<"logs">["groups"]; tables: string[] }[]
       "driver_external_ids",
       "driver_items",
       "driver_housing",
+      "driver_logins",
       "applications",
     ],
   },

@@ -1,0 +1,174 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import "server-only";
+import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { DRIVER_COOKIE, SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "./env";
+
+/**
+ * Supabase client for the driver app on the server, on the driver's own
+ * session cookie. Driver accounts read nothing directly: only the driver_*
+ * database functions answer them.
+ */
+export async function createDriverClient() {
+  const cookieStore = await cookies();
+  return createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+    cookieOptions: { name: DRIVER_COOKIE },
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+        } catch {
+          // Called from a Server Component, where cookies are read-only.
+          // The proxy refreshes the session, so this is safe to ignore.
+        }
+      },
+    },
+  });
+}
+
+export type DriverMe = {
+  id: string;
+  fullName: string;
+  firstName: string;
+  phone: string | null;
+  licences: string;
+  startedOn: string | null;
+  today: string;
+  placements: { partner: string; depot: string }[];
+  office: { name: string; phone: string | null; email: string | null } | null;
+};
+
+type RawMe = {
+  id: string;
+  full_name: string;
+  first_name: string;
+  phone: string | null;
+  licences: string;
+  started_on: string | null;
+  today: string;
+  placements: { partner: string; depot: string }[] | null;
+  office: { name: string; phone: string | null; email: string | null } | null;
+};
+
+/**
+ * The signed-in driver. Redirects to the sign-in page without a session, and
+ * to /driver/sign-in?gone=1 when the account is no longer linked to a driver
+ * who works with us. Cached per request, so the layout and page share it.
+ */
+export const requireDriver = cache(async () => {
+  // Render per request, and allow clock reads (token expiry uses Date.now()).
+  await cookies();
+  await io();
+  if (!supabaseConfigured) redirect("/driver/sign-in");
+  const supabase = await createDriverClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims?.sub) redirect("/driver/sign-in");
+
+  const { data, error } = await supabase.rpc("driver_me");
+  if (error) throw new Error(error.message);
+  const r = data as RawMe | null;
+  if (!r) redirect("/driver/sign-in?gone=1");
+
+  const me: DriverMe = {
+    id: r.id,
+    fullName: r.full_name,
+    firstName: r.first_name,
+    phone: r.phone,
+    licences: r.licences,
+    startedOn: r.started_on,
+    today: r.today,
+    placements: r.placements ?? [],
+    office: r.office,
+  };
+  return { supabase, me };
+});
+
+export type DriverShift = {
+  id: string;
+  day: string;
+  partner: string;
+  depot: string;
+  district: string;
+  route: string | null;
+  vehicle: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  note: string | null;
+  cancelled: boolean;
+  changed: boolean;
+};
+
+export type DriverWeek = { today: string; weekStart: string; published: boolean; shifts: DriverShift[] };
+
+type RawWeek = {
+  today: string;
+  week_start: string;
+  published: boolean;
+  shifts: {
+    id: string;
+    day: string;
+    partner: string;
+    depot: string;
+    district: string;
+    route: string | null;
+    vehicle: string | null;
+    starts_at: string | null;
+    ends_at: string | null;
+    note: string | null;
+    cancelled: boolean;
+    changed: boolean;
+  }[];
+};
+
+/** The signed-in driver's shifts in the week starting on `monday` (this week when null). */
+export async function loadDriverWeek(monday: string | null): Promise<DriverWeek> {
+  const { supabase } = await requireDriver();
+  const { data, error } = await supabase.rpc("driver_week", monday ? { week_start: monday } : {});
+  if (error) throw new Error(error.message);
+  const r = data as RawWeek | null;
+  if (!r) redirect("/driver/sign-in?gone=1");
+  return {
+    today: r.today,
+    weekStart: r.week_start,
+    published: r.published,
+    shifts: (r.shifts ?? []).map((s) => ({
+      id: s.id,
+      day: s.day,
+      partner: s.partner,
+      depot: s.depot,
+      district: s.district,
+      route: s.route,
+      vehicle: s.vehicle,
+      startsAt: s.starts_at,
+      endsAt: s.ends_at,
+      note: s.note,
+      cancelled: s.cancelled,
+      changed: s.changed,
+    })),
+  };
+}
+
+/**
+ * The office phone number for the sign-in page, read before anyone is signed
+ * in (driver_office_phone is open to everyone). Null when not on file.
+ */
+export async function loadOfficePhone(): Promise<string | null> {
+  if (!supabaseConfigured) return null;
+  const db = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+    cookies: { getAll: () => [], setAll: () => {} },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await db.rpc("driver_office_phone");
+  return !error && typeof data === "string" ? data : null;
+}

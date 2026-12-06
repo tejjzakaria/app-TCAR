@@ -5,7 +5,9 @@
  * Phone: +31682057991
  */
 
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { decryptPii } from "@/lib/crypto/pii";
 import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
@@ -64,4 +66,53 @@ export async function resolveFlag(flagId: string): Promise<FlagResult> {
   if (!data || data.length === 0) return { ok: false, error: t.alreadyChecked };
   refresh();
   return { ok: true };
+}
+
+export type AppAccessResult =
+  | { ok: true; texted: boolean; phone?: string; url: string | null }
+  | { ok: false; error: string };
+
+/** This site's driver app address, for the office to share when no text went out. */
+async function driverAppUrl(): Promise<string | null> {
+  const h = await headers();
+  const origin = h.get("origin");
+  if (origin && /^https?:\/\/[^/]+$/.test(origin)) return `${origin}/driver`;
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return null;
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}/driver`;
+}
+
+/**
+ * Gives a driver access to the driver app (makes their phone sign-in account
+ * and texts them the address when texts are set up), or takes it away. The
+ * invite-driver Edge Function does the work: the key that makes sign-in
+ * accounts stays inside Supabase, and it checks the caller again.
+ */
+export async function driverAppAccess(driverId: string, action: "invite" | "revoke"): Promise<AppAccessResult> {
+  const [{ supabase, allowed }, { app: t }] = await Promise.all([requireAccess("drivers", 2), getT("driver")]);
+  if (!allowed) return { ok: false, error: t.errors.denied };
+  if (typeof driverId !== "string" || !UUID.test(driverId) || (action !== "invite" && action !== "revoke"))
+    return { ok: false, error: t.errors.unknown };
+
+  const { data, error } = await supabase.functions.invoke("invite-driver", { body: { driverId, action } });
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const res = error.context as Response;
+      const body = (await res.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+      // The function answers in English; show its common answers in the page's language.
+      if (body?.code === "denied" || res.status === 403) return { ok: false, error: t.errors.denied };
+      if (body?.code === "phone") return { ok: false, error: t.errors.phone };
+      if (body?.code === "inactive") return { ok: false, error: t.errors.inactive };
+      if (body?.code === "taken") return { ok: false, error: t.errors.taken };
+      if (body?.code === "setup") return { ok: false, error: t.errors.notDeployed };
+      if (res.status === 401) return { ok: false, error: t.errors.session };
+      if (res.status === 404 && body?.code !== "unknown") return { ok: false, error: t.errors.notDeployed };
+      if (typeof body?.error === "string") return { ok: false, error: body.error };
+    }
+    return { ok: false, error: t.errors.unreachable };
+  }
+  refresh();
+  const d = (data ?? {}) as { texted?: boolean; phone?: string };
+  return { ok: true, texted: Boolean(d.texted), phone: d.phone, url: await driverAppUrl() };
 }

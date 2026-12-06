@@ -1,0 +1,33 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+import { e164 } from "@/lib/phone";
+import { D, Ic } from "./icons";
+import { card, h2, muted } from "./styles";
+
+/** WhatsApp and call the office. Nothing when the company has no phone number on file. */
+export function HelpCard({ phone, title, body, whatsapp, call }: { phone: string | null | undefined; title: string; body: string; whatsapp: string; call: string }) {
+  const number = e164(phone);
+  if (!number) return null;
+  return (
+    <section className="glass" style={{ ...card, borderRadius: 24, padding: 16, gap: 12 }}>
+      <div>
+        <h2 style={{ ...h2, fontSize: 16 }}>{title}</h2>
+        <p style={{ ...muted, fontSize: 13, marginTop: 2 }}>{body}</p>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+        <a href={`https://wa.me/${number.slice(1)}`} target="_blank" rel="noopener noreferrer" className="drv-cta press" style={{ height: 52 }}>
+          <Ic d={D.whatsapp} size={19} />
+          {whatsapp}
+        </a>
+        <a href={`tel:${number}`} className="drv-btn2 press" style={{ height: 52 }}>
+          <Ic d={D.phone} size={18} />
+          {call}
+        </a>
+      </div>
+    </section>
+  );
+}

@@ -14,3 +14,8 @@ export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
 export const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
+
+// The driver app (/driver) keeps its own session cookie, apart from the
+// portal's: a planner who opens the driver app in the same browser stays
+// signed in to the portal, and the two sessions never mix.
+export const DRIVER_COOKIE = "sb-tc-driver";

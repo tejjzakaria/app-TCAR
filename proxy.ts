@@ -7,7 +7,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isLocale, LOCALE_COOKIE, LOCALE_MAX_AGE, localeFromAcceptLanguage } from "@/lib/i18n/locale";
-import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/env";
+import { DRIVER_COOKIE, SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/env";
 
 // Pages anyone can open without signing in.
 const PUBLIC = ["/", "/auth/callback", "/auth/invite", "/reset-password"];
@@ -15,6 +15,11 @@ const PUBLIC = ["/", "/auth/callback", "/auth/invite", "/reset-password"];
 const LINK = /^\/w\/[A-Za-z0-9_-]{1,64}$/;
 // Two-step sign-in: set up or enter the authenticator app code.
 const MFA = "/mfa";
+// The driver app: its own session (phone + text code), its own sign-in page.
+const DRIVER = /^\/driver(?:\/|$)/;
+const DRIVER_SIGN_IN = "/driver/sign-in";
+// Driver app pages anyone can open: sign-in and the home-screen manifest.
+const DRIVER_OPEN = [DRIVER_SIGN_IN, "/driver/manifest.webmanifest"];
 
 /**
  * Keeps the Supabase session fresh on every request and does the optimistic
@@ -40,6 +45,7 @@ export async function proxy(request: NextRequest) {
 
 async function route(request: NextRequest) {
   if (!supabaseConfigured) return NextResponse.next({ request });
+  if (DRIVER.test(request.nextUrl.pathname)) return driverRoute(request);
 
   let response = NextResponse.next({ request });
 
@@ -82,6 +88,51 @@ async function route(request: NextRequest) {
   // Email links and password reset still work; everything else waits for the code.
   if (!verified) return path === MFA || (isPublic && path !== "/") ? response : redirectTo(MFA);
   if (path === "/" || path === MFA) return redirectTo("/dashboard");
+  return response;
+}
+
+/**
+ * The driver app: keeps the driver's session fresh (its own cookie, so a
+ * portal session in the same browser is never used or touched) and sends
+ * signed-out drivers to the driver sign-in page. No authenticator step:
+ * driver accounts can read only their own data (see the driver_app migration).
+ */
+async function driverRoute(request: NextRequest) {
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+    cookieOptions: { name: DRIVER_COOKIE },
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet, headers) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        Object.entries(headers ?? {}).forEach(([key, value]) => response.headers.set(key, value));
+      },
+    },
+  });
+
+  // Validates the token (and refreshes it when needed). Don't put code between
+  // createServerClient and this call.
+  const { data } = await supabase.auth.getClaims();
+  const signedIn = Boolean(data?.claims?.sub);
+  const path = request.nextUrl.pathname;
+
+  const redirectTo = (to: string) => {
+    const url = request.nextUrl.clone();
+    url.pathname = to;
+    url.search = "";
+    const res = NextResponse.redirect(url);
+    response.cookies.getAll().forEach((c) => res.cookies.set(c));
+    return res;
+  };
+
+  if (!signedIn) return DRIVER_OPEN.includes(path) ? response : redirectTo(DRIVER_SIGN_IN);
+  // Signed in: skip the sign-in page, unless it was sent there to sign out
+  // (an account that is no longer linked to a driver).
+  if (path === DRIVER_SIGN_IN && !request.nextUrl.searchParams.has("gone")) return redirectTo("/driver");
   return response;
 }
 

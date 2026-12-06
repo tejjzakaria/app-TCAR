@@ -161,6 +161,41 @@ const en = {
     /** Used in "Showing 1–25 of 200 shifts". */
     noun: { one: "shift", many: "shifts" },
   },
+  /** The driver app: who has access, invite and remove. */
+  app: {
+    button: "Driver app",
+    title: "Driver app",
+    /** Shown on the button when the driver uses the app. */
+    using: "Using the app",
+    notInvited: (phone: string) => `Not invited yet. The driver signs in with ${phone} and gets a code by text.`,
+    invited: (date: string) => `Invited ${date}, not signed in yet.`,
+    lastSignIn: (ago: string) => `Last signed in ${ago}.`,
+    onNumber: (phone: string) => `Signs in with ${phone}.`,
+    phoneChanged: (phone: string) => `The phone number has changed. Send the invite again to move the sign-in to ${phone}.`,
+    noPhone: "Add a mobile number to the driver first.",
+    inactive: "Only drivers who work with us can use the app.",
+    noRights: 'You need Drivers "edit" to give app access.',
+    invite: "Send invite",
+    resend: "Send again",
+    revoke: "Remove access",
+    revokeTitle: "Remove app access?",
+    revokeBody: (name: string) => `${name} is signed out on every phone and can no longer sign in. You can invite them again later.`,
+    sent: (phone: string) => `Invite texted to ${phone}.`,
+    ready: "App access is ready. Texts are not set up here, so share the link yourself.",
+    copy: "Copy link",
+    copied: "Link copied",
+    removed: "App access removed.",
+    errors: {
+      denied: 'You need Drivers "edit" to give app access.',
+      unknown: "Unknown driver.",
+      phone: "Add a valid mobile number to the driver first.",
+      inactive: "Only drivers who work with us can use the app.",
+      taken: "Another sign-in account already uses this phone number.",
+      session: "Your session has ended. Sign in again.",
+      notDeployed: "The invite-driver function is not deployed on this Supabase project yet.",
+      unreachable: "Could not reach the invite service. Try again.",
+    },
+  },
 };
 
 export default en;

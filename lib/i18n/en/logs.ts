@@ -22,6 +22,7 @@ const en = {
     driver_charge_payments: ["instalment", "instalments"],
     driver_items: ["item on loan", "items on loan"],
     driver_housing: ["housing", "housing records"],
+    driver_logins: ["driver app access", "driver app access"],
     applications: ["application", "applications"],
     placements: ["placement", "placements"],
     partners: ["partner", "partners"],
