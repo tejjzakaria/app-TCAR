@@ -19,7 +19,9 @@ export function GET() {
       description: "Your route, shifts and van check.",
       lang: "nl",
       start_url: "/driver",
-      scope: "/driver",
+      // The whole site. With "/driver", iOS 26 treats Today (/driver itself)
+      // as outside the app and shows Safari's address bar and buttons.
+      scope: "/",
       display: "standalone",
       orientation: "portrait",
       background_color: "#063A1F",
