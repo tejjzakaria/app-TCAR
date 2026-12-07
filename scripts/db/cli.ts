@@ -39,9 +39,17 @@ export function query(ref: string, args: string[]): Record<string, unknown>[] {
     }
     throw new Error(message || `supabase db query exited with ${run.status}`);
   }
-  const out = run.stdout ?? "";
-  const start = out.indexOf("{");
-  if (start < 0) return [];
-  const parsed = JSON.parse(out.slice(start)) as { rows?: Record<string, unknown>[] };
-  return parsed.rows ?? [];
+  return rowsOf(run.stdout ?? "");
+}
+
+/**
+ * The rows in the CLI's JSON output. It prints either a plain array of rows or,
+ * when it runs under an agent, an object with the rows under "rows".
+ */
+export function rowsOf(out: string): Record<string, unknown>[] {
+  const starts = [out.indexOf("["), out.indexOf("{")].filter((i) => i >= 0);
+  if (!starts.length) return [];
+  const parsed: unknown = JSON.parse(out.slice(Math.min(...starts)));
+  if (Array.isArray(parsed)) return parsed as Record<string, unknown>[];
+  return (parsed as { rows?: Record<string, unknown>[] }).rows ?? [];
 }
