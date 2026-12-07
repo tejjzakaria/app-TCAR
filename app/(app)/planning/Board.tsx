@@ -367,7 +367,9 @@ function Chip({ shift, look, canEdit, now, onOpen }: { shift: PlanShift; look: L
         </span>
       </span>
       <span style={{ display: "flex", gap: 6, font: `500 10.5px ${F.mono}`, color: "var(--muted)", minWidth: 0 }}>
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shift.route ?? t.cell.noRoute}</span>
+        <span title={shift.route ?? undefined} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {shift.route ?? t.cell.noRoute}
+        </span>
         <span style={{ marginLeft: "auto", flex: "none", color: worked ? "var(--ok)" : noShow ? "var(--crit)" : undefined }}>
           {shift.worked ? `${f.num(shift.worked.hours, 2)}h` : noShow ? t.cell.noShow : (van?.plate ?? t.cell.noVan)}
         </span>

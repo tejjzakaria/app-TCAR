@@ -14,7 +14,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import { getT } from "@/lib/i18n/server";
 import { isoWeekday } from "@/lib/planning/coverage";
 import { requireUser } from "@/lib/supabase/server";
-import { workedHours } from "./plan";
+import { joinRoutes, splitRoutes, workedHours } from "./plan";
 
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -68,12 +68,15 @@ function cleanShift(input: ShiftInput, t: Messages<"planning">, user: Permission
   const startsAt = time(input.startsAt);
   const endsAt = time(input.endsAt);
   if (startsAt === undefined || endsAt === undefined) return { error: t.errors.invalidTime };
+  // Several routes are separated by commas: "45, 46".
+  const route = typeof input.route === "string" ? joinRoutes(splitRoutes(input.route)) : null;
+  if (route && route.length > 60) return { error: t.errors.routeTooLong };
   return {
     row: {
       day: input.day,
       depot_id: input.depotId,
       driver_id: input.driverId,
-      route: text(input.route, 60),
+      route,
       vehicle_id: input.vehicleId,
       starts_at: startsAt,
       ends_at: endsAt,

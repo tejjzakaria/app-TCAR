@@ -11,7 +11,7 @@ import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { addShift, removeShift, updateShift, type ShiftInput } from "./actions";
 import { btn1, btn2, btnDanger, label, PlanDialog, WarningList } from "./Dialog";
-import { dayKey, defaultsFor, freeVanFor, inputOf, routesAt, run, vanOn } from "./plan";
+import { dayKey, defaultsFor, freeVanFor, inputOf, joinRoutes, routesAt, run, splitRoutes, vanOn } from "./plan";
 import type { PlanDay, PlanDriver, PlanShift, PlanningData } from "./types";
 import { depotName, describe, isSerious, plannedOn, shiftWarnings, type Lookup } from "./warnings";
 
@@ -97,6 +97,11 @@ export function ShiftDialog({
   }, [data.vehicles, driver, form.day, t]);
 
   const routes = useMemo(() => routesAt(form.depotId, data.drivers), [form.depotId, data.drivers]);
+  const picked = splitRoutes(form.route);
+  const isPicked = (r: string) => picked.some((p) => p.toUpperCase() === r.toUpperCase());
+  // A chip adds its route to the ones typed, or takes it off again.
+  const toggleRoute = (r: string) =>
+    set({ route: joinRoutes(isPicked(r) ? picked.filter((p) => p.toUpperCase() !== r.toUpperCase()) : [...picked, r]) });
   const warnings = driver
     ? shiftWarnings(
         {
@@ -255,6 +260,8 @@ export function ShiftDialog({
               maxLength={60}
               value={form.route ?? ""}
               onChange={(e) => set({ route: e.target.value || null })}
+              onBlur={() => set({ route: joinRoutes(splitRoutes(form.route)) })}
+              placeholder={t.shift.routePlaceholder}
               autoComplete="off"
             />
           </label>
@@ -277,15 +284,15 @@ export function ShiftDialog({
               <button
                 key={r}
                 type="button"
-                onClick={() => set({ route: r })}
-                aria-pressed={form.route === r}
+                onClick={() => toggleRoute(r)}
+                aria-pressed={isPicked(r)}
                 style={{
                   height: 26,
                   padding: "0 9px",
                   borderRadius: 8,
                   border: "1px solid var(--line)",
-                  background: form.route === r ? "var(--btn)" : "var(--field)",
-                  color: form.route === r ? "#FFFFFF" : "var(--text2)",
+                  background: isPicked(r) ? "var(--btn)" : "var(--field)",
+                  color: isPicked(r) ? "#FFFFFF" : "var(--text2)",
                   font: `600 12px ${F.mono}`,
                   cursor: "pointer",
                 }}

@@ -74,10 +74,23 @@ export const inputOf = (s: PlanShift): ShiftInput => ({
   note: s.note,
 });
 
-/** Usual routes at a depot (from placements), for quick picking. */
+/** "45, 46 ,,47" → ["45", "46", "47"]: the routes of a shift, each once. */
+export function splitRoutes(route: string | null | undefined): string[] {
+  const seen = new Map<string, string>();
+  for (const r of (route ?? "").split(",")) {
+    const v = r.trim().replace(/\s+/g, " ");
+    if (v && !seen.has(v.toUpperCase())) seen.set(v.toUpperCase(), v);
+  }
+  return [...seen.values()];
+}
+
+/** ["45", "46"] → "45, 46", as a shift stores its routes; null for none. */
+export const joinRoutes = (routes: string[]) => routes.join(", ") || null;
+
+/** Usual routes at a depot (from placements, one chip per route), for quick picking. */
 export function routesAt(depotId: string, drivers: PlanDriver[]) {
   const set = new Set<string>();
-  for (const d of drivers) for (const p of d.placements) if (p.depotId === depotId && p.route) set.add(p.route);
+  for (const d of drivers) for (const p of d.placements) if (p.depotId === depotId) for (const r of splitRoutes(p.route)) set.add(r);
   return [...set].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
