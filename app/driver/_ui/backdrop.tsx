@@ -40,11 +40,20 @@ function faces(x: number, y: number, s: number, fill: readonly [string, string, 
   );
 }
 
-/** Floating Team Cargo cubes behind the driver app. Purely decorative. */
-export function PhoneBackdrop() {
+/**
+ * Floating Team Cargo cubes behind the driver app. Purely decorative.
+ * soft: blurred and faded, like the portal's backdrop behind its pages, so the
+ * cubes stay in the background. The layout draws the soft one; the sign-in
+ * page draws a sharp one over it.
+ */
+export function PhoneBackdrop({ soft = false }: { soft?: boolean }) {
   return (
     <div aria-hidden="true" style={{ position: "fixed", inset: 0, pointerEvents: "none", overflow: "hidden", background: "var(--bg)" }}>
-      <svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+      <svg
+        viewBox="0 0 390 844"
+        preserveAspectRatio="xMidYMid slice"
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", ...(soft && { filter: "blur(3px)", opacity: 0.55 }) }}
+      >
         {CUBES.map(([x, y, s, opacity, seconds, delay, soft]) => (
           <g
             key={`${x}-${y}`}

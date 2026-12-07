@@ -60,7 +60,7 @@ export default function DriverLayout({ children }: LayoutProps<"/driver">) {
       <HomeScreenTags />
       <script dangerouslySetInnerHTML={{ __html: SYSTEM_THEME_SCRIPT }} />
       <SystemTheme />
-      <PhoneBackdrop />
+      <PhoneBackdrop soft />
       {children}
       <TabBar />
     </div>
