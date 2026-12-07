@@ -51,7 +51,7 @@ const CUBE = (
 );
 
 /** The Planning board: a week of depots × days, the drivers panel and the dialogs. */
-/** `notice` shows under the tiles: the sick reports from the driver app. */
+/** `notice` shows under the tiles: leave, swap and sick reports from the driver app. */
 export function PlanningView({ notice, ...all }: PlanningData & { notice?: ReactNode }) {
   const t = useT("planning");
   const tc = useT("common");

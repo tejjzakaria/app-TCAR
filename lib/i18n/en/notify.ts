@@ -33,6 +33,13 @@ const en = {
   sickBody: (from: string, back: string, released: number, callback: boolean) =>
     `From ${from} · back: ${back} · ${count(released, "shift", "shifts")} released${callback ? " · call back" : ""}`,
   sickBack: { unsure: "not sure", next_day: "the next day", days: "in 2–3 days", week: "next week" } as Record<string, string>,
+  /** "Ahmed El Idrissi asks for leave" */
+  leaveAsk: (driver: string) => `${driver} asks for leave`,
+  /** "Holiday · Mon 21 Dec – Wed 23 Dec" */
+  leaveAskBody: (kind: string, range: string) => `${kind} · ${range}`,
+  leaveKind: { Holiday: "Holiday", ATV: "ATV", Unpaid: "Unpaid" } as Record<string, string>,
+  /** "Swap: Ahmed El Idrissi → Sara Bakker" */
+  swapAsk: (from: string, to: string) => `Swap: ${from} → ${to}`,
   docSent: (type: string) => `${type} sent for review`,
   docSentBody: (driver: string) => `${driver} photographed it in the driver app`,
   /** "New damage on V-482-TK" */

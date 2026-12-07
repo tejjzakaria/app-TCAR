@@ -248,6 +248,18 @@ Part 2 (migration `20261207150000_driver_portal_links_2`):
 | --- | --- | --- |
 | Migration `20261207180000_driver_one_device` | ✅ 2026-12-07 | ✅ 2026-12-07 |
 
+### Leave and swaps
+
+- **Leave** (`/driver/leave`). A driver asks for Holiday, ATV or Unpaid leave from today up to a year ahead, at most 9 weeks at once, and sees their Holiday and ATV hours left (from `leave_summary`). Requests go to `leave_requests`. Planning (edit) or Leave (edit) approves or rejects them in the **Requests** panel on Planning, or under Leave. Approving runs `leave_decide()`. It marks each day as "can't work" in `driver_availability` and cancels the planned shifts on those days that nobody clocked in on. The driver gets a `leave_decided` message.
+- **Swaps** (`/driver/swap`, the Swap button under a future shift in a published week). The driver offers the shift to a free colleague from the same depot; colleagues show as "Sara B.". The colleague gets a `swap_request` message and answers on Today or Shifts. An accepted swap waits in the Requests panel for a planner of that depot, who runs `swap_decide()`. Approving moves the shift to the colleague. Both drivers get a `swap_update` message. A swap that is still open expires when the shift's driver, day, times, depot or status change.
+- Decisions hold back the usual "shift cancelled / new shift" messages (`tc.push_quiet`), because the decision's own message already says it.
+- The portal bell shows new leave requests and accepted swaps to Planning (edit).
+
+| | Staging | Production |
+| --- | --- | --- |
+| Migration `20261207220000_driver_leave_swaps` | ✅ 2026-12-07 | ✅ 2026-12-07 |
+| Edge Function `push-send` with `leave_decided`, `swap_request`, `swap_update` | not yet | not yet |
+
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
 - A trigger on `team_members` refuses a team member whose email belongs to a driver login.

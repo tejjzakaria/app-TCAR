@@ -248,6 +248,41 @@ const en = {
     backSaved: "Back date saved",
     backFailed: "Could not save the back date. It must be after the first sick day.",
   },
+  requests: {
+    /** "3 requests from drivers" */
+    title: (n: number): string => (n === 1 ? "1 request from a driver" : `${n} requests from drivers`),
+    hint: "Leave and shift swaps from the driver app. The driver gets a message when you decide.",
+    leave: "Leave",
+    swap: "Swap",
+    kinds: { Holiday: "Holiday", ATV: "ATV", Unpaid: "Unpaid" } as Record<string, string>,
+    /** "Mon 21 Dec – Wed 23 Dec · 3 days" */
+    span: (range: string, days: number) => `${range} · ${days === 1 ? "1 day" : `${days} days`}`,
+    /** "asked Mon 7 Dec, 09:12" */
+    asked: (day: string, time: string) => `asked ${day}, ${time}`,
+    /** "36 h holiday left this year" */
+    balance: (hours: string, kind: string) => `${hours} h ${kind.toLowerCase()} left this year`,
+    cancels: (list: string) => `Approving takes these shifts off the plan: ${list}`,
+    noShifts: "No planned shifts in these days.",
+    /** "Ahmed Tahiri gives the shift to Sara Bakker" */
+    gives: "gives the shift to",
+    swapWhen: (day: string, time: string, where: string) => [day, time, where].filter(Boolean).join(" · "),
+    approve: "Approve",
+    reject: "Reject",
+    note: "Note for the driver (optional)",
+    notePh: "Why, or what to do instead",
+    confirmReject: "Reject",
+    cancel: "Cancel",
+    /** Toasts */
+    leaveApproved: (driver: string, n: number) =>
+      n > 0 ? `Leave approved for ${driver} · ${n === 1 ? "1 shift" : `${n} shifts`} taken off the plan` : `Leave approved for ${driver}`,
+    leaveRejected: (driver: string) => `Leave rejected for ${driver}`,
+    swapApproved: (to: string) => `Swap approved · the shift is now ${to}'s`,
+    swapRejected: "Swap rejected",
+    gone: "This request was already decided or taken back. Refreshing.",
+    busy: "The colleague has another shift that day now.",
+    denied: "You don't have the rights to decide this.",
+    failed: "Could not save it. Refresh and try again.",
+  },
   confirm: {
     button: "Confirm hours",
     /** "Confirm hours (12)" for the button's label to screen readers */

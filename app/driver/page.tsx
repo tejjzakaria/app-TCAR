@@ -11,7 +11,7 @@ import { addDays, initials } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { loadDriverToday, loadDriverWeek, requireDriver, type DriverShift, type DriverTodayShift } from "@/lib/supabase/driver";
-import { loadDriverSick } from "@/lib/supabase/driver-screens";
+import { loadDriverSick, loadDriverSwaps } from "@/lib/supabase/driver-screens";
 import type { Formatters } from "@/lib/i18n/format";
 import type { DriverSick } from "@/lib/driver-sick";
 import { nlClock, showPlate } from "@/lib/van-check";
@@ -20,6 +20,7 @@ import { D, Ic } from "./_ui/icons";
 import { HelpCard } from "./_ui/help-card";
 import { InstallCard } from "./_ui/install-card";
 import { NotifyCard } from "./_ui/notify-card";
+import { SwapAsks } from "./_ui/swap-ask";
 import { nlHour, place } from "./_ui/shift";
 import { DriverSkeleton } from "./_ui/skeleton";
 import { avatar, badge, card, h2, kicker, muted, smallKicker, tile, tileLabel, tileValue } from "./_ui/styles";
@@ -38,11 +39,12 @@ export default function DriverTodayPage() {
 }
 
 async function Today() {
-  const [{ me }, week, now, sick, tAll, f] = await Promise.all([
+  const [{ me }, week, now, sick, swaps, tAll, f] = await Promise.all([
     requireDriver(),
     loadDriverWeek(null),
     loadDriverToday(),
     loadDriverSick(),
+    loadDriverSwaps(),
     getT("driverApp"),
     getFormat(),
   ]);
@@ -92,6 +94,8 @@ async function Today() {
       )}
 
       {sick && <SickCard r={sick} t={tAll.sick} f={f} />}
+
+      <SwapAsks swaps={swaps} />
 
       {/* Still clocked in on a shift from yesterday (past midnight). */}
       {now.shift && now.shift.day !== today && <ShiftCard s={now.shift} t={t} />}
@@ -174,6 +178,8 @@ async function Today() {
           sub={me.docsAttention ? tAll.today.docsNeed(me.docsAttention) : tAll.today.docsOk}
           alert={me.docsAttention > 0}
         />
+        <QuickTile href="/driver/leave" d={D.sun} tone="info" title={tAll.shifts.leave} sub={tAll.shifts.leaveSub} />
+        <QuickTile href="/driver/shifts" d={D.swap} tone="ok" title={tAll.swap.tile} sub={tAll.swap.tileSub} />
       </div>
 
       <HelpCard
@@ -188,8 +194,8 @@ async function Today() {
   );
 }
 
-/** A square shortcut under the week: Call in sick, Documents. */
-function QuickTile({ href, d, tone, title, sub, alert }: { href: string; d: string; tone: "crit" | "warn" | "ok"; title: string; sub: string; alert?: boolean }) {
+/** A square shortcut under the week: Call in sick, Documents, Leave, Swap. */
+function QuickTile({ href, d, tone, title, sub, alert }: { href: string; d: string; tone: "crit" | "warn" | "ok" | "info"; title: string; sub: string; alert?: boolean }) {
   return (
     <Link href={href} className="glass press" style={{ borderRadius: 22, padding: 14, display: "flex", flexDirection: "column", gap: 10, color: "var(--text)" }}>
       <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, display: "grid", placeItems: "center", background: `var(--${tone}-bg)`, color: `var(--${tone})` }}>

@@ -8,6 +8,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { requireDriver } from "./driver";
 import type { DriverSick } from "@/lib/driver-sick";
+import { parseLeave, parseSwap, type DriverLeave, type DriverSwap, type RawSwap } from "@/lib/driver-requests";
 
 /** Loaders of the Hours, Documents and Call in sick screens (driver app, step 3). */
 
@@ -175,4 +176,28 @@ export function parseSick(r: RawSick): DriverSick {
     canUndo: r.can_undo,
     released: r.released ?? [],
   };
+}
+
+/** Leave requests and hours left (the Leave screen). */
+export async function loadDriverLeave(): Promise<DriverLeave> {
+  const { supabase } = await requireDriver();
+  const { data, error } = await supabase.rpc("driver_leave");
+  if (error) throw new Error(error.message);
+  return parseLeave(data as Parameters<typeof parseLeave>[0]);
+}
+
+/** Swaps this driver asked for or was asked (open ones, and decided ones of the last two weeks). */
+export async function loadDriverSwaps(): Promise<DriverSwap[]> {
+  const { supabase } = await requireDriver();
+  const { data, error } = await supabase.rpc("driver_swaps");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as RawSwap[]).map(parseSwap);
+}
+
+/** The colleagues who could take one of this driver's shifts; null when the shift cannot be swapped. */
+export async function loadSwapColleagues(shiftId: string): Promise<{ id: string; name: string }[] | null> {
+  const { supabase } = await requireDriver();
+  const { data, error } = await supabase.rpc("driver_swap_colleagues", { shift: shiftId });
+  if (error) return null;
+  return (data ?? []) as { id: string; name: string }[];
 }

@@ -30,6 +30,10 @@ const nl: typeof en = {
   sickBody: (from, back, released, callback) =>
     `Vanaf ${from} · terug: ${back} · ${count(released, "dienst", "diensten")} vrijgegeven${callback ? " · terugbellen" : ""}`,
   sickBack: { unsure: "weet nog niet", next_day: "de dag erna", days: "over 2–3 dagen", week: "volgende week" },
+  leaveAsk: (driver) => `${driver} vraagt verlof aan`,
+  leaveAskBody: (kind, range) => `${kind} · ${range}`,
+  leaveKind: { Holiday: "Vakantie", ATV: "ATV", Unpaid: "Onbetaald" },
+  swapAsk: (from, to) => `Ruil: ${from} → ${to}`,
   docSent: (type) => `${type} verstuurd ter controle`,
   docSentBody: (driver) => `${driver} heeft hem gefotografeerd in de chauffeursapp`,
   vanDamage: (plate) => `Nieuwe schade aan ${plate}`,

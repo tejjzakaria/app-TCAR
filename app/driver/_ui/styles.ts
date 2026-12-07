@@ -49,3 +49,37 @@ export const row = (last: boolean): CSSProperties => ({
   fontSize: 14,
   borderBottom: last ? "none" : "1px solid var(--row-line)",
 });
+
+/** Form looks: a choice chip, a labelled field, and the round back button of the full-screen flows. */
+export const chip = (on: boolean): CSSProperties => ({
+  minHeight: 44,
+  padding: "8px 16px",
+  borderRadius: 14,
+  border: `1px solid ${on ? "#063A1F" : "var(--line)"}`,
+  background: on ? "#063A1F" : "var(--field)",
+  color: on ? "#FFFFFF" : "var(--text)",
+  fontSize: 15,
+  fontWeight: 700,
+});
+export const fieldLabel: CSSProperties = { display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600, minWidth: 0 };
+export const field: CSSProperties = {
+  height: 48,
+  padding: "0 12px",
+  borderRadius: 14,
+  border: "1px solid var(--line)",
+  background: "var(--field)",
+  color: "var(--text)",
+  fontSize: 16,
+  width: "100%",
+  minWidth: 0,
+};
+export const backBtn: CSSProperties = {
+  width: 44,
+  height: 44,
+  borderRadius: 14,
+  display: "grid",
+  placeItems: "center",
+  color: "var(--text)",
+  border: "1px solid var(--glass-line)",
+  padding: 0,
+};

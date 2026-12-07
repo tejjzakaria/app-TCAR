@@ -89,7 +89,7 @@ function Left({ p }: { p: LeavePart | null }) {
 
 // ── View ──────────────────────────────────────────────────────────────────
 
-/** `extra` shows under the table: the sick reports from the driver app. */
+/** `extra` shows under the table: pending leave and the sick reports from the driver app. */
 export function LeaveView({ allowed, balances, thisYear, extra }: LeaveData & { extra?: ReactNode }) {
   const t = useT("leave");
   const tp = useT("pages").app.leave;

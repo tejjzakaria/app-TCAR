@@ -142,6 +142,102 @@ const en = {
     van: "Van",
     notPublished: "This week is not published yet. Your shifts show here once the office has made the planning.",
     nothing: "You are not planned this week.",
+    /** The button on a shift still to come. */
+    swap: "Swap",
+    /** "Swap your shift on Tue 9 Dec", for screen readers. */
+    swapLabel: (day: string) => `Swap your shift on ${day}`,
+    /** Under a shift with a swap. `n` is the colleague's name. */
+    swapState: {
+      asked: (n: string) => `Asked ${n} to take it`,
+      accepted: (n: string) => `${n} said yes · waiting for the planner`,
+      declined: (n: string) => `${n} said no`,
+      approved: (n: string) => `Swapped with ${n}`,
+      rejected: () => "Swap not approved",
+      expired: () => "Swap no longer open",
+      withdrawn: () => "Swap cancelled",
+    },
+    leave: "Request leave",
+    leaveSub: "Holiday, ATV or unpaid",
+  },
+
+  /** A colleague asks the driver to take their shift (on Today and Shifts). */
+  swapAsk: {
+    /** "Ahmed T. asks you to take a shift" */
+    title: (name: string) => `${name} asks you to take a shift`,
+    accept: "Take it",
+    decline: "No, sorry",
+    accepted: "You said yes. Your planner decides, and you get a message.",
+    /** "Your shift on Tue 9 Dec", once they said yes and wait for the planner. */
+    waiting: (name: string) => `You take ${name}'s shift once the planner approves`,
+    errors: {
+      gone: "This request is no longer open.",
+      busy: "You already have a shift, leave or a day off that day.",
+      generic: "Something went wrong. Try again.",
+    },
+  },
+
+  swap: {
+    pageTitle: "Swap shift",
+    /** The shortcut on Today. */
+    tile: "Swap a shift",
+    tileSub: "Pick it under Shifts",
+    back: "Back",
+    title: "Who takes your shift?",
+    body: "Pick a colleague. They answer in the app, then your planner approves the swap. Until then the shift stays yours.",
+    colleagues: "Free colleagues",
+    noColleagues: "Nobody from this depot is free that day. Call or WhatsApp the office to find someone.",
+    note: "Note for your colleague",
+    notePh: "Optional",
+    send: "Ask colleague",
+    sending: "Sending…",
+    /** "Asked Sara B." */
+    sentTitle: (name: string) => `Asked ${name}`,
+    sentBody: "You get a message when they answer.",
+    acceptedBody: "They said yes. Your planner decides, and you both get a message.",
+    withdraw: "Cancel swap",
+    withdrawing: "Cancelling…",
+    closed: "This shift can't be swapped anymore.",
+    backToShifts: "Back to shifts",
+    errors: {
+      notOpen: "This shift can't be swapped anymore.",
+      notFree: "This colleague is no longer free that day. Pick someone else.",
+      already: "There is already a swap for this shift.",
+      pick: "Pick a colleague first.",
+      generic: "Something went wrong. Try again.",
+    },
+  },
+
+  leave: {
+    pageTitle: "Leave",
+    back: "Back",
+    title: "Request leave",
+    body: "Ask for days off. Your planner approves or rejects it, and you get a message.",
+    balances: "Left this year",
+    /** "36 h" (formatted) */
+    hours: (v: string) => `${v} h`,
+    kind: "Kind",
+    kinds: { Holiday: "Holiday", ATV: "ATV", Unpaid: "Unpaid" } as Record<string, string>,
+    from: "First day",
+    to: "Last day",
+    note: "Note for your planner",
+    notePh: "Optional",
+    /** "3 days" */
+    days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
+    send: "Send request",
+    sending: "Sending…",
+    sent: "Request sent. You get a message when your planner decides.",
+    mine: "Your requests",
+    none: "No requests yet.",
+    status: { pending: "Waiting", approved: "Approved", rejected: "Not approved", withdrawn: "Withdrawn" } as Record<string, string>,
+    /** After approval: the shifts it cancelled. */
+    released: (n: number) => (n === 1 ? "1 shift cancelled" : `${n} shifts cancelled`),
+    withdraw: "Withdraw",
+    errors: {
+      range: "Pick days from today, at most 9 weeks at once.",
+      overlap: "You already asked for leave on some of these days.",
+      late: "This request was already decided.",
+      generic: "Something went wrong. Try again.",
+    },
   },
 
   check: {
@@ -470,7 +566,7 @@ const en = {
     faq: (swapHours: number, hoursDay: string) => [
       {
         q: "How do I swap a shift?",
-        a: `Message the office on WhatsApp at least ${swapHours} hours before the shift. Your planner confirms the swap, and it shows under Shifts.`,
+        a: `Open Shifts, tap Swap on the shift and pick a colleague, at least ${swapHours} hours before. Once they say yes, your planner approves it and it shows under Shifts.`,
       },
       {
         q: "When do I get paid?",

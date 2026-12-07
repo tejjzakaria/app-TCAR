@@ -24,6 +24,8 @@ const FOR: Record<NotificationKind, [AreaKey, Level]> = {
   sick: ["planning", 2],
   docSent: ["documents", 2],
   vanCheck: ["fleet", 2],
+  leave: ["planning", 2],
+  swap: ["planning", 2],
 };
 /** The Settings → Notifications switch that turns a kind off. */
 const PREF: Partial<Record<NotificationKind, NotifKey>> = {
@@ -56,7 +58,7 @@ export async function shellContext(): Promise<ShellData> {
   };
 
   const skip = Promise.resolve({ data: null, error: null, count: null });
-  const [docs, apps, roster, requests, invoices, flags, sick, docSent, vanChecks] = await Promise.all([
+  const [docs, apps, roster, requests, invoices, flags, sick, docSent, vanChecks, leaveAsks, swapAsks] = await Promise.all([
     wants("doc")
       ? supabase
           .from("driver_documents")
@@ -116,6 +118,24 @@ export async function shellContext(): Promise<ShellData> {
           .is("handled_at", null)
           .gte("created_at", addDays(today, -14))
           .order("created_at", { ascending: false })
+          .limit(30)
+      : skip,
+    // Leave the driver asked for in the app, not decided yet.
+    wants("leave")
+      ? supabase
+          .from("leave_requests")
+          .select("id, kind, starts_on, ends_on, created_at, driver:drivers(full_name)")
+          .eq("status", "pending")
+          .order("created_at", { ascending: false })
+          .limit(30)
+      : skip,
+    // Shift swaps a colleague accepted, waiting for the planner.
+    wants("swap")
+      ? supabase
+          .from("shift_swaps")
+          .select("id, shift, answered_at, from:drivers!shift_swaps_from_driver_fkey(full_name), to:drivers!shift_swaps_to_driver_fkey(full_name)")
+          .eq("status", "accepted")
+          .order("answered_at", { ascending: false })
           .limit(30)
       : skip,
     // Documents drivers photographed in the app, waiting for review.
@@ -266,6 +286,45 @@ export async function shellContext(): Promise<ShellData> {
       href: `/planning?week=${mondayOf(r.starts_on)}`,
       at: r.created_at,
       tone: r.starts_on <= addDays(today, 1) ? "crit" : "warn",
+    });
+  }
+
+  for (const r of (leaveAsks.data ?? []) as unknown as {
+    id: string;
+    kind: string;
+    starts_on: string;
+    ends_on: string;
+    created_at: string;
+    driver: { full_name: string } | null;
+  }[]) {
+    const range = r.starts_on === r.ends_on ? f.weekdayDay(r.starts_on) : `${f.weekdayDay(r.starts_on)} – ${f.weekdayDay(r.ends_on)}`;
+    list.push({
+      key: `leave:${r.id}`,
+      kind: "leave",
+      title: t.leaveAsk(one(r.driver)?.full_name ?? common.aDriver),
+      body: t.leaveAskBody(t.leaveKind[r.kind] ?? r.kind, range),
+      href: `/planning?week=${mondayOf(r.starts_on)}`,
+      at: r.created_at,
+      tone: "info",
+    });
+  }
+
+  for (const w of (swapAsks.data ?? []) as unknown as {
+    id: string;
+    shift: { day: string; starts_at: string | null; ends_at: string | null; depot: string | null };
+    answered_at: string | null;
+    from: { full_name: string } | null;
+    to: { full_name: string } | null;
+  }[]) {
+    const time = w.shift.starts_at && w.shift.ends_at ? `${w.shift.starts_at}–${w.shift.ends_at}` : null;
+    list.push({
+      key: `swap:${w.id}`,
+      kind: "swap",
+      title: t.swapAsk(one(w.from)?.full_name ?? common.aDriver, one(w.to)?.full_name ?? common.aDriver),
+      body: [f.weekdayDay(w.shift.day), time, w.shift.depot].filter(Boolean).join(" · "),
+      href: `/planning?week=${mondayOf(w.shift.day)}`,
+      at: w.answered_at ?? now,
+      tone: "info",
     });
   }
 

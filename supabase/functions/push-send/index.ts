@@ -34,10 +34,10 @@ const CONTACT = Deno.env.get("PUSH_CONTACT") ?? "https://app-tcar.vercel.app";
 const TTL: Record<string, number> = { reminder_soon: 60 * 60, reminder_evening: 12 * 60 * 60, welcome: 60 * 60 };
 const DEFAULT_TTL = 3 * 24 * 60 * 60;
 /**
- * Shown on the phone at once (high urgency): reminders, shift news and
- * messages. The rest may wait until the phone wakes, to save its battery.
+ * Shown on the phone at once (high urgency): reminders, shift news, swaps
+ * and messages. The rest may wait until the phone wakes, to save its battery.
  */
-const URGENT = /^(reminder_|shift_|message$)/;
+const URGENT = /^(reminder_|shift_|swap_|message$)/;
 const BATCH = 100;
 /** Stop taking new batches after this long, so one call never runs away. */
 const BUDGET_MS = 40_000;
@@ -130,6 +130,15 @@ function changes(was: Shift, s: Shift, l: Locale): string {
 }
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** "ma 22 dec" or "ma 22 dec – vr 26 dec". */
+const dayRange = (from: string, to: string, l: Locale) =>
+  from === to ? dayLabel(from, l) : `${dayLabel(from, l)} – ${dayLabel(to, l)}`;
+
+const LEAVE: Record<Locale, Record<string, string>> = {
+  en: { Holiday: "Holiday", ATV: "ATV", Unpaid: "Unpaid leave" },
+  nl: { Holiday: "Vakantie", ATV: "ATV", Unpaid: "Onbetaald verlof" },
+};
 
 function docName(data: Record<string, unknown>, l: Locale): string {
   const type = String(data.doc_type ?? "");
@@ -268,6 +277,58 @@ function compose(item: Item, l: Locale): Message {
         url: "/driver/hours",
         tag,
       };
+    }
+    case "leave_decided": {
+      const range = dayRange(String(d.starts_on), String(d.ends_on), l);
+      const kind = LEAVE[l][String(d.kind)] ?? String(d.kind);
+      const note = typeof d.note === "string" && d.note.trim() ? d.note.trim() : null;
+      return d.approved
+        ? { title: nl ? "Verlof goedgekeurd" : "Leave approved", body: `${cap(range)} · ${kind}`, url: "/driver/leave", tag }
+        : { title: nl ? "Verlof afgewezen" : "Leave not approved", body: note ? `${cap(range)}: ${note}` : cap(range), url: "/driver/leave", tag };
+    }
+    case "swap_request": {
+      const s = shift!;
+      const what = [times(s), s.depot].filter(Boolean).join(" · ");
+      return {
+        title: nl ? `Ruilverzoek ${dayLabel(s.day, l)}` : `Swap request ${dayLabel(s.day, l)}`,
+        body: nl ? `${d.name} vraagt of jij ${what || "deze dienst"} overneemt` : `${d.name} asks you to take ${what || "this shift"}`,
+        url: `/driver/shifts?week=${s.day}`,
+        tag,
+      };
+    }
+    case "swap_update": {
+      const s = shift!;
+      const day = dayLabel(s.day, l);
+      const name = String(d.name ?? "");
+      const note = typeof d.note === "string" && d.note.trim() ? d.note.trim() : null;
+      const url = `/driver/shifts?week=${s.day}`;
+      switch (d.event) {
+        case "accepted":
+          return {
+            title: nl ? "Ruil geaccepteerd" : "Swap accepted",
+            body: nl ? `${name} neemt ${day} over. Wacht op de planner.` : `${name} takes ${day}. Waiting for the planner.`,
+            url,
+            tag,
+          };
+        case "declined":
+          return { title: nl ? "Ruil afgewezen" : "Swap declined", body: nl ? `${name} kan ${day} niet` : `${name} can't do ${day}`, url, tag };
+        case "approved_from":
+          return {
+            title: nl ? "Ruil rond" : "Swap done",
+            body: nl ? `${name} neemt je dienst ${day} over` : `${name} takes your ${day} shift`,
+            url,
+            tag,
+          };
+        case "approved_to":
+          return { title: nl ? `Nieuwe dienst ${day}` : `New shift ${day}`, body: cap(shiftLine(s)) || name, url, tag };
+        default:
+          return {
+            title: nl ? "Ruil niet goedgekeurd" : "Swap not approved",
+            body: note ?? (nl ? `${cap(day)} blijft zoals gepland` : `${cap(day)} stays as planned`),
+            url,
+            tag,
+          };
+      }
     }
     case "message": {
       // iPhone already shows who it is from ("from Team Cargo").

@@ -72,7 +72,7 @@ const nl: typeof en = {
   markUnreadOf: (title) => `Markeren als ongelezen: ${title}`,
   cantSaveRead: "Gelezen en ongelezen kunnen nog niet worden opgeslagen.",
   updatesEvery: "Wordt elke twee minuten bijgewerkt.",
-  kinds: { doc: "Documenten", application: "Sollicitaties", shift: "Diensten", invoice: "Facturen", flags: "Controlemeldingen", sick: "Ziek", docSent: "Van chauffeur", vanCheck: "Buschecks" },
+  kinds: { doc: "Documenten", application: "Sollicitaties", shift: "Diensten", invoice: "Facturen", flags: "Controlemeldingen", sick: "Ziek", docSent: "Van chauffeur", vanCheck: "Buschecks", leave: "Verlof", swap: "Ruil" },
   dismiss: "Sluiten",
 };
 

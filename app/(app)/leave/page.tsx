@@ -8,6 +8,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { getT } from "@/lib/i18n/server";
+import { DriverRequestsSlot } from "../planning/request-data";
 import { SickHistorySlot } from "../planning/sick-data";
 import { loadLeave } from "./data";
 import { LeaveView } from "./view";
@@ -25,5 +26,10 @@ export default function LeavePage() {
 }
 
 async function LeaveLoader() {
-  return <LeaveView {...await loadLeave()} extra={<SickHistorySlot days={60} />} />;
+  return <LeaveView {...await loadLeave()} extra={
+        <>
+          <DriverRequestsSlot leaveOnly />
+          <SickHistorySlot days={60} />
+        </>
+      } />;
 }
