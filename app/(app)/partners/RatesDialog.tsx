@@ -36,8 +36,13 @@ function addMonth(first: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
-/** The set that applies in a month: the newest dated on or before it. */
-export const setOn = (sets: RateSet[], month: string) => sets.find((s) => s.from <= month) ?? null;
+/**
+ * The set that applies in a month: the newest dated on or before it. Sets come
+ * newest first, and the first set ever also covers the months before it.
+ */
+export const setOn = (sets: RateSet[], month: string) => sets.find((s) => s.from <= month) ?? sets[sets.length - 1] ?? null;
+/** True for the partner's first set, which has no start for the months before it. */
+export const isFirstSet = (sets: RateSet[], set: RateSet | null) => set !== null && set === sets[sets.length - 1];
 
 const textsOf = (rates: Rates | undefined) =>
   Object.fromEntries(RATES.map((k) => [k, show(rates?.[k] ?? null)])) as Record<RateKey, string>;
@@ -46,6 +51,8 @@ type Props = {
   open: boolean;
   partner: { id: string; name: string };
   sets: RateSet[];
+  /** The rates in the words of the partner's latest statement, where it has them. */
+  labels: Partial<Record<RateKey, string>>;
   today: string;
   editable: boolean;
   /** Why the rates cannot be changed, when the database is not ready for them. */
@@ -54,7 +61,7 @@ type Props = {
 };
 
 /** A partner's standard driver rates: see them, or set them from a month on. */
-export function RatesDialog({ open, partner, sets, today, editable, note, onClose }: Props) {
+export function RatesDialog({ open, partner, sets, labels, today, editable, note, onClose }: Props) {
   const t = useT("partners").rates;
   const f = useFormat();
   const router = useRouter();
@@ -88,6 +95,9 @@ export function RatesDialog({ open, partner, sets, today, editable, note, onClos
   const values = Object.fromEntries(RATES.map((k) => [k, read(texts[k])])) as Record<RateKey, number | null>;
   const invalid = RATES.some((k) => Number.isNaN(values[k]));
   const applying = setOn(sets, month);
+  // The rates the partner's statements have lines for come first, in their words.
+  const named = RATES.filter((k) => labels[k]);
+  const others = RATES.filter((k) => !labels[k]);
 
   // A year back to three months ahead.
   const months = Array.from({ length: 16 }, (_, i) => addMonth(thisMonth, 3 - i));
@@ -186,57 +196,68 @@ export function RatesDialog({ open, partner, sets, today, editable, note, onClos
             />
           </div>
           <span style={{ fontSize: 12, color: "var(--muted)", paddingBottom: 10 }}>
-            {applying ? `${t.title} ${t.from(f.date(applying.from))}` : t.none}. {t.validFromNote}
+            {applying
+              ? isFirstSet(sets, applying)
+                ? t.firstSet(f.date(applying.from))
+                : `${t.title} ${t.from(f.date(applying.from))}. ${t.validFromNote}`
+              : `${t.none}. ${t.firstNote}`}
           </span>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
-          {RATES.map((k) => {
-            const bad = Number.isNaN(values[k]);
-            return (
-              <label key={k} style={{ display: "grid", gap: 4 }}>
-                <span style={{ fontSize: 12, color: "var(--text2)" }}>{t.fields[k]}</span>
-                <span style={{ position: "relative", display: "block" }}>
-                  <span
-                    style={{
-                      position: "absolute",
-                      left: 12,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      fontSize: 13,
-                      color: "var(--muted)",
-                    }}
-                  >
-                    €
-                  </span>
-                  <input
-                    className="fld"
-                    aria-label={t.fields[k]}
-                    inputMode="decimal"
-                    readOnly={!editable}
-                    aria-invalid={bad || undefined}
-                    value={texts[k]}
-                    placeholder="—"
-                    onChange={(e) => {
-                      setTouched(true);
-                      setTexts((x) => ({ ...x, [k]: e.target.value }));
-                    }}
-                    style={{
-                      height: 40,
-                      width: "100%",
-                      textAlign: "right",
-                      fontVariantNumeric: "tabular-nums",
-                      paddingLeft: 26,
-                      borderColor: bad ? "var(--err)" : undefined,
-                      color: bad ? "var(--crit)" : undefined,
-                      background: editable ? undefined : "transparent",
-                    }}
-                  />
-                </span>
-              </label>
-            );
-          })}
-        </div>
+        {[named, others].map((keys, i) =>
+          keys.length ? (
+            <div key={i} style={{ display: "grid", gap: 8 }}>
+              {i === 1 && named.length > 0 && <b style={{ fontSize: 13 }}>{t.otherRates}</b>}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
+                {keys.map((k) => {
+                  const bad = Number.isNaN(values[k]);
+                  return (
+                    <label key={k} style={{ display: "grid", gap: 4 }}>
+                      <span style={{ fontSize: 12, color: "var(--text2)" }}>{labels[k] ?? t.fields[k]}</span>
+                      <span style={{ position: "relative", display: "block" }}>
+                        <span
+                          style={{
+                            position: "absolute",
+                            left: 12,
+                            top: "50%",
+                            transform: "translateY(-50%)",
+                            fontSize: 13,
+                            color: "var(--muted)",
+                          }}
+                        >
+                          €
+                        </span>
+                        <input
+                          className="fld"
+                          aria-label={labels[k] ?? t.fields[k]}
+                          inputMode="decimal"
+                          readOnly={!editable}
+                          aria-invalid={bad || undefined}
+                          value={texts[k]}
+                          placeholder="—"
+                          onChange={(e) => {
+                            setTouched(true);
+                            setTexts((x) => ({ ...x, [k]: e.target.value }));
+                          }}
+                          style={{
+                            height: 40,
+                            width: "100%",
+                            textAlign: "right",
+                            fontVariantNumeric: "tabular-nums",
+                            paddingLeft: 26,
+                            borderColor: bad ? "var(--err)" : undefined,
+                            color: bad ? "var(--crit)" : undefined,
+                            background: editable ? undefined : "transparent",
+                          }}
+                        />
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null,
+        )}
       </div>
 
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, padding: "0 24px 22px" }}>

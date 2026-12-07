@@ -93,7 +93,8 @@ const en = {
     driverPayTile: "Driver pay, before deductions",
     checkedOf: (n: number, of: number) => `${n}/${of} checked`,
     noRates: "No rates",
-    noRatesTitle: "This driver has no rates and the partner has no standard rates. Add them in View details, or set standard rates on the Partners page.",
+    noRatesTitle:
+      "This driver has no rates and the partner has no standard rates. Add them in View details, or set standard rates on the Partners page.",
     checkedShort: "✓ Checked",
     viewDetails: "View details",
     viewDetailsFor: (name: string, code: string) => `View details of ${name} on ${code}`,
@@ -215,12 +216,14 @@ const en = {
     colQty: "Quantity",
     colAmount: "Amount",
     ratesTitle: "Rates, surcharges and deductions",
+    moreRates: (n: number) => `${n} more ${n === 1 ? "rate" : "rates"}`,
+    fewerRates: "Only the statement's rates",
     rates: "Rates",
     ratesNote: (source: "driver" | "partner" | null, from: string | null, month: string, partner: string) =>
       source === "driver"
         ? `The driver's rates from ${from}. A change here applies from ${month} on.`
         : source === "partner"
-          ? `${partner} standard rates from ${from}: the driver has none of their own. A change here gives the driver their own rates from ${month} on.`
+          ? `${partner} standard rates${from ? ` from ${from}` : ""}: the driver has none of their own. A change here gives the driver their own rates from ${month} on.`
           : `No rates yet. Rates entered here apply from ${month} on.`,
     surcharges: "Surcharges",
     surchargesLabel: "Surcharges",

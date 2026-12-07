@@ -12,6 +12,7 @@ import { getFormat, getT } from "@/lib/i18n/server";
 import type { Formatters } from "@/lib/i18n/format";
 import {
   emptyRates,
+  labelsOf,
   OFF,
   RATE_COLUMN,
   readLines,
@@ -60,21 +61,25 @@ function latestRates(rows: Record<string, unknown>[], owner: string, source: Rat
 
 const RATE_COLUMNS = RATES.map((k) => RATE_COLUMN[k]).join(", ");
 
-/** A partner's standard rates that apply on a day: the latest set dated on or before it. */
+/**
+ * A partner's standard rates that apply on a day: the latest set dated on or
+ * before it. The first set also covers the months before it, so standard
+ * rates set today pay statements already imported.
+ */
 export async function partnerRatesFor(supabase: SupabaseClient, partnerId: string | null, until: string): Promise<RateSet | null> {
   if (!partnerId) return null;
   const { data, error } = await supabase
     .from("partner_rates")
     .select(`partner_id, valid_from, ${RATE_COLUMNS}`)
     .eq("partner_id", partnerId)
-    .lte("valid_from", until)
-    .order("valid_from", { ascending: false })
-    .limit(1);
+    .order("valid_from", { ascending: false });
   if (error) {
     if (missing(error.code)) return null;
     throw new Error(error.message);
   }
-  return latestRates((data ?? []) as unknown as Record<string, unknown>[], "partner_id", "partner").get(partnerId) ?? null;
+  const rows = (data ?? []) as unknown as Record<string, unknown>[];
+  const row = rows.find((r) => (r.valid_from as string) <= until) ?? rows[rows.length - 1];
+  return row ? (latestRates([row], "partner_id", "partner").get(partnerId) ?? null) : null;
 }
 
 /**
@@ -268,8 +273,16 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
     place: { n: at + 1, of: order.length },
     routes: mine.map(toRoute),
     rates: rateSet?.rates ?? emptyRates(),
-    ratesFrom: rateSet?.from ?? null,
+    // Standard rates dated after the statement apply as the partner's first set: no date to show.
+    ratesFrom: rateSet && rateSet.from <= end ? rateSet.from : null,
     ratesSource: rateSet?.source ?? null,
+    labels: labelsOf(
+      allRoutes
+        .slice()
+        .sort((a, b) => a.position - b.position)
+        .flatMap((r) => r.lines.slice().sort((a, b) => a.position - b.position))
+        .map((l) => ({ description: l.description, quantity: num(l.quantity) })),
+    ),
     saved: {
       ...savedOff,
       surcharges: s ? num(s.surcharges) : null,

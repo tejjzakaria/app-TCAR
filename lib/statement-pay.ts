@@ -104,6 +104,37 @@ export function readLines<L extends PayLine>(lines: L[]): { work: Work; surcharg
   return { work, surcharges: round2(surcharges), other };
 }
 
+/** The partner's own words for the work and the rates that pay it. */
+export type Labels = { work: Partial<Record<WorkKey, string>>; rates: Partial<Record<RateKey, string>> };
+
+/**
+ * Labels in the statement's own words: each kind of work is named as its
+ * lines are ("Bezorging stop", "Normaal pakket"), and each rate as the work
+ * it pays. Kinds with several wordings list them all: "Stops delivered / Pickup stops".
+ */
+export function labelsOf(lines: { description: string; quantity: number | null }[]): Labels {
+  const words = new Map<WorkKey, string[]>();
+  for (const l of lines) {
+    const kind = kindOfLine(l.description, l.quantity);
+    if (!kind || kind === "surcharge") continue;
+    const d = l.description.trim().replace(/\s+/g, " ");
+    const list = words.get(kind) ?? [];
+    if (d && !list.includes(d)) list.push(d);
+    words.set(kind, list);
+  }
+  const work: Labels["work"] = {};
+  const byRate: Partial<Record<RateKey, string[]>> = {};
+  for (const k of WORK) {
+    const list = words.get(k);
+    if (!list?.length) continue;
+    work[k] = list.join(" / ");
+    byRate[RATE_OF[k]] = [...(byRate[RATE_OF[k]] ?? []), ...list];
+  }
+  const rates: Labels["rates"] = {};
+  for (const [k, list] of Object.entries(byRate) as [RateKey, string[]][]) rates[k] = [...new Set(list)].join(" / ");
+  return { work, rates };
+}
+
 /** The statement's work with what was entered for the route laid over it. */
 export function withEntered(work: Work, entered: Partial<Record<string, unknown>> | null | undefined): Work {
   const out = { ...work };

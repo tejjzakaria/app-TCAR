@@ -14,7 +14,7 @@ import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import { loadCoverage } from "@/lib/planning/coverage";
-import { emptyRates, RATE_COLUMN } from "@/lib/statement-pay";
+import { emptyRates, labelsOf, RATE_COLUMN, type Labels } from "@/lib/statement-pay";
 import type { Depot, Partner, PartnersData, RateSet, ReqKey } from "./view";
 
 type PartnerRow = {
@@ -101,6 +101,30 @@ export async function loadPartners(): Promise<PartnersData> {
   };
   const partnerName = new Map(partnerRows.map((p) => [p.id, p.name]));
 
+  // Each partner's rates in its own words, from its latest statement ("Bezorging stop", "Normaal pakket").
+  const labels = new Map<string, Labels["rates"]>();
+  if (seeRates) {
+    const { data: stmts } = await supabase.from("partner_statements").select("id, partner_id").order("created_at", { ascending: false });
+    const latest = new Map<string, string>();
+    for (const st of (stmts ?? []) as { id: string; partner_id: string | null }[])
+      if (st.partner_id && !latest.has(st.partner_id)) latest.set(st.partner_id, st.id);
+    if (latest.size) {
+      const { data: routes } = await supabase
+        .from("partner_statement_routes")
+        .select("statement_id, position, lines:partner_statement_lines(position, description, quantity)")
+        .in("statement_id", [...latest.values()])
+        .order("position");
+      type LabelRoute = { statement_id: string; lines: { position: number; description: string; quantity: unknown }[] };
+      for (const [partnerId, statementId] of latest) {
+        const lines = ((routes ?? []) as unknown as LabelRoute[])
+          .filter((r) => r.statement_id === statementId)
+          .flatMap((r) => r.lines.slice().sort((a, b) => a.position - b.position))
+          .map((l) => ({ description: l.description, quantity: l.quantity === null ? null : Number(l.quantity) }));
+        labels.set(partnerId, labelsOf(lines).rates);
+      }
+    }
+  }
+
   const rateSets = new Map<string, RateSet[]>();
   for (const r of (ratesRes.error ? [] : (ratesRes.data ?? [])) as unknown as Record<string, unknown>[]) {
     const rates = emptyRates();
@@ -135,6 +159,7 @@ export async function loadPartners(): Promise<PartnersData> {
       contract: p.contract_renews_on ? t.contractRenews(f.date(p.contract_renews_on)) : t.noRenewal,
       raw: pickRaw(p, ["name", "mono", "account_manager", "contract_renews_on"]),
       rateSets: rateSets.get(p.id) ?? [],
+      rateLabels: labels.get(p.id) ?? {},
     };
   });
 

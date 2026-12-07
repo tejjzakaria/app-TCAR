@@ -94,7 +94,8 @@ const nl: typeof en = {
     driverPayTile: "Chauffeursloon, vóór inhoudingen",
     checkedOf: (n, of) => `${n}/${of} gecontroleerd`,
     noRates: "Geen tarieven",
-    noRatesTitle: "Deze chauffeur heeft geen tarieven en de partner geen standaardtarieven. Voeg ze toe via Details bekijken, of stel standaardtarieven in op de pagina Partners.",
+    noRatesTitle:
+      "Deze chauffeur heeft geen tarieven en de partner geen standaardtarieven. Voeg ze toe via Details bekijken, of stel standaardtarieven in op de pagina Partners.",
     checkedShort: "✓ Gecontroleerd",
     viewDetails: "Details bekijken",
     viewDetailsFor: (name, code) => `Details bekijken van ${name} op ${code}`,
@@ -207,13 +208,15 @@ const nl: typeof en = {
     colLine: "Regel",
     colQty: "Aantal",
     colAmount: "Bedrag",
+    moreRates: (n) => `Nog ${n} ${n === 1 ? "tarief" : "tarieven"}`,
+    fewerRates: "Alleen de tarieven van het overzicht",
     ratesTitle: "Tarieven, toeslagen en inhoudingen",
     rates: "Tarieven",
     ratesNote: (source, from, month, partner) =>
       source === "driver"
         ? `Tarieven van de chauffeur vanaf ${from}. Een wijziging hier geldt vanaf ${month}.`
         : source === "partner"
-          ? `Standaardtarieven van ${partner} vanaf ${from}: de chauffeur heeft geen eigen tarieven. Een wijziging hier geeft de chauffeur eigen tarieven vanaf ${month}.`
+          ? `Standaardtarieven van ${partner}${from ? ` vanaf ${from}` : ""}: de chauffeur heeft geen eigen tarieven. Een wijziging hier geeft de chauffeur eigen tarieven vanaf ${month}.`
           : `Nog geen tarieven. Tarieven die je hier invult gelden vanaf ${month}.`,
     surcharges: "Toeslagen",
     surchargesLabel: "Toeslagen",

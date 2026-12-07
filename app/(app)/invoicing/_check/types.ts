@@ -4,7 +4,7 @@
  * Phone: +31682057991
  */
 
-import type { Off, OffKey, Rates, Work } from "@/lib/statement-pay";
+import type { Labels, Off, OffKey, Rates, Work } from "@/lib/statement-pay";
 
 export type CheckLine = { description: string; quantity: number | null; unitPrice: number | null; amount: number };
 
@@ -52,6 +52,8 @@ export type DriverCheckData = {
   ratesFrom: string | null;
   /** The driver's own rates, the partner's standard rates, or none. */
   ratesSource: "driver" | "partner" | null;
+  /** The work and rates in the statement's own words, where it has them. */
+  labels: Labels;
   /** Saved amounts; null means "work it out" (see auto). */
   saved: Record<OffKey, number | null> & { surcharges: number | null; clientName: string | null };
   /** What the portal works out when nothing was saved. */

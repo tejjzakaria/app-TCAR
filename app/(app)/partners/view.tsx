@@ -21,8 +21,8 @@ import { F } from "@/lib/fonts";
 import { eur } from "@/lib/dates";
 import { RATES } from "@/lib/driver-pay";
 import { useFormat, useT } from "@/lib/i18n/client";
-import type { Rates } from "@/lib/statement-pay";
-import { RatesDialog, setOn } from "./RatesDialog";
+import type { RateKey, Rates } from "@/lib/statement-pay";
+import { isFirstSet, RatesDialog, setOn } from "./RatesDialog";
 import styles from "./styles.module.css";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -46,6 +46,8 @@ export type Partner = {
   raw: Record<string, FieldValue>;
   /** Standard driver rates, newest first. */
   rateSets: RateSet[];
+  /** The rates in the words of the partner's latest statement, where it has them. */
+  rateLabels: Partial<Record<RateKey, string>>;
 };
 
 /** A partner's standard driver rates from a month on. */
@@ -248,8 +250,12 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
             {rates &&
               (() => {
                 const set = setOn(p.rateSets, `${rates.today.slice(0, 7)}-01`);
+                // In the words of the partner's statements when it has them, and then only those rates.
+                const named = RATES.some((k) => p.rateLabels[k]);
                 const parts = set
-                  ? RATES.filter((k) => set.rates[k] !== null).map((k) => `${rateText(set.rates[k] as number)} / ${t.rates.short[k]}`)
+                  ? RATES.filter((k) => set.rates[k] !== null && (!named || p.rateLabels[k])).map(
+                      (k) => `${rateText(set.rates[k] as number)} / ${p.rateLabels[k] ?? t.rates.short[k]}`,
+                    )
                   : [];
                 return (
                   <div
@@ -267,7 +273,7 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 12, color: "var(--muted)" }}>
                         {t.rates.title}
-                        {set ? ` · ${t.rates.from(f.date(set.from))}` : ""}
+                        {set && !isFirstSet(p.rateSets, set) ? ` · ${t.rates.from(f.date(set.from))}` : ""}
                       </div>
                       <div
                         style={{ marginTop: 2, color: parts.length ? "var(--text)" : "var(--muted)", fontVariantNumeric: "tabular-nums" }}
@@ -481,6 +487,7 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
           open={ratesOf !== null}
           partner={ratesOf ?? { id: "", name: "" }}
           sets={ratesOf?.rateSets ?? []}
+          labels={ratesOf?.rateLabels ?? {}}
           today={rates.today}
           editable={rates.canEdit && rates.ready}
           note={rates.ready ? undefined : t.rates.notReady}

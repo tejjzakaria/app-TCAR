@@ -173,7 +173,8 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
   const [routeSel, setRouteSel] = useState(d.routes.length === 1 ? d.routes[0].id : "all");
   const [showAll, setShowAll] = useState(false);
   const [openOther, setOpenOther] = useState(false);
-  const [openRates, setOpenRates] = useState(!d.ratesFrom);
+  const [openRates, setOpenRates] = useState(!d.ratesSource);
+  const [allRates, setAllRates] = useState(false);
   const [openCalc, setOpenCalc] = useState(false);
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   // Each driver opens at the top: the page scrolls inside <main>, which navigation leaves where it was.
@@ -184,7 +185,8 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
 
   const editable = d.canEdit && d.ready;
   const dirty = !same(texts, base);
-  const fieldLabel = (k: WorkKey | RateKey | OffKey) => t.fields[k];
+  // Work and rates in the statement's own words ("Bezorging stop"); the portal's names where it has none.
+  const fieldLabel = (k: WorkKey | RateKey | OffKey) => d.labels.work[k as WorkKey] ?? d.labels.rates[k as RateKey] ?? t.fields[k];
 
   // What is typed, read as numbers.
   const enteredOf = (routeId: string): Work => Object.fromEntries(WORK.map((k) => [k, readCount(k, texts.entered[routeId][k])])) as Work;
@@ -215,14 +217,19 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
   const safeWork = Object.fromEntries(WORK.map((k) => [k, Number.isNaN(allEntered[k]) ? 0 : allEntered[k]])) as Work;
   const pay = statementPay(safeWork, safeRates, surcharges, off);
 
+  // The work the statement has lines for, in its own words, and anything counted or entered. A statement
+  // with no such lines (work entered by hand) shows the usual parts and any the driver has a rate for.
+  const named = WORK.some((k) => d.labels.work[k]);
   const rows = WORK.filter(
     (k) =>
-      k === "delivery_stops" ||
-      k === "delivery_normal" ||
-      k === "delivery_small" ||
+      Boolean(d.labels.work[k]) ||
       stmtShown[k] !== 0 ||
       entShown[k] !== 0 ||
-      (RATE_OF[k] !== "stop_rate" && d.rates[RATE_OF[k]] !== null),
+      (!named &&
+        (k === "delivery_stops" ||
+          k === "delivery_normal" ||
+          k === "delivery_small" ||
+          (RATE_OF[k] !== "stop_rate" && d.rates[RATE_OF[k]] !== null))),
   );
 
   // What needs a look before the driver can be paid.
@@ -237,6 +244,12 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
   else for (const r of pay.rows) if (r.rate === null) items.push(t.noRate(fieldLabel(r.key).toLowerCase()));
   if (WORK.every((k) => allStatement[k] === 0)) items.push(t.nothingCounted);
   const firstDiff = WORK.find((k) => Math.abs(allEntered[k] - allStatement[k]) > 1e-9);
+
+  // The rates the statement has lines for, in its words, and any paying work entered by hand; the rest on request.
+  const namedRates = RATES.filter((k) => d.labels.rates[k] || WORK.some((w) => RATE_OF[w] === k && allEntered[w] > 0));
+  const ratesToShow = namedRates.length ? namedRates : [...RATES];
+  const shownRates = allRates ? [...RATES] : ratesToShow;
+  const hiddenRates = RATES.length - ratesToShow.length;
 
   const otherLines = shown.flatMap((r) => r.other.map((l) => ({ ...l, route: r.code })));
   const statementUrl = `/invoicing?statement=${d.statement.id}`;
@@ -455,7 +468,7 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
             {/* Work */}
             <div style={{ display: "grid", gap: 14, alignContent: "start", minWidth: 0 }}>
               <h2 style={h2}>{t.checkWork}</h2>
-              <div style={{ border: "1px solid var(--line)", borderRadius: 14, overflow: "hidden" }}>
+              <div style={{ border: "1px solid var(--line)", borderRadius: 14, overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
                   <thead>
                     <tr style={{ background: "var(--head)", textAlign: "left" }}>
@@ -476,7 +489,7 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
                           <td style={{ padding: "10px 16px", fontWeight: off ? 600 : 400, color: off ? "var(--warn)" : undefined }}>
                             {fieldLabel(k)}
                           </td>
-                          <td style={{ padding: "6px 8px", ...numCell }}>
+                          <td style={{ padding: "6px 8px", ...numCell, minWidth: editCounts ? 104 : undefined }}>
                             {editCounts ? (
                               box(
                                 texts.entered[route.id][k],
@@ -547,7 +560,7 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
                       </span>
                     </div>
                     <div className={styles.checkInputs}>
-                      {RATES.map((k) => (
+                      {shownRates.map((k) => (
                         <label key={k} style={{ display: "grid", gap: 4 }}>
                           <span style={{ fontSize: 12, color: "var(--text2)" }}>{fieldLabel(k)}</span>
                           {box(texts.rates[k], (v) => setTexts((x) => ({ ...x, rates: { ...x.rates, [k]: v } })), {
@@ -559,6 +572,16 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
                         </label>
                       ))}
                     </div>
+                    {hiddenRates > 0 || allRates ? (
+                      <button
+                        type="button"
+                        className="btn2"
+                        onClick={() => setAllRates((v) => !v)}
+                        style={{ ...btnGhost, height: 32, padding: "0 12px", fontSize: 12, borderRadius: 10, justifySelf: "start" }}
+                      >
+                        {allRates ? t.fewerRates : t.moreRates(hiddenRates)}
+                      </button>
+                    ) : null}
                   </div>
 
                   <div style={{ display: "grid", gap: 8 }}>
