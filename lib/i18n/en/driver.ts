@@ -469,11 +469,17 @@ const en = {
       [`Team Cargo driver app: ${url}`, `Email: ${email}`, password ? `Password: ${password}` : ""].filter(Boolean).join("\n"),
     removed: "App access removed.",
     /** The documents the driver must send before the app opens. */
-    docs: "Documents to send first",
-    docsHint: "The app shows only the upload screen until the driver sent a photo of each. You check them under Documents.",
+    docs: "Before the app opens",
+    docsHint: "The app shows only these steps until the driver did each one. You check the photos under Documents; the email goes on the private details.",
+    /** Names of what a login can ask for (documents keep their English type). */
+    asks: {
+      "Private email": "Private email",
+      Selfie: "Selfie",
+      "Passport or ID card": "Passport or ID card",
+    } as Record<string, string>,
     /** "Still to send: ID card, VOG certificate" */
-    docsDue: (list: string) => `Still to send: ${list}`,
-    docsDone: "All sent.",
+    docsDue: (list: string) => `Still to do: ${list}`,
+    docsDone: "All done.",
     docsSaved: "Documents saved. The driver sees them when they next open the app.",
     errors: {
       denied: 'You need Drivers "edit" to give app access.',

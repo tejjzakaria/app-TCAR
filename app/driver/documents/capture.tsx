@@ -16,7 +16,9 @@ import { D, Ic } from "../_ui/icons";
 const TWO_SIDED = new Set(["ID card", "Driving licence", "Residence permit"]);
 /** What a driver can send from "Upload another document" (badges need a partner). */
 const SENDABLE = [
+  "Selfie",
   "ID card",
+  "Passport",
   "Driving licence",
   "Residence permit",
   "VOG certificate",
@@ -96,7 +98,8 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
   useEffect(() => () => Object.values(shotsRef.current).forEach((s) => s && URL.revokeObjectURL(s.url)), []);
 
   const two = type ? TWO_SIDED.has(type) : false;
-  const slots: Slot[] = two ? ["front", "back"] : ["page", "extra"];
+  const selfie = type === "Selfie";
+  const slots: Slot[] = two ? ["front", "back"] : selfie ? ["page"] : ["page", "extra"];
   const required: Slot[] = two ? ["front", "back"] : ["page"];
   const name = (ty: string, p: string | null) => {
     const pn = partners.find((x) => x.id === p)?.name;
@@ -208,12 +211,13 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
         </>
       ) : (
         <>
-          <p style={{ margin: 0, fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{two ? tAll.tipSides : tAll.tipPage}</p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+          <p style={{ margin: 0, fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{two ? tAll.tipSides : selfie ? tAll.tipSelfie : tAll.tipPage}</p>
+          <div style={{ display: "grid", gridTemplateColumns: selfie ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
             {slots.map((slot) => (
               <PhotoSlot
                 key={slot}
-                label={t[slot]}
+                label={selfie ? t.selfie : t[slot]}
+                face={selfie}
                 optional={!required.includes(slot)}
                 optionalText={t.optional}
                 hint={t.tapToTake}
@@ -301,6 +305,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 function PhotoSlot({
   label,
+  face = false,
   optional,
   optionalText,
   hint,
@@ -310,6 +315,8 @@ function PhotoSlot({
   onPick,
 }: {
   label: string;
+  /** A selfie: open the front camera. */
+  face?: boolean;
   optional: boolean;
   optionalText: string;
   hint: string;
@@ -375,7 +382,7 @@ function PhotoSlot({
         ref={input}
         type="file"
         accept="image/*"
-        capture="environment"
+        capture={face ? "user" : "environment"}
         hidden
         onChange={(e) => {
           onPick(e.target.files?.[0]);

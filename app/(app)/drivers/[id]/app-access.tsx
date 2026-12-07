@@ -8,7 +8,7 @@
 import { useState, useTransition, type CSSProperties } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { todayIso } from "@/lib/dates";
-import { DOC_TYPES } from "@/lib/documents";
+import { LOGIN_ASKS, LOGIN_ASKS_DEFAULT } from "@/lib/documents";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { toast } from "@/lib/toast";
 import { driverAppAccess } from "../actions";
@@ -20,8 +20,7 @@ import { driverAppAccess } from "../actions";
  */
 export type AppAccessState = { invitedAt: string; email: string | null; lastSignInAt: string | null; docsAsked: string[]; docsDue: string[] } | null;
 
-/** The documents a login can ask for (badges need a partner). */
-const ASKABLE = DOC_TYPES.filter((d) => d !== "Partner badge");
+
 
 const PHONE_ICON = "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2";
 
@@ -85,7 +84,8 @@ export function AppAccess({
   const openDialog = () => {
     setEmail(app?.email ?? workEmail ?? "");
     setPassword(app?.email ? "" : generatePassword());
-    setDocs(app?.docsAsked ?? []);
+    // A new login asks for the email, a selfie and a passport or ID card unless unticked.
+    setDocs(app ? app.docsAsked : [...LOGIN_ASKS_DEFAULT]);
     setOpen(true);
   };
 
@@ -191,7 +191,7 @@ export function AppAccess({
           <fieldset style={{ margin: 0, padding: 0, border: 0, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
             <legend style={{ padding: 0, marginBottom: 6, color: "var(--text)", fontWeight: 600 }}>{t.docs}</legend>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: "6px 12px" }}>
-              {ASKABLE.map((d) => {
+              {LOGIN_ASKS.map((d) => {
                 const on = docs.includes(d);
                 const due = on && (app?.docsDue ?? []).includes(d);
                 return (
@@ -203,7 +203,7 @@ export function AppAccess({
                       onChange={(e) => setDocs((cur) => (e.target.checked ? [...cur, d] : cur.filter((x) => x !== d)))}
                       style={{ width: 16, height: 16, accentColor: "var(--green)" }}
                     />
-                    <span style={{ color: "var(--text)" }}>{d}</span>
+                    <span style={{ color: "var(--text)" }}>{t.asks[d] ?? d}</span>
                     {on && (app?.docsAsked ?? []).includes(d) && (
                       <span aria-hidden="true" style={{ fontSize: 12, color: due ? "var(--warn)" : "var(--ok)", fontWeight: 700 }}>
                         {due ? "•" : "✓"}
@@ -216,7 +216,7 @@ export function AppAccess({
             <span style={hintStyle}>{t.docsHint}</span>
             {(app?.docsAsked.length ?? 0) > 0 && (
               <span style={{ fontSize: 13, fontWeight: 600, color: app?.docsDue.length ? "var(--warn)" : "var(--ok)" }}>
-                {app?.docsDue.length ? t.docsDue(app.docsDue.join(", ")) : t.docsDone}
+                {app?.docsDue.length ? t.docsDue(app.docsDue.map((d) => t.asks[d] ?? d).join(", ")) : t.docsDone}
               </span>
             )}
           </fieldset>

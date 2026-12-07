@@ -228,6 +228,8 @@ const KIND: Record<string, DocKind> = {
   "Driving licence": "licence",
   "VOG certificate": "vog",
   "ID card": "id",
+  Passport: "id",
+  Selfie: "id",
   "BSN registration": "id",
   "KIWA statement": "vog",
   "NIWO certificate": "vog",

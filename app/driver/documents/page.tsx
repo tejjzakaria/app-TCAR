@@ -61,6 +61,7 @@ function look(d: DriverDoc, pending: DriverSent | undefined, today: string, t: T
   }
   if (d.requested) return { sub: t.onFileNoDate, tone: "warn", chip: t.st.requested };
   if (d.type === "BSN registration") return { sub: t.registered, tone: "ok", chip: t.st.done };
+  if (d.type === "Selfie") return { sub: t.onFileNoDate, tone: "ok", chip: t.st.done };
   return { sub: d.issuedOn ? t.issued(f.date(d.issuedOn)) : t.onFileNoDate, tone: "ok", chip: t.st.valid };
 }
 

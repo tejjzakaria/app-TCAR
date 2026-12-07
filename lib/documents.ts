@@ -7,6 +7,7 @@
 /** Every driver document type the database accepts, in the order screens list them. */
 export const DOC_TYPES = [
   "ID card",
+  "Passport",
   "Driving licence",
   "Residence permit",
   "VOG certificate",
@@ -15,6 +16,7 @@ export const DOC_TYPES = [
   "NIWO certificate",
   "Dangerous goods training",
   "Partner badge",
+  "Selfie",
 ] as const;
 
 export type DocType = (typeof DOC_TYPES)[number];
@@ -49,4 +51,31 @@ export function storedDocType(kind: string): DocType {
 }
 
 /** Identity documents keep only the last 4 characters of their number; the others keep it as a reference. */
-export const IDENTITY_TYPES: readonly DocType[] = ["ID card", "Driving licence", "Residence permit", "BSN registration"];
+export const IDENTITY_TYPES: readonly DocType[] = ["ID card", "Passport", "Driving licence", "Residence permit", "BSN registration"];
+
+/**
+ * What a driver's login can ask for before the app opens, in the order the
+ * app asks: the private email, a selfie, a passport or ID card (either one
+ * counts), then documents. Badges need a partner, so they are left out.
+ */
+export const LOGIN_ASKS = [
+  "Private email",
+  "Selfie",
+  "Passport or ID card",
+  "Driving licence",
+  "Residence permit",
+  "VOG certificate",
+  "BSN registration",
+  "KIWA statement",
+  "NIWO certificate",
+  "Dangerous goods training",
+] as const;
+
+/** Ticked for a new login: what every driver sends first. */
+export const LOGIN_ASKS_DEFAULT: readonly string[] = ["Private email", "Selfie", "Passport or ID card"];
+
+/** Sort position of an ask; those no longer offered go last. */
+export function askOrder(ask: string): number {
+  const i = (LOGIN_ASKS as readonly string[]).indexOf(ask);
+  return i === -1 ? LOGIN_ASKS.length : i;
+}

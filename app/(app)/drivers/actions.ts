@@ -9,7 +9,7 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { decryptPii, encryptPii, last4 } from "@/lib/crypto/pii";
-import { DOC_TYPES } from "@/lib/documents";
+import { LOGIN_ASKS } from "@/lib/documents";
 import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
 import { isIban } from "@/lib/validate";
@@ -96,8 +96,8 @@ export async function resolveFlag(flagId: string): Promise<FlagResult> {
 
 export type AppAccessResult = { ok: true; url: string | null } | { ok: false; error: string };
 
-/** The documents a login can ask for (badges need a partner). */
-const ASKABLE = new Set<string>(DOC_TYPES.filter((d) => d !== "Partner badge"));
+/** What a login can ask for before the app opens. */
+const ASKABLE = new Set<string>(LOGIN_ASKS);
 
 /** This site's driver app address, for the office to pass on with the login. */
 async function driverAppUrl(): Promise<string | null> {

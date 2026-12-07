@@ -62,7 +62,7 @@ export function docNote(
   f: Formatters,
 ): string {
   if (s.level === "missing") return t.doc.missing;
-  if (!d.expires_on) return d.doc_type === "BSN registration" ? t.doc.done : t.doc.valid;
+  if (!d.expires_on) return d.doc_type === "BSN registration" || d.doc_type === "Selfie" ? t.doc.done : t.doc.valid;
   if (s.level === "expired") return t.doc.expired(f.date(d.expires_on));
   if (s.level === "crit" || s.level === "warn") return t.doc.expiresIn(s.left ?? 0);
   return t.doc.valid;

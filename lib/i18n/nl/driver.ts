@@ -446,10 +446,15 @@ const nl: typeof en = {
     shareText: (url, email, password) =>
       [`Team Cargo chauffeursapp: ${url}`, `E-mail: ${email}`, password ? `Wachtwoord: ${password}` : ""].filter(Boolean).join("\n"),
     removed: "Toegang tot de app ingetrokken.",
-    docs: "Eerst te sturen documenten",
-    docsHint: "De app toont alleen het uploadscherm tot de chauffeur van elk een foto heeft gestuurd. Je controleert ze bij Documenten.",
-    docsDue: (list) => `Nog te sturen: ${list}`,
-    docsDone: "Alles gestuurd.",
+    docs: "Voordat de app opengaat",
+    docsHint: "De app toont alleen deze stappen tot de chauffeur ze allemaal heeft gedaan. Je controleert de foto's bij Documenten; de e-mail komt bij de privégegevens.",
+    asks: {
+      "Private email": "Privé-e-mail",
+      Selfie: "Selfie",
+      "Passport or ID card": "Paspoort of ID-kaart",
+    },
+    docsDue: (list) => `Nog te doen: ${list}`,
+    docsDone: "Alles gedaan.",
     docsSaved: "Documenten opgeslagen. De chauffeur ziet ze als die de app weer opent.",
     errors: {
       denied: 'Je hebt Chauffeurs "bewerken" nodig om toegang tot de app te geven.',

@@ -145,7 +145,7 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = docLabel(s.type, s.partner ? { name: s.partner } : null, t.badge);
-  const needsExpiry = s.type !== "BSN registration" && s.type !== "VOG certificate";
+  const needsExpiry = s.type !== "BSN registration" && s.type !== "VOG certificate" && s.type !== "Selfie";
   const reviewed = s.status !== "pending";
 
   useEffect(() => {
