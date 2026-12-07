@@ -7,6 +7,7 @@
 import "server-only";
 import { addDays, daysBetween, todayIso } from "@/lib/dates";
 import { fetchAll } from "@/lib/fetch-all";
+import type { RdwData } from "@/lib/fleet/rdw";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import type { VanCheck } from "./van-checks";
@@ -25,28 +26,51 @@ export function dateState(iso: string | null, today: string): DateState {
   return left <= SOON_DAYS ? "soon" : "ok";
 }
 
+const VEHICLE =
+  "id, plate, make, model, vehicle_class, build_year, apk_expires_on, rvv_permit_until, ownership, provider, rent_per_month, rent_until, insurer, status, notes, first_registered_on, length_m" as const;
+
+/**
+ * Every vehicle with its RDW details; without them while the database has no
+ * RDW columns yet (migration 20261208180000 not applied).
+ */
+async function loadVehicles(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"]) {
+  const read = (select: string) =>
+    fetchAll<VehicleRow>((from, to) => supabase.from("vehicles").select(select).order("plate").range(from, to), "vehicles");
+  try {
+    return await read(`${VEHICLE}, rdw, rdw_checked_at`);
+  } catch (e) {
+    if (!(e instanceof Error) || !/rdw/.test(e.message)) throw e;
+    return (await read(VEHICLE)).map((v) => ({ ...v, rdw: null, rdw_checked_at: null }));
+  }
+}
+
+type VehicleRow = {
+  id: string;
+  plate: string;
+  make: string | null;
+  model: string | null;
+  vehicle_class: string | null;
+  build_year: number | null;
+  apk_expires_on: string | null;
+  rvv_permit_until: string | null;
+  ownership: string | null;
+  provider: string | null;
+  rent_per_month: number | null;
+  rent_until: string | null;
+  insurer: string | null;
+  status: string;
+  notes: string | null;
+  first_registered_on: string | null;
+  length_m: number | null;
+  rdw: RdwData | null;
+  rdw_checked_at: string | null;
+};
+
 /** Everything the Fleet page shows, read as the signed-in user. */
 export async function loadFleet(): Promise<FleetData> {
   const { supabase } = await requireUser();
   const today = todayIso();
 
-  type VehicleRow = {
-    id: string;
-    plate: string;
-    make: string | null;
-    model: string | null;
-    vehicle_class: string | null;
-    build_year: number | null;
-    apk_expires_on: string | null;
-    rvv_permit_until: string | null;
-    ownership: string | null;
-    provider: string | null;
-    rent_per_month: number | null;
-    rent_until: string | null;
-    insurer: string | null;
-    status: string;
-    notes: string | null;
-  };
   type AssignmentRow = {
     id: string;
     vehicle_id: string;
@@ -88,17 +112,7 @@ export async function loadFleet(): Promise<FleetData> {
   const since = addDays(today, -60);
 
   const [vehicleRows, assignmentRows, cardRows, checkRows, driverRows] = await Promise.all([
-    fetchAll<VehicleRow>(
-      (from, to) =>
-        supabase
-          .from("vehicles")
-          .select(
-            "id, plate, make, model, vehicle_class, build_year, apk_expires_on, rvv_permit_until, ownership, provider, rent_per_month, rent_until, insurer, status, notes",
-          )
-          .order("plate")
-          .range(from, to),
-      "vehicles",
-    ),
+    loadVehicles(supabase),
     fetchAll<AssignmentRow>(
       (from, to) =>
         supabase
@@ -174,6 +188,10 @@ export async function loadFleet(): Promise<FleetData> {
       insurer: v.insurer,
       status: v.status,
       notes: v.notes,
+      firstRegistered: v.first_registered_on,
+      lengthM: v.length_m === null ? null : Number(v.length_m),
+      rdw: v.rdw,
+      rdwCheckedAt: v.rdw_checked_at,
       drivers: now.filter((a) => a.driver).map((a) => ({ id: a.driver!.id, name: a.driver!.full_name })),
       depot: now.map(where).find(Boolean) ?? null,
       route: now.map((a) => a.route).find(Boolean) ?? null,

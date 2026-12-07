@@ -66,6 +66,8 @@ const en = {
     qrSigns: (n: number) => `QR codes (${n})`,
     qrSignsHint:
       "A6 PDF with a QR code for each van shown that is Active or Off road. Stick it on the inside of the windshield, facing out. Drivers scan it with the app before their shift.",
+    /** In the bulk bar: one PDF with a page for each ticked van. */
+    qrSignsBulk: "QR codes (PDF)",
     qrFailed: "Could not make the PDF. Try again.",
     emptyTitle: "No vehicles yet",
     noMatchTitle: "No vehicles match",
@@ -114,16 +116,19 @@ const en = {
       /** In the Driver column of a card nobody has. */
       short: "Assign",
       title: (card: string) => `Who has ${card}?`,
+      titleMany: (n: number) => `Who has these ${n} cards?`,
       intro: "Fill-ups on a card come off the pay of the driver who has it, when they pay their own fuel.",
       driver: "Driver",
       noOne: "No one",
       fillUps: "Fill-ups already on this card",
+      fillUpsMany: "Fill-ups already on these cards",
       leave: "Leave them as they are",
       /** "From November 2026: 12 fill-ups, € 1.411,69" */
       from: (month: string, n: number, total: string) => `From ${month}: ${n} ${n === 1 ? "fill-up" : "fill-ups"}, ${total}`,
       fromNote: "Those fill-ups move to the driver you choose.",
       loading: "Looking up fill-ups…",
       none: "No fill-ups on this card in the last 12 months.",
+      noneMany: "No fill-ups on these cards in the last 12 months.",
       couldNotLoad: "Could not look up the fill-ups on this card.",
       /** "Now: Jan de Vries and 5 with no driver." */
       now: (who: string[], unlinked: number) => {
@@ -134,6 +139,10 @@ const en = {
       save: "Save",
       saved: (card: string, driver: string | null, moved: number) =>
         `${card} ${driver ? `given to ${driver}` : "taken back"}${moved ? `, ${moved} ${moved === 1 ? "fill-up" : "fill-ups"} moved` : ""}.`,
+      savedMany: (n: number, driver: string | null, moved: number) =>
+        `${n} cards ${driver ? `given to ${driver}` : "taken back"}${moved ? `, ${moved} ${moved === 1 ? "fill-up" : "fill-ups"} moved` : ""}.`,
+      /** Some of the ticked cards were saved before one failed. */
+      partly: (done: number, total: number, error: string) => `${done} of ${total} cards saved. ${error}`,
       noAccess: "You cannot change fuel cards.",
       invalid: "That is not a valid choice.",
       noDriver: "That driver no longer exists.",
@@ -193,8 +202,133 @@ const en = {
     /** "Handled · 7 Dec · anna@teamcargo.nl" */
     handled: (when: string, who: string | null) => `Handled · ${when}${who ? ` · ${who}` : ""}`,
     handleFailed: "Could not save. Try again.",
+    handledMany: (n: number) => (n === 1 ? "1 van check marked handled." : `${n} van checks marked handled.`),
+    // Extra columns of the CSV export.
+    csvPlanned: "Planned van",
+    csvClockIn: "Clocked in",
+    csvClockOut: "Clocked out",
+    csvHandled: "Handled at",
+    csvHandledBy: "Handled by",
     nothingToDo: "—",
   },
+  /** The RDW (Dutch vehicle register) import and a vehicle's details. */
+  rdw: {
+    import: "RDW import",
+    importHint:
+      "Load an RDW export (JSON, one entry per plate) to set each vehicle's make, model, APK, fuel, size and payload. Vehicles are matched by plate; plates that are not in the fleet yet are added as new vehicles.",
+    importing: "Reading the RDW file…",
+    /** After an import. */
+    done: (n: number) => (n === 1 ? "RDW details set on 1 vehicle." : `RDW details set on ${n} vehicles.`),
+    noDataFor: (plates: string) => `The RDW has nothing on ${plates}.`,
+    /** "Added 4 new vehicles: V-13-PTS, …" */
+    added: (n: number, plates: string) => (n === 1 ? `Added 1 new vehicle: ${plates}.` : `Added ${n} new vehicles: ${plates}.`),
+    /** Plates not in the fleet that the RDW knew nothing about: not added. */
+    skipped: (plates: string) => `Not added, as the RDW has nothing on them: ${plates}.`,
+    /** "VFJ-32-D, V-13-PTS and 4 more" */
+    list: (plates: string[]) => (plates.length > 5 ? `${plates.slice(0, 5).join(", ")} and ${plates.length - 5} more` : plates.join(", ")),
+    nothingMatched: "Nothing to set: the RDW has no details for the plates in that file.",
+    notRdw: "That is not an RDW export. Choose the JSON file with one entry per plate (Kenteken, Merk, …).",
+    notReady: "The database is not ready for RDW details yet. Apply the latest migration first.",
+    noAccess: "You cannot change vehicles.",
+    couldNotSave: "The RDW details could not be saved. Try again.",
+    couldNotRead: "That file could not be read.",
+  },
+  details: {
+    /** In a vehicle's menu and as the plate's tooltip. */
+    open: "Vehicle details",
+    close: "Close",
+    electric: "Electric",
+    /** Highlight tiles. */
+    apk: "APK until",
+    since: "On the road since",
+    /** "7 years" */
+    age: (years: number) => (years < 1 ? "Less than a year" : years === 1 ? "1 year" : `${years} years`),
+    payload: "Payload",
+    listPrice: "List price",
+    fleet: "In the fleet",
+    driverNow: "Driver now",
+    depotRoute: "Depot · route",
+    ownership: "Owned or rented",
+    rent: "Rent a month",
+    insurer: "Insurer",
+    rvv: "RVV until",
+    notes: "Notes",
+    vehicle: "Vehicle",
+    category: "Category",
+    body: "Body",
+    axlesWheels: "Axles · wheels",
+    axles: (n: number) => `${n} ${n === 1 ? "axle" : "axles"}`,
+    wheels: (n: number) => `${n} ${n === 1 ? "wheel" : "wheels"}`,
+    cylinders: "Cylinders",
+    kind: "Kind",
+    fitting: "Fitting",
+    colour: "Colour",
+    seats: "Seats",
+    size: "Size and load",
+    emptyMass: "Empty mass",
+    maxMass: "Maximum mass",
+    maxTrainMass: "Maximum with trailer",
+    power: "Power",
+    engineCc: "Engine size",
+    co2: "CO₂ (WLTP)",
+    /** An open recall at the RDW: the maker still has to fix something. */
+    recall: "Open recall",
+    recallHint: "The RDW has an open recall for this vehicle: book it in with the dealer.",
+    odometer: "Odometer check",
+    odometers: { Logisch: "Logical", Onlogisch: "Not logical", "Geen oordeel": "No judgement" } as Record<string, string>,
+    length: "Length",
+    width: "Width",
+    wheelbase: "Wheelbase",
+    engine: "Engine and emissions",
+    fuel: "Fuel",
+    euroClass: "Emission class",
+    zero: "Zero emission",
+    use: "Use (WLTP)",
+    useNedc: "Use (NEDC)",
+    range: "Range (WLTP)",
+    rangeNedc: "Range (NEDC)",
+    particulates: "Particulates",
+    approval: "EU approval",
+    register: "Registration",
+    firstAdmission: "First admitted",
+    lastRegistration: "In current name since",
+    insured: "Insured (WAM)",
+    yes: "Yes",
+    no: "No",
+    bpm: "Gross BPM",
+    /** Footer: "From the RDW register, loaded 7 Dec 2026." */
+    source: (when: string) => `From the RDW register, loaded ${when}.`,
+    openRdw: "Open at RDW",
+    noRdw: "No RDW details yet. Load an RDW export with RDW import on the Vehicles tab.",
+    rdwEmpty: (when: string) => `The RDW had no details for this plate (checked ${when}).`,
+    /** RDW vehicle categories. */
+    categories: {
+      M1: "Car",
+      N1: "Light goods vehicle, up to 3.500 kg",
+      N2: "Medium goods vehicle, 3.500 to 12.000 kg",
+      N3: "Heavy goods vehicle, over 12.000 kg",
+      L1: "Moped",
+      L3: "Motorcycle",
+    } as Record<string, string>,
+    /** RDW values shown in English; others stay as the RDW writes them. */
+    fuels: {
+      Diesel: "Diesel",
+      Benzine: "Petrol",
+      Elektriciteit: "Electric",
+      LPG: "LPG",
+      CNG: "CNG",
+      Waterstof: "Hydrogen",
+    } as Record<string, string>,
+    bodies: {
+      Bestelwagen: "Van",
+      Vrachtwagen: "Truck",
+      Opleggertrekker: "Tractor unit",
+      Stationwagen: "Estate",
+    } as Record<string, string>,
+    unknownFuel: "Fuel not known",
+  },
+  /** The Fuel filter on the Vehicles tab. */
+  fuelFilter: "Fuel",
 };
 
 export default en;

@@ -5,7 +5,8 @@
  * Phone: +31682057991
  */
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, useTransition } from "react";
 import { EmptyAction } from "@/components/EmptyState";
 import { ICONS, Icon } from "@/components/Icon";
 import {
@@ -27,6 +28,7 @@ import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
 import { eur } from "@/lib/dates";
+import { isElectric, type RdwData } from "@/lib/fleet/rdw";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
@@ -34,8 +36,10 @@ import { useShell } from "@/lib/shell-store";
 import { TABLES } from "@/lib/tables/registry";
 import { toast } from "@/lib/toast";
 import { canEdit, type FieldValue } from "@/lib/tables/types";
+import { importRdw } from "./actions";
 import { AssignCardDialog } from "./AssignCardDialog";
 import { VanChecksTable, type Focus as CheckFocus, type VanCheck } from "./van-checks";
+import { VehicleDialog } from "./VehicleDialog";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
 
@@ -58,6 +62,12 @@ export type Vehicle = {
   insurer: string | null;
   status: string;
   notes: string | null;
+  firstRegistered: string | null;
+  lengthM: number | null;
+  /** From the RDW register, as last imported; null when not imported or the RDW had nothing. */
+  rdw: RdwData | null;
+  /** When RDW details were last imported for it. */
+  rdwCheckedAt: string | null;
   /** Who drives it now. */
   drivers: { id: string; name: string }[];
   depot: string | null;
@@ -101,6 +111,8 @@ export type FleetData = {
 
 type TabId = "vehicles" | "assignments" | "cards" | "checks";
 const ALL = "all";
+/** Fuel filter value for vehicles without RDW details. */
+const NO_FUEL = "none";
 const STATUS_TONE: Record<string, Tone> = { Active: "ok", "Off road": "warn", Returned: "neutral", Sold: "neutral", Blocked: "crit" };
 const DATE_TONE: Record<DateState, Tone> = { expired: "crit", soon: "warn", ok: "neutral", none: "neutral" };
 
@@ -204,29 +216,72 @@ function VehiclesTable({
   const [status, setStatus] = useState("Active");
   const [ownership, setOwnership] = useState(ALL);
   const [vClass, setVClass] = useState(ALL);
+  const [fuel, setFuel] = useState(ALL);
+  const [open, setOpen] = useState<Vehicle | null>(null);
+  const td = t.details;
+  const fuelOf = (v: Vehicle) => v.rdw?.fuel ?? NO_FUEL;
+  const fuelName = (key: string) => (key === NO_FUEL ? td.unknownFuel : (td.fuels[key] ?? key));
 
   const rows = vehicles.filter(
     (v) =>
       (status === ALL || v.status === status) &&
+      (fuel === ALL || fuelOf(v) === fuel) &&
       (ownership === ALL || v.ownership === ownership) &&
       (vClass === ALL || v.vehicleClass === vClass) &&
       (focus === "all" ||
         (focus === "deadlines" && v.status === "Active" && [v.apkState, v.rvvState].some((s) => s === "expired" || s === "soon")) ||
         (focus === "idle" && v.status === "Active" && v.drivers.length === 0)) &&
-      matches(q, v.plate, v.model, v.vehicleClass, v.provider, v.insurer, v.depot, v.route, v.notes, ...v.drivers.map((d) => d.name)),
+      matches(
+        q,
+        v.plate,
+        v.model,
+        v.vehicleClass,
+        v.provider,
+        v.insurer,
+        v.depot,
+        v.route,
+        v.notes,
+        v.rdw?.fuel ? fuelName(v.rdw.fuel) : null,
+        ...v.drivers.map((d) => d.name),
+      ),
   );
-  const narrowed = q.trim() !== "" || status !== "Active" || ownership !== ALL || vClass !== ALL || focus !== "all";
+  const narrowed = q.trim() !== "" || status !== "Active" || ownership !== ALL || vClass !== ALL || fuel !== ALL || focus !== "all";
   const clear = () => {
     setQ("");
     setStatus("Active");
     setOwnership(ALL);
     setVClass(ALL);
+    setFuel(ALL);
     setFocus("all");
   };
   const { rows: pageRows, bar } = usePagination(rows, {
     storageKey: "fleet-vehicles",
-    resetKey: `${q}|${status}|${ownership}|${vClass}|${focus}`,
+    resetKey: `${q}|${status}|${ownership}|${vClass}|${fuel}|${focus}`,
   });
+  const fuels = [...new Set(vehicles.map(fuelOf))].sort((a, b) => Number(a === NO_FUEL) - Number(b === NO_FUEL) || a.localeCompare(b));
+
+  // RDW export: matched to the vehicles by plate on the server.
+  const router = useRouter();
+  const mayEdit = canEdit(useShell()?.user, TABLES.vehicles);
+  const file = useRef<HTMLInputElement>(null);
+  const [importing, startImport] = useTransition();
+  const onRdwFile = (picked: File | undefined) => {
+    if (file.current) file.current.value = "";
+    if (!picked) return;
+    startImport(async () => {
+      const text = await picked.text().catch(() => null);
+      if (text === null) return void toast({ text: t.rdw.couldNotRead, tone: "crit" });
+      const res = await importRdw(text).catch(() => ({ ok: false as const, error: t.rdw.couldNotSave }));
+      if (!res.ok) return void toast({ text: res.error, tone: "crit" });
+      if (res.updated + res.added.length + res.noData.length === 0) return void toast({ text: t.rdw.nothingMatched, tone: "crit" });
+      const parts = [t.rdw.done(res.updated)];
+      if (res.added.length) parts.push(t.rdw.added(res.added.length, t.rdw.list(res.added)));
+      if (res.noData.length) parts.push(t.rdw.noDataFor(t.rdw.list(res.noData)));
+      if (res.skipped.length) parts.push(t.rdw.skipped(t.rdw.list(res.skipped)));
+      toast({ text: parts.join(" "), tone: res.skipped.length || res.noData.length ? "info" : undefined });
+      router.refresh();
+    });
+  };
   // Windshield QR codes, made in the browser (the PDF code loads on first use).
   const [making, setMaking] = useState(false);
   const qrSigns = async (vans: Vehicle[]) => {
@@ -247,7 +302,11 @@ function VehiclesTable({
     id: (v) => v.id,
     name: (v) => v.plate,
     values: (v) => v.raw,
-    actions: (v) => [{ label: tv.qrSign, icon: ICONS.qr, disabled: making, onSelect: () => void qrSigns([v]) }],
+    actions: (v) => [
+      { label: td.open, icon: ICONS.eye, onSelect: () => setOpen(v) },
+      { label: tv.qrSign, icon: ICONS.qr, disabled: making, onSelect: () => void qrSigns([v]) },
+    ],
+    bulk: { actions: [{ label: tv.qrSignsBulk, icon: ICONS.qr, disabled: making, run: qrSigns }] },
   });
 
   const columns: Column<Vehicle>[] = [
@@ -256,11 +315,22 @@ function VehiclesTable({
       field: "plate",
       render: (v) => (
         <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-          <span>
-            <Mono>{v.plate}</Mono>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <button
+              type="button"
+              title={td.open}
+              aria-label={`${td.open}: ${v.plate}`}
+              onClick={() => setOpen(v)}
+              style={{ padding: 0, border: 0, background: "none", cursor: "pointer", color: "inherit" }}
+            >
+              <Mono>{v.plate}</Mono>
+            </button>
+            {isElectric(v.rdw) && <Chip tone="ok">{td.electric}</Chip>}
           </span>
           <span style={{ fontSize: 12, color: "var(--muted)" }}>
-            {[v.model, v.vehicleClass, v.buildYear].filter(Boolean).join(" · ") || "—"}
+            {[v.model, v.vehicleClass, v.buildYear, isElectric(v.rdw) ? null : v.rdw?.fuel ? fuelName(v.rdw.fuel) : null]
+              .filter(Boolean)
+              .join(" · ") || "—"}
           </span>
         </span>
       ),
@@ -324,6 +394,16 @@ function VehiclesTable({
             tc.all,
           )}
         />
+        {fuels.length > 1 && (
+          <Select
+            variant="pill"
+            label={t.fuelFilter}
+            height={40}
+            value={fuel}
+            onChange={setFuel}
+            options={[{ value: ALL, label: tc.all }, ...fuels.map((k) => ({ value: k, label: fuelName(k) }))]}
+          />
+        )}
         <Select
           variant="pill"
           label={tv.ownership}
@@ -349,6 +429,34 @@ function VehiclesTable({
         />
         {narrowed && <ClearButton onClick={clear} />}
         <span style={{ flex: 1 }} />
+        {mayEdit && (
+          <>
+            <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => onRdwFile(e.target.files?.[0])} />
+            <button
+              type="button"
+              title={t.rdw.importHint}
+              disabled={importing}
+              aria-busy={importing || undefined}
+              onClick={() => file.current?.click()}
+              style={{
+                height: 40,
+                padding: "0 14px",
+                borderRadius: 12,
+                border: "1px solid var(--line)",
+                background: "var(--field)",
+                color: "var(--text)",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                font: `600 14px ${F.body}`,
+                cursor: importing ? "progress" : "pointer",
+              }}
+            >
+              <Icon d={ICONS.upload} size={16} />
+              {importing ? t.rdw.importing : t.rdw.import}
+            </button>
+          </>
+        )}
         <button
           type="button"
           title={tv.qrSignsHint}
@@ -379,6 +487,7 @@ function VehiclesTable({
         kit={kit}
         columns={columns}
         rows={pageRows}
+        all={rows}
         rowKey={(v) => v.id}
         empty={{
           icon: ICONS.fleet,
@@ -388,6 +497,7 @@ function VehiclesTable({
         }}
         footer={<Pagination {...bar} noun={t.nouns.vehicles} />}
       />
+      <VehicleDialog vehicle={open} onClose={() => setOpen(null)} />
     </>
   );
 }
@@ -435,6 +545,7 @@ function AssignmentsTable({ assignments }: { assignments: Assignment[] }) {
         minWidth={900}
         kit={kit}
         rows={pageRows}
+        all={rows}
         rowKey={(a) => a.id}
         columns={[
           { label: ta.cols.vehicle, render: (a) => <Mono>{a.plate}</Mono> },
@@ -478,8 +589,8 @@ function CardsTable({ cards, drivers }: { cards: FuelCard[]; drivers: FleetData[
   };
   const { rows: pageRows, bar } = usePagination(rows, { storageKey: "fleet-cards", resetKey: `${q}|${status}|${provider}` });
   const cardName = (c: FuelCard) => `${c.provider ?? tk.fuelCard}${c.last4 ? ` ···· ${c.last4}` : ""}`;
-  const [assigning, setAssigning] = useState<{ id: string; name: string; driverId: string | null } | null>(null);
-  const assign = (c: FuelCard) => setAssigning({ id: c.id, name: cardName(c), driverId: c.driverId });
+  const [assigning, setAssigning] = useState<{ id: string; name: string; driverId: string | null }[] | null>(null);
+  const assign = (...list: FuelCard[]) => setAssigning(list.map((c) => ({ id: c.id, name: cardName(c), driverId: c.driverId })));
   // Fleet "Edit" may give cards out, as the database allows (fuel_cards and fuel_transactions, fleet level 2).
   const mayAssign = canEdit(useShell()?.user, TABLES.fuel_cards);
   const kit = useRowKit<FuelCard>({
@@ -489,6 +600,9 @@ function CardsTable({ cards, drivers }: { cards: FuelCard[]; drivers: FleetData[
     values: (c) => c.raw,
     actions: (c) =>
       mayAssign ? [{ label: c.driverId ? tk.assign.change : tk.assign.action, icon: ICONS.user, onSelect: () => assign(c) }] : [],
+    bulk: {
+      actions: mayAssign ? [{ label: tk.assign.action, icon: ICONS.user, writes: true, run: (list: FuelCard[]) => assign(...list) }] : [],
+    },
   });
 
   return (
@@ -523,6 +637,7 @@ function CardsTable({ cards, drivers }: { cards: FuelCard[]; drivers: FleetData[
         minWidth={900}
         kit={kit}
         rows={pageRows}
+        all={rows}
         rowKey={(c) => c.id}
         columns={[
           {
@@ -573,7 +688,14 @@ function CardsTable({ cards, drivers }: { cards: FuelCard[]; drivers: FleetData[
         }}
         footer={<Pagination {...bar} noun={t.nouns.cards} />}
       />
-      <AssignCardDialog card={assigning} drivers={drivers} onClose={() => setAssigning(null)} />
+      <AssignCardDialog
+        cards={assigning}
+        drivers={drivers}
+        onClose={() => {
+          setAssigning(null);
+          kit.bulk.clear();
+        }}
+      />
     </>
   );
 }

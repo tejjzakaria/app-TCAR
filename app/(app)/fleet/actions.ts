@@ -8,6 +8,7 @@
 
 import { revalidatePath } from "next/cache";
 import { todayIso } from "@/lib/dates";
+import { RdwFormatError, readRdwExport, toUpdate } from "@/lib/fleet/rdw";
 import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
 import { PHOTO_KINDS } from "@/lib/van-check";
@@ -150,4 +151,47 @@ export async function assignFuelCard(input: AssignCardInput): Promise<{ ok: true
   revalidatePath("/drivers", "layout");
   revalidatePath("/invoicing");
   return { ok: true, moved };
+}
+
+/** What an RDW import did, by plate as written in the file. */
+export type RdwImportResult =
+  { ok: true; updated: number; added: string[]; noData: string[]; skipped: string[] } | { ok: false; error: string };
+
+/** Largest RDW file taken: about 15 000 plates. */
+const RDW_MAX = 20 * 1024 * 1024;
+
+/**
+ * Sets RDW details (make, model, APK, fuel, size, payload…) on the vehicles
+ * whose plates are in an RDW export, matched by plate. Plates not in the
+ * fleet are added as new vehicles; those the RDW knew nothing about are
+ * left out and reported. Fleet "Edit" only.
+ */
+export async function importRdw(file: string): Promise<RdwImportResult> {
+  const t = (await getT("fleet")).rdw;
+  const { supabase, allowed } = await requireAccess("fleet", 2);
+  if (!allowed) return { ok: false, error: t.noAccess };
+  if (typeof file !== "string" || file.length > RDW_MAX) return { ok: false, error: t.notRdw };
+
+  let records;
+  try {
+    records = readRdwExport(JSON.parse(file));
+  } catch (e) {
+    if (e instanceof SyntaxError || e instanceof RdwFormatError) return { ok: false, error: t.notRdw };
+    throw e;
+  }
+
+  const { data, error } = await supabase.rpc("import_rdw", { rows: records.map(toUpdate) });
+  if (error) return { ok: false, error: error.code === "42883" || error.code === "PGRST202" ? t.notReady : t.couldNotSave };
+  const res = (data ?? {}) as { updated?: string[]; added?: string[] };
+  const updated = new Set(res.updated ?? []);
+  const added = new Set(res.added ?? []);
+
+  revalidatePath("/fleet");
+  return {
+    ok: true,
+    updated: records.filter((r) => r.data && updated.has(r.plate)).length,
+    added: records.filter((r) => added.has(r.plate)).map((r) => r.label),
+    noData: records.filter((r) => !r.data && updated.has(r.plate)).map((r) => r.label),
+    skipped: records.filter((r) => !updated.has(r.plate) && !added.has(r.plate)).map((r) => r.label),
+  };
 }
