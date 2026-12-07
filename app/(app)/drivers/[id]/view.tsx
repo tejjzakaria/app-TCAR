@@ -770,8 +770,9 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
     <dl
       style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "12px 18px", fontSize: 13 }}
     >
-      {rows.map(([dt, dd]) => (
-        <div key={dt} style={{ minWidth: 0 }}>
+      {/* A label can repeat (two ADP IDs on file), so the position is part of the key. */}
+      {rows.map(([dt, dd], i) => (
+        <div key={`${i}-${dt}`} style={{ minWidth: 0 }}>
           <dt style={{ color: "var(--muted)" }}>{dt}</dt>
           <dd style={{ margin: "2px 0 0", fontWeight: 600, overflowWrap: "anywhere" }}>
             {dd ?? <span style={{ color: "var(--muted)", fontWeight: 400 }}>—</span>}
