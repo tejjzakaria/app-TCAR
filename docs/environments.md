@@ -242,6 +242,12 @@ Part 2 (migration `20261207150000_driver_portal_links_2`):
 | Migration `20261207150000_driver_portal_links_2` | ✅ 2026-12-07 | ✅ 2026-12-07 |
 | Edge Function `push-send` with kind `message` | ✅ 2026-12-07 | ✅ 2026-12-07 |
 
+**One phone at a time** (migration `20261207180000_driver_one_device`). Signing in calls `driver_claim_session()`. It records the session in `driver_sessions`, ends the driver's other Supabase sessions and removes the notification subscriptions of other phones. `private.my_driver_id()` refuses any other session at once, even while its access token is still valid. The old phone goes to the sign-in page with "signed in on another phone" (`driver_session_state()` = `other_device`). Drivers signed in before this change have no row yet, so they keep working until they sign in somewhere.
+
+| | Staging | Production |
+| --- | --- | --- |
+| Migration `20261207180000_driver_one_device` | ✅ 2026-12-07 | ✅ 2026-12-07 |
+
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
 - A trigger on `team_members` refuses a team member whose email belongs to a driver login.

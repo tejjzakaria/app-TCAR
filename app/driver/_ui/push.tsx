@@ -53,6 +53,21 @@ function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
  * The worker's registration, once it is active. Not serviceWorker.ready: Today
  * is /driver, just outside the /driver/ scope, where ready never settles.
  */
+/**
+ * This phone's push subscription address, if it has one, without asking for
+ * anything. Used at sign-in so this phone keeps its notifications.
+ */
+export async function currentPushEndpoint(): Promise<string | null> {
+  if (!supported()) return null;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration(SCOPE);
+    const sub = await reg?.pushManager.getSubscription();
+    return sub?.endpoint ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function registration(): Promise<ServiceWorkerRegistration> {
   const reg =
     (await navigator.serviceWorker.getRegistration(SCOPE)) ??

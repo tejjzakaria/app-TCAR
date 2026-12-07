@@ -20,7 +20,7 @@ const nl: typeof en = {
     emailLabel: "E-mail",
     emailPlaceholder: "naam@teamcargo.nl",
     passwordLabel: "Wachtwoord",
-    passwordPlaceholder: "Je wachtwoord",
+    passwordPlaceholder: "••••••••",
     show: "Wachtwoord tonen",
     hide: "Wachtwoord verbergen",
     signIn: "Inloggen",
@@ -33,6 +33,7 @@ const nl: typeof en = {
       rate: "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
       network: "Geen verbinding. Controleer je internet en probeer het opnieuw.",
       gone: "Je toegang tot de app is beëindigd. Bel kantoor als dit niet klopt.",
+      otherDevice: "Je bent op een andere telefoon ingelogd, dus hier ben je uitgelogd. De app werkt op één telefoon tegelijk.",
     },
   },
 

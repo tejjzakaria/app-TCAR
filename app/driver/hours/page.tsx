@@ -18,7 +18,6 @@ import { loadDriverHours, type WeekStatus } from "@/lib/supabase/driver-screens"
 import { D, Ic } from "../_ui/icons";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { badge, card, h2, listCard, muted, pageTitle, row, smallKicker } from "../_ui/styles";
-import { TabBar } from "../_ui/tabs";
 
 type T = Messages<"driverApp">["hours"];
 
@@ -29,12 +28,9 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Hours & pay: this week per day, earlier weeks and payslips. */
 export default function DriverHoursPage({ searchParams }: PageProps<"/driver/hours">) {
   return (
-    <>
-      <Suspense fallback={<DriverSkeleton cards={[56, 240, 180, 180]} />}>
-        <Hours searchParams={searchParams} />
-      </Suspense>
-      <TabBar />
-    </>
+    <Suspense fallback={<DriverSkeleton cards={[56, 240, 180, 180]} />}>
+      <Hours searchParams={searchParams} />
+    </Suspense>
   );
 }
 

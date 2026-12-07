@@ -19,7 +19,7 @@ const en = {
     emailLabel: "Email",
     emailPlaceholder: "name@teamcargo.nl",
     passwordLabel: "Password",
-    passwordPlaceholder: "Your password",
+    passwordPlaceholder: "••••••••",
     show: "Show password",
     hide: "Hide password",
     signIn: "Sign in",
@@ -32,6 +32,7 @@ const en = {
       rate: "Too many tries. Wait a minute and try again.",
       network: "Could not connect. Check your internet and try again.",
       gone: "Your app access has ended. Call the office if this is a mistake.",
+      otherDevice: "You signed in on another phone, so you were signed out here. The app works on one phone at a time.",
     },
   },
 

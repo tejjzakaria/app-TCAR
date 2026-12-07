@@ -16,7 +16,6 @@ import { D, Ic } from "../_ui/icons";
 import { place, plannedHours, timeRange } from "../_ui/shift";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { badge, card, muted, pageTitle, smallKicker } from "../_ui/styles";
-import { TabBar } from "../_ui/tabs";
 import { showPlate } from "@/lib/van-check";
 
 /** How far back and ahead a driver can page, in weeks. */
@@ -31,12 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Shifts: one week at a time, this week first. */
 export default function DriverShiftsPage({ searchParams }: PageProps<"/driver/shifts">) {
   return (
-    <>
-      <Suspense fallback={<DriverSkeleton cards={[56, 60, 72, 300]} />}>
-        <Shifts searchParams={searchParams} />
-      </Suspense>
-      <TabBar />
-    </>
+    <Suspense fallback={<DriverSkeleton cards={[56, 60, 72, 300]} />}>
+      <Shifts searchParams={searchParams} />
+    </Suspense>
   );
 }
 

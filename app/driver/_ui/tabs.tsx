@@ -5,23 +5,31 @@
  */
 
 import { Suspense } from "react";
-import { requireDriver } from "@/lib/supabase/driver";
+import { getDriver } from "@/lib/supabase/driver";
+import { PushSync } from "./push";
 import { TabLinks } from "./tab-links";
 
 /**
- * The floating tab bar. Its labels follow the language cookie and the
- * Documents tab shows how many documents need the driver, so it waits in its
- * own Suspense behind an empty bar.
+ * The floating tab bar, in the driver layout so it stays put while pages
+ * change: only the page under it loads. It shows on the five tab pages only.
+ * Until the driver is known it draws the same tabs without the Documents
+ * count, so nothing flickers.
  */
 export function TabBar() {
   return (
-    <Suspense fallback={<div className="drv-tabs" aria-hidden="true" />}>
+    <Suspense fallback={<TabLinks docs={0} />}>
       <Tabs />
     </Suspense>
   );
 }
 
 async function Tabs() {
-  const { me } = await requireDriver();
-  return <TabLinks docs={me.docsAttention} />;
+  const d = await getDriver();
+  if (d.state !== "ok") return null;
+  return (
+    <>
+      <PushSync />
+      <TabLinks docs={d.me.docsAttention} />
+    </>
+  );
 }

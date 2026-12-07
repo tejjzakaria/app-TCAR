@@ -132,8 +132,10 @@ async function driverRoute(request: NextRequest) {
 
   if (!signedIn) return DRIVER_OPEN.includes(path) ? response : redirectTo(DRIVER_SIGN_IN);
   // Signed in: skip the sign-in page, unless it was sent there to sign out
-  // (an account that is no longer linked to a driver).
-  if (path === DRIVER_SIGN_IN && !request.nextUrl.searchParams.has("gone")) return redirectTo("/driver");
+  // (an account that is no longer linked to a driver, or that signed in on
+  // another phone since: one phone at a time).
+  const signOut = request.nextUrl.searchParams.has("gone") || request.nextUrl.searchParams.has("other");
+  if (path === DRIVER_SIGN_IN && !signOut) return redirectTo("/driver");
   return response;
 }
 

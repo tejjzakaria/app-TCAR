@@ -23,7 +23,6 @@ import { NotifyCard } from "./_ui/notify-card";
 import { nlHour, place } from "./_ui/shift";
 import { DriverSkeleton } from "./_ui/skeleton";
 import { avatar, badge, card, h2, kicker, muted, smallKicker, tile, tileLabel, tileValue } from "./_ui/styles";
-import { TabBar } from "./_ui/tabs";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("driverApp")).today.pageTitle };
@@ -32,12 +31,9 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Today: the driver's route for today and their week at a glance. */
 export default function DriverTodayPage() {
   return (
-    <>
-      <Suspense fallback={<DriverSkeleton />}>
-        <Today />
-      </Suspense>
-      <TabBar />
-    </>
+    <Suspense fallback={<DriverSkeleton />}>
+      <Today />
+    </Suspense>
   );
 }
 

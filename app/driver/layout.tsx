@@ -7,6 +7,7 @@
 import type { Metadata, Viewport } from "next";
 import { PhoneBackdrop } from "./_ui/backdrop";
 import { SYSTEM_THEME_SCRIPT, SystemTheme } from "./_ui/system-theme";
+import { TabBar } from "./_ui/tabs";
 
 export const metadata: Metadata = {
   title: { default: "Team Cargo", template: "%s · Team Cargo" },
@@ -61,6 +62,7 @@ export default function DriverLayout({ children }: LayoutProps<"/driver">) {
       <SystemTheme />
       <PhoneBackdrop />
       {children}
+      <TabBar />
     </div>
   );
 }

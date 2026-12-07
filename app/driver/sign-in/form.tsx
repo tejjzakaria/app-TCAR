@@ -15,6 +15,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import { D, Ic } from "../_ui/icons";
 import { InstallCard } from "../_ui/install-card";
+import { currentPushEndpoint } from "../_ui/push";
 import { muted } from "../_ui/styles";
 
 type Errors = Messages<"driverApp">["signIn"]["errors"];
@@ -42,13 +43,16 @@ export function SignInForm({ help }: { help: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Sent here because the account is no longer linked to a driver: sign out.
+  // Sent here because the account is no longer linked to a driver, or because
+  // they signed in on another phone since: sign out on this phone.
   useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has("gone")) return;
+    const q = new URLSearchParams(window.location.search);
+    const why = q.has("other") ? t.errors.otherDevice : q.has("gone") ? t.errors.gone : null;
+    if (!why) return;
     void createDriverBrowserClient()
       .auth.signOut({ scope: "local" })
-      .finally(() => setError(t.errors.gone));
-  }, [t.errors.gone]);
+      .finally(() => setError(why));
+  }, [t.errors.gone, t.errors.otherDevice]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -57,10 +61,19 @@ export function SignInForm({ help }: { help: ReactNode }) {
     if (!address || !password) return setError(t.errors.missing);
     setBusy(true);
     setError(null);
-    const { error: err } = await createDriverBrowserClient().auth.signInWithPassword({ email: address, password });
+    const supabase = createDriverBrowserClient();
+    const { error: err } = await supabase.auth.signInWithPassword({ email: address, password });
     if (err) {
       setBusy(false);
       return setError(explain(err, t.errors));
+    }
+    // One phone at a time: this sign-in ends the driver's other ones. This
+    // phone keeps its notifications; other phones stop getting them.
+    const { error: claimError } = await supabase.rpc("driver_claim_session", { endpoint: await currentPushEndpoint() });
+    if (claimError) {
+      await supabase.auth.signOut({ scope: "local" });
+      setBusy(false);
+      return setError(t.errors.network);
     }
     // Stay busy: the next page takes over.
     router.replace("/driver");

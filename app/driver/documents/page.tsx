@@ -16,7 +16,6 @@ import { loadDriverDocuments, type DriverDoc, type DriverSent } from "@/lib/supa
 import { D, Ic } from "../_ui/icons";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { badge, card, h2, listCard, muted, pageTitle, row, smallKicker } from "../_ui/styles";
-import { TabBar } from "../_ui/tabs";
 import { CaptureButton, UndoSubmission } from "./capture";
 
 type T = Messages<"driverApp">["docs"];
@@ -29,12 +28,9 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Documents: what is on file, what needs a new photo, and what is waiting for review. */
 export default function DriverDocumentsPage() {
   return (
-    <>
-      <Suspense fallback={<DriverSkeleton cards={[56, 200, 320]} />}>
-        <Documents />
-      </Suspense>
-      <TabBar />
-    </>
+    <Suspense fallback={<DriverSkeleton cards={[56, 200, 320]} />}>
+      <Documents />
+    </Suspense>
   );
 }
 

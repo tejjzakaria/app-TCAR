@@ -16,7 +16,6 @@ import { HelpCard } from "../_ui/help-card";
 import { LanguageSwitch } from "../_ui/language";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { avatar, badge, card, listCard, muted, row } from "../_ui/styles";
-import { TabBar } from "../_ui/tabs";
 import { NotificationsSwitch } from "./notifications";
 import { RemindersSwitch } from "./reminders";
 import { SignOutButton } from "./sign-out";
@@ -29,12 +28,9 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Me: who they are, how to reach the office, language and sign out. */
 export default function DriverMePage() {
   return (
-    <>
-      <Suspense fallback={<DriverSkeleton cards={[100, 130, 180]} />}>
-        <Me />
-      </Suspense>
-      <TabBar />
-    </>
+    <Suspense fallback={<DriverSkeleton cards={[100, 130, 180]} />}>
+      <Me />
+    </Suspense>
   );
 }
 

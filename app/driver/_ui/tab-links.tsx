@@ -7,24 +7,29 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useT } from "@/lib/i18n/client";
+import { useShellT } from "@/lib/i18n/client";
 import { D, Ic } from "./icons";
-import { PushSync } from "./push";
+
+/** The pages with the tab bar; the others (sign-in, sick, van check, messages) are full screen. */
+const TAB_PAGES = /^\/driver(?:\/(?:shifts|hours|documents|me)(?:\/|$)|\/?$)/;
 
 /** The five tabs. `docs` is how many documents need the driver (a red dot with the number). */
 export function TabLinks({ docs }: { docs: number }) {
-  const t = useT("driverApp").tabs;
+  // Shell texts: the bar is drawn in the page's prerendered shell, before the
+  // request's language is known (both languages until hydrated, CSS shows one).
+  const { t: m, tx } = useShellT("driverApp");
+  const t = m.tabs;
   const path = usePathname();
+  if (!TAB_PAGES.test(path)) return null;
   const tabs = [
-    { href: "/driver", label: t.today, d: D.today, on: path === "/driver" || path.startsWith("/driver/sick") },
-    { href: "/driver/shifts", label: t.shifts, d: D.shifts, on: path.startsWith("/driver/shifts") },
-    { href: "/driver/hours", label: t.hours, d: D.clock, on: path.startsWith("/driver/hours") },
-    { href: "/driver/documents", label: t.docs, d: D.doc, on: path.startsWith("/driver/documents"), badge: docs },
-    { href: "/driver/me", label: t.me, d: D.me, on: path.startsWith("/driver/me") },
+    { href: "/driver", label: tx((x) => x.tabs.today), d: D.today, on: path === "/driver" || path.startsWith("/driver/sick") },
+    { href: "/driver/shifts", label: tx((x) => x.tabs.shifts), d: D.shifts, on: path.startsWith("/driver/shifts") },
+    { href: "/driver/hours", label: tx((x) => x.tabs.hours), d: D.clock, on: path.startsWith("/driver/hours") },
+    { href: "/driver/documents", label: tx((x) => x.tabs.docs), d: D.doc, on: path.startsWith("/driver/documents"), badge: docs },
+    { href: "/driver/me", label: tx((x) => x.tabs.me), d: D.me, on: path.startsWith("/driver/me") },
   ];
   return (
     <nav aria-label={t.label} className="drv-tabs">
-      <PushSync />
       {tabs.map((tab) => (
         <Link key={tab.href} href={tab.href} aria-current={tab.on ? "page" : undefined}>
           <span style={{ position: "relative", display: "inline-flex" }}>

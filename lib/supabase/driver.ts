@@ -107,24 +107,32 @@ type RawMe = {
   docs_attention: number | null;
 };
 
+type DriverLookup =
+  | { state: "ok"; supabase: Awaited<ReturnType<typeof createDriverClient>>; me: DriverMe }
+  | { state: "signed-out" | "gone" | "other-device" };
+
 /**
- * The signed-in driver. Redirects to the sign-in page without a session, and
- * to /driver/sign-in?gone=1 when the account is no longer linked to a driver
- * who works with us. Cached per request, so the layout and page share it.
+ * The signed-in driver, without redirecting: "signed-out" without a session,
+ * "other-device" when they signed in on another phone since (one phone at a
+ * time), "gone" when the account is no longer linked to a driver who works
+ * with us. Cached per request, so the layout's tab bar and the page share it.
  */
-export const requireDriver = cache(async () => {
+export const getDriver = cache(async (): Promise<DriverLookup> => {
   // Render per request, and allow clock reads (token expiry uses Date.now()).
   await cookies();
   await io();
-  if (!supabaseConfigured) redirect("/driver/sign-in");
+  if (!supabaseConfigured) return { state: "signed-out" };
   const supabase = await createDriverClient();
   const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims?.sub) redirect("/driver/sign-in");
+  if (!claims?.claims?.sub) return { state: "signed-out" };
 
   const { data, error } = await supabase.rpc("driver_me");
   if (error) throw new Error(error.message);
   const r = data as RawMe | null;
-  if (!r) redirect("/driver/sign-in?gone=1");
+  if (!r) {
+    const { data: why } = await supabase.rpc("driver_session_state");
+    return { state: why === "other_device" ? "other-device" : "gone" };
+  }
   // Note that the app was opened, for the office's overview. Written at most
   // every five minutes; a failure here never blocks the app.
   after(async () => {
@@ -161,7 +169,19 @@ export const requireDriver = cache(async () => {
     shiftReminders: r.shift_reminders ?? true,
     docsAttention: r.docs_attention ?? 0,
   };
-  return { supabase, me };
+  return { state: "ok", supabase, me };
+});
+
+/**
+ * The signed-in driver. Redirects to the sign-in page without a session, to
+ * /driver/sign-in?other=1 when they signed in on another phone since, and to
+ * /driver/sign-in?gone=1 when the account is no longer linked to a driver who
+ * works with us.
+ */
+export const requireDriver = cache(async () => {
+  const d = await getDriver();
+  if (d.state !== "ok") redirect(d.state === "other-device" ? "/driver/sign-in?other=1" : d.state === "gone" ? "/driver/sign-in?gone=1" : "/driver/sign-in");
+  return { supabase: d.supabase, me: d.me };
 });
 
 export type DriverShift = {
