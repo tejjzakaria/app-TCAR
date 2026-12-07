@@ -164,6 +164,27 @@ const en = {
     reset: "Back to the standard week",
     save: "Save day",
   },
+  copy: {
+    title: "Copy this day",
+    intro: "Drivers needed, times and the planned drivers, as saved, go to the days you pick.",
+    thisWeek: "This week",
+    otherDay: "Another day",
+    add: "Add",
+    remove: (day: string) => `Leave out ${day}`,
+    allDepots: (n: number) => `Every depot on the board (${n})`,
+    button: (n: number) => (n === 0 ? "Copy" : `Copy to ${count(n, "day", "days")}`),
+    copying: "Copying…",
+    pick: "Pick a day to copy to.",
+    past: "Days before today can't be planned.",
+    done: (added: number, alreadyPlanned: number, unavailable: number) =>
+      [
+        `Day copied: ${count(added, "driver", "drivers")} planned.`,
+        alreadyPlanned ? `${count(alreadyPlanned, "driver was", "drivers were")} already planned that day.` : "",
+        unavailable ? `${count(unavailable, "driver is", "drivers are")} on leave or not available.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+  },
   standard: {
     title: "Standard week",
     intro: "How many drivers each depot needs on a normal week, and its usual times. Change single days on the board.",

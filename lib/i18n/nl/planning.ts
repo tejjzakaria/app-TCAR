@@ -151,6 +151,27 @@ const nl: typeof en = {
     reset: "Terug naar de standaardweek",
     save: "Dag opslaan",
   },
+  copy: {
+    title: "Deze dag kopiëren",
+    intro: "Chauffeurs nodig, tijden en de ingeplande chauffeurs, zoals opgeslagen, gaan naar de dagen die je kiest.",
+    thisWeek: "Deze week",
+    otherDay: "Andere dag",
+    add: "Toevoegen",
+    remove: (day) => `${day} weglaten`,
+    allDepots: (n) => `Alle depots op het bord (${n})`,
+    button: (n) => (n === 0 ? "Kopiëren" : `Naar ${count(n, "dag", "dagen")} kopiëren`),
+    copying: "Bezig met kopiëren…",
+    pick: "Kies een dag om naar te kopiëren.",
+    past: "Dagen vóór vandaag kun je niet inplannen.",
+    done: (added, alreadyPlanned, unavailable) =>
+      [
+        `Dag gekopieerd: ${count(added, "chauffeur", "chauffeurs")} ingepland.`,
+        alreadyPlanned ? `${count(alreadyPlanned, "chauffeur was", "chauffeurs waren")} die dag al ingepland.` : "",
+        unavailable ? `${count(unavailable, "chauffeur is", "chauffeurs zijn")} met verlof of niet beschikbaar.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+  },
   standard: {
     title: "Standaardweek",
     intro: "Hoeveel chauffeurs elk depot in een normale week nodig heeft, en de vaste tijden. Losse dagen pas je aan op het bord.",

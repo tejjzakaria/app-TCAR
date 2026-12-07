@@ -343,6 +343,8 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
         <DayDialog
           depot={depotMap.get(open.depotId)!}
           day={days.get(dayKey(open.depotId, open.day))!}
+          week={week}
+          boardDepotIds={depot === ALL_DEPOTS ? all.depots.map((d) => d.id) : [open.depotId]}
           canEdit={canEdit}
           onClose={() => setOpen(null)}
           onDone={done}
