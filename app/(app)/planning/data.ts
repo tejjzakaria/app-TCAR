@@ -44,6 +44,15 @@ type WorkedRow = {
 } | null;
 
 type DepotRow = { id: string; city: string; partner_id: string; partner: { name: string; sort: number } | null; sort: number };
+/**
+ * Reads with the archive column, or without it while the database has none yet
+ * (migration 20261208190000 not applied).
+ */
+async function withoutArchive<R extends { error: { message: string } | null }>(read: (cols: string) => PromiseLike<R>): Promise<R> {
+  const res = await read(", archived_at");
+  return res.error && /archived/.test(res.error.message) ? read("") : res;
+}
+
 type ShiftRow = {
   id: string;
   day: string;
@@ -120,7 +129,7 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
       .lte("starts_on", sunday)
       .or(`ends_on.is.null,ends_on.gte.${monday}`)
       .order("starts_on"),
-    supabase.from("drivers").select("id, full_name, phone, status").order("full_name").limit(5000),
+    withoutArchive((cols) => supabase.from("drivers").select(`id, full_name, phone, status${cols}`).order("full_name").limit(5000)),
     supabase
       .from("vehicle_assignments")
       .select("vehicle_id, driver_id, starts_on")
@@ -128,7 +137,13 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
       .lte("starts_on", sunday)
       .or(`ends_on.is.null,ends_on.gte.${monday}`)
       .order("starts_on"),
-    supabase.from("vehicles").select("id, plate, make, model, vehicle_class, apk_expires_on").eq("status", "Active").order("plate"),
+    withoutArchive((cols) =>
+      supabase
+        .from("vehicles")
+        .select(`id, plate, make, model, vehicle_class, apk_expires_on${cols}`)
+        .eq("status", "Active")
+        .order("plate"),
+    ),
     supabase
       .from("driver_documents")
       .select("driver_id, doc_type, expires_on")
@@ -277,8 +292,20 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
   }[])
     links.set(l.driver_id, { token: l.token, answeredAt: l.answered_at, sentAt: l.sent_at, note: l.note });
 
-  const drivers: PlanDriver[] = ((driversRes.data ?? []) as { id: string; full_name: string; phone: string | null; status: string }[]).map(
-    (d) => ({
+  // Archived drivers and vans are left out, unless this week's plan already has them.
+  const plannedDrivers = new Set(shiftRows.map((s) => s.driver_id));
+  const plannedVans = new Set(shiftRows.map((s) => s.vehicle_id));
+  const drivers: PlanDriver[] = (
+    (driversRes.data ?? []) as unknown as {
+      id: string;
+      full_name: string;
+      phone: string | null;
+      status: string;
+      archived_at?: string | null;
+    }[]
+  )
+    .filter((d) => !d.archived_at || plannedDrivers.has(d.id))
+    .map((d) => ({
       id: d.id,
       name: d.full_name,
       phone: d.phone,
@@ -289,25 +316,27 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
       availability: avail.get(d.id)?.a ?? {},
       availabilitySource: avail.get(d.id)?.s ?? {},
       link: links.get(d.id) ?? null,
-    }),
-  );
+    }));
 
   const vehicles: PlanVehicle[] = (
-    (vehiclesRes.data ?? []) as {
+    (vehiclesRes.data ?? []) as unknown as {
       id: string;
       plate: string;
       make: string | null;
       model: string | null;
       vehicle_class: string | null;
       apk_expires_on: string | null;
+      archived_at?: string | null;
     }[]
-  ).map((v) => ({
-    id: v.id,
-    plate: v.plate,
-    label: [v.make, v.model].filter(Boolean).join(" "),
-    vehicleClass: v.vehicle_class,
-    apkExpiresOn: v.apk_expires_on,
-  }));
+  )
+    .filter((v) => !v.archived_at || plannedVans.has(v.id))
+    .map((v) => ({
+      id: v.id,
+      plate: v.plate,
+      label: [v.make, v.model].filter(Boolean).join(" "),
+      vehicleClass: v.vehicle_class,
+      apkExpiresOn: v.apk_expires_on,
+    }));
 
   // The depot shown: asked for, else last picked, else the first one. "all" shows every depot.
   const wanted = requestedDepot ?? jar.get(DEPOT_COOKIE)?.value ?? null;

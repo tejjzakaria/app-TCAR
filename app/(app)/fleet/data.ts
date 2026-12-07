@@ -6,6 +6,7 @@
 
 import "server-only";
 import { addDays, daysBetween, todayIso } from "@/lib/dates";
+import { loadArchived } from "@/lib/archive/server";
 import { fetchAll } from "@/lib/fetch-all";
 import type { RdwData } from "@/lib/fleet/rdw";
 import { requireUser } from "@/lib/supabase/server";
@@ -30,17 +31,32 @@ const VEHICLE =
   "id, plate, make, model, vehicle_class, build_year, apk_expires_on, rvv_permit_until, ownership, provider, rent_per_month, rent_until, insurer, status, notes, first_registered_on, length_m" as const;
 
 /**
- * Every vehicle with its RDW details; without them while the database has no
- * RDW columns yet (migration 20261208180000 not applied).
+ * Every vehicle with its RDW details and archive state; without the archive
+ * columns while the database has none yet (migration 20261208190000 not applied).
  */
 async function loadVehicles(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"]) {
   const read = (select: string) =>
     fetchAll<VehicleRow>((from, to) => supabase.from("vehicles").select(select).order("plate").range(from, to), "vehicles");
   try {
-    return await read(`${VEHICLE}, rdw, rdw_checked_at`);
+    return await read(`${VEHICLE}, rdw, rdw_checked_at, archived_at, archived_reason`);
   } catch (e) {
-    if (!(e instanceof Error) || !/rdw/.test(e.message)) throw e;
-    return (await read(VEHICLE)).map((v) => ({ ...v, rdw: null, rdw_checked_at: null }));
+    if (!(e instanceof Error) || !/archived/.test(e.message)) throw e;
+    return (await read(`${VEHICLE}, rdw, rdw_checked_at`)).map((v) => ({ ...v, archived_at: null, archived_reason: null }));
+  }
+}
+
+/** Drivers for the pickers: archived ones left out (all of them while the database has no archive column yet). */
+async function loadPickDrivers(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"]) {
+  const read = (archived: boolean) =>
+    fetchAll<{ id: string; full_name: string }>((from, to) => {
+      const q = supabase.from("drivers").select("id, full_name");
+      return (archived ? q.is("archived_at", null) : q).order("full_name").order("id").range(from, to);
+    }, "drivers");
+  try {
+    return await read(true);
+  } catch (e) {
+    if (!(e instanceof Error) || !/archived/.test(e.message)) throw e;
+    return read(false);
   }
 }
 
@@ -64,6 +80,8 @@ type VehicleRow = {
   length_m: number | null;
   rdw: RdwData | null;
   rdw_checked_at: string | null;
+  archived_at: string | null;
+  archived_reason: string | null;
 };
 
 /** Everything the Fleet page shows, read as the signed-in user. */
@@ -111,7 +129,7 @@ export async function loadFleet(): Promise<FleetData> {
   };
   const since = addDays(today, -60);
 
-  const [vehicleRows, assignmentRows, cardRows, checkRows, driverRows] = await Promise.all([
+  const [vehicleRows, allAssignments, allCards, allChecks, driverRows, archived] = await Promise.all([
     loadVehicles(supabase),
     fetchAll<AssignmentRow>(
       (from, to) =>
@@ -145,11 +163,16 @@ export async function loadFleet(): Promise<FleetData> {
           .range(from, to),
       "van checks",
     ),
-    fetchAll<{ id: string; full_name: string }>(
-      (from, to) => supabase.from("drivers").select("id, full_name").order("full_name").order("id").range(from, to),
-      "drivers",
-    ),
+    loadPickDrivers(supabase),
+    loadArchived(supabase),
   ]);
+  // Nothing of archived drivers and vehicles shows in the tables: their van use, fuel cards and van checks are left out.
+  const archivedPlates = new Set(vehicleRows.filter((v) => archived.vehicles.has(v.id)).map((v) => v.plate));
+  const gone = (driverId: string | null | undefined, plate: string | null | undefined) =>
+    (!!driverId && archived.drivers.has(driverId)) || (!!plate && archivedPlates.has(plate));
+  const assignmentRows = allAssignments.filter((a) => !archived.vehicles.has(a.vehicle_id) && !gone(a.driver?.id, null));
+  const cardRows = allCards.filter((c) => !gone(c.driver?.id, c.vehicle?.plate));
+  const checkRows = allChecks.filter((c) => !gone(c.driver?.id, c.plate));
 
   const plateOf = new Map(vehicleRows.map((v) => [v.id, v.plate]));
   const isCurrent = (a: { starts_on: string; ends_on: string | null }) => a.starts_on <= today && (!a.ends_on || a.ends_on >= today);
@@ -192,6 +215,8 @@ export async function loadFleet(): Promise<FleetData> {
       lengthM: v.length_m === null ? null : Number(v.length_m),
       rdw: v.rdw,
       rdwCheckedAt: v.rdw_checked_at,
+      archivedAt: v.archived_at,
+      archivedReason: v.archived_reason,
       drivers: now.filter((a) => a.driver).map((a) => ({ id: a.driver!.id, name: a.driver!.full_name })),
       depot: now.map(where).find(Boolean) ?? null,
       route: now.map((a) => a.route).find(Boolean) ?? null,

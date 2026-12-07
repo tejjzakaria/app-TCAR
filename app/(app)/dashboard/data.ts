@@ -212,7 +212,7 @@ type PaymentRow = { charge_id: string; pay_month: string; deducted_on: string | 
 type BankRow = { booked_on: string; amount: number | string };
 type VehicleRow = { id: string; vehicle_class: string | null; ownership: string | null; apk_expires_on: string | null; status: string };
 type AssignmentRow = { vehicle_id: string };
-type DocRow = { expires_on: string | null; uploaded: boolean; driver: { employment: string } | null };
+type DocRow = { expires_on: string | null; uploaded: boolean; driver: { employment: string; archived_at?: string | null } | null };
 type PartnerRow = { id: string; name: string };
 type ExpiringRow = {
   id: string;
@@ -240,6 +240,29 @@ const OPEN_CHARGE = new Set(["Open", "Deducting", "Disputed"]);
 
 const n = (v: number | string | null | undefined) => Number(v ?? 0) || 0;
 const when = <T>(ok: boolean, load: () => PromiseLike<T[]>): Promise<T[]> => (ok ? Promise.resolve(load()) : Promise.resolve([]));
+/**
+ * Rows that are not archived. Reads with the archive column, or every row while
+ * the database has none yet (migration 20261208190000 not applied).
+ */
+async function notArchived<R>(read: (cols: string) => Promise<(R & { archived_at?: string | null })[]>): Promise<R[]> {
+  try {
+    return (await read(", archived_at")).filter((r) => !r.archived_at);
+  } catch (e) {
+    if (!(e instanceof Error) || !/archived/.test(e.message)) throw e;
+    return read("");
+  }
+}
+
+/** Reads with the archive column, or without it while the database has none yet. */
+async function withArchive<R>(read: (cols: string) => Promise<R[]>): Promise<R[]> {
+  try {
+    return await read(", archived_at");
+  } catch (e) {
+    if (!(e instanceof Error) || !/archived/.test(e.message)) throw e;
+    return read("");
+  }
+}
+
 function rowsOf<R>(res: { data: unknown; error: { message: string } | null }, what: string, t: T): R[] {
   if (res.error) throw new Error(t.couldNotLoad(what, res.error.message));
   return (res.data ?? []) as R[];
@@ -295,9 +318,11 @@ export async function loadDashboard(): Promise<DashboardData> {
         ),
       ),
       when<DriverRow>(see.drivers, () =>
-        fetchAll(
-          (a, b) => supabase.from("drivers").select("id, status, employment, started_on, left_on, licences").order("id").range(a, b),
-          "drivers",
+        notArchived<DriverRow>((cols) =>
+          fetchAll(
+            (a, b) => supabase.from("drivers").select(`id, status, employment, started_on, left_on, licences${cols}`).order("id").range(a, b),
+            "drivers",
+          ),
         ),
       ),
       when<PlacementRow>(see.placements, () =>
@@ -344,9 +369,11 @@ export async function loadDashboard(): Promise<DashboardData> {
         ),
       ),
       when<VehicleRow>(see.fleet, () =>
-        fetchAll(
-          (a, b) => supabase.from("vehicles").select("id, vehicle_class, ownership, apk_expires_on, status").order("id").range(a, b),
-          "vehicles",
+        notArchived<VehicleRow>((cols) =>
+          fetchAll(
+            (a, b) => supabase.from("vehicles").select(`id, vehicle_class, ownership, apk_expires_on, status${cols}`).order("id").range(a, b),
+            "vehicles",
+          ),
         ),
       ),
       when<AssignmentRow>(see.fleet, () =>
@@ -363,24 +390,30 @@ export async function loadDashboard(): Promise<DashboardData> {
         ),
       ),
       when<DocRow>(see.documents, () =>
-        fetchAll(
-          (a, b) => supabase.from("driver_documents").select("expires_on, uploaded, driver:drivers(employment)").order("id").range(a, b),
-          "documents",
-        ),
+        withArchive((cols) =>
+          fetchAll<DocRow>(
+            (a, b) => supabase.from("driver_documents").select(`expires_on, uploaded, driver:drivers(employment${cols})`).order("id").range(a, b),
+            "documents",
+          ),
+        ).then((rows) => rows.filter((d) => !d.driver?.archived_at)),
       ),
       when<PartnerRow>(see.work, async () => rowsOf(await supabase.from("partners").select("id, name").order("sort"), t.what.partners, t)),
       when<ExpiringRow>(see.documents, async () =>
-        rowsOf(
-          await supabase
-            .from("driver_documents")
-            .select("id, doc_type, expires_on, renewal_requested_at, driver:drivers(full_name), partner:partners(name)")
-            .eq("uploaded", true)
-            .gte("expires_on", today)
-            .lte("expires_on", addDays(today, EXPIRY_WINDOW))
-            .order("expires_on"),
-          t.what.expiringDocuments,
-          t,
-        ),
+        (
+          await withArchive(async (cols) =>
+            rowsOf<ExpiringRow & { driver: { archived_at?: string | null } | null }>(
+              await supabase
+                .from("driver_documents")
+                .select(`id, doc_type, expires_on, renewal_requested_at, driver:drivers(full_name${cols}), partner:partners(name)`)
+                .eq("uploaded", true)
+                .gte("expires_on", today)
+                .lte("expires_on", addDays(today, EXPIRY_WINDOW))
+                .order("expires_on"),
+              t.what.expiringDocuments,
+              t,
+            ),
+          )
+        ).filter((d) => !d.driver?.archived_at),
       ),
     ]);
 

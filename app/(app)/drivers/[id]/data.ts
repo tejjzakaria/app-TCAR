@@ -40,18 +40,18 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
   const canSeePrivate = may(user, "private", 1);
   const see = { contracts: may(user, "contracts"), charges: may(user, "deductions"), leave: may(user, "leave") };
 
-  const driverQ = supabase
-    .from("drivers")
-    .select(
-      "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, available_days, " +
-        "placements(id, depot_id, contract_type, starts_on, ends_on, route, partner_ref, depot:depots(city, partner:partners(id, name))), " +
-        "docs:driver_documents(id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, partner:partners(name)), " +
-        "flags:driver_flags(id, kind, source, message, resolved_at, created_at), " +
-        "ids:driver_external_ids(id, system, external_id), " +
-        "items:driver_items(id, item, size, quantity, issued_on, returned_on, deposit, charged, notes)",
-    )
-    .eq("id", id)
-    .maybeSingle();
+  const PROFILE_SELECT =
+    "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, available_days, " +
+    "placements(id, depot_id, contract_type, starts_on, ends_on, route, partner_ref, depot:depots(city, partner:partners(id, name))), " +
+    "docs:driver_documents(id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, partner:partners(name)), " +
+    "flags:driver_flags(id, kind, source, message, resolved_at, created_at), " +
+    "ids:driver_external_ids(id, system, external_id), " +
+    "items:driver_items(id, item, size, quantity, issued_on, returned_on, deposit, charged, notes)";
+  const readDriver = (select: string) => supabase.from("drivers").select(select).eq("id", id).maybeSingle();
+  // Without the archive columns while the database has none yet (migration 20261208190000 not applied).
+  const driverQ = readDriver(`${PROFILE_SELECT}, archived_at, archived_reason`).then((res) =>
+    res.error && /archived/.test(res.error.message) ? readDriver(PROFILE_SELECT) : res,
+  );
   const vehiclesQ = supabase
     .from("vehicle_assignments")
     .select("id, route, starts_on, ends_on, vehicle:vehicles(plate, make, model, vehicle_class), depot:depots(city)")
@@ -434,6 +434,8 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     email: (r.email as string | null) ?? null,
     status: r.status as Profile["status"],
     employment: r.employment as string,
+    archivedAt: (r.archived_at as string | null | undefined) ?? null,
+    archivedReason: (r.archived_reason as string | null | undefined) ?? null,
     licences: r.licences as string,
     automaticOnly: r.licence_automatic_only as boolean,
     startedOn: (r.started_on as string | null) ?? null,

@@ -74,15 +74,15 @@ export async function loadDrivers(): Promise<DriversData> {
   const today = todayIso();
   const [t, f, tn] = await Promise.all([getT("drivers"), getFormat(), getT("notify")]);
 
-  const [driversRes, partnersRes] = await Promise.all([
-    supabase
-      .from("drivers")
-      .select(
-        "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, placements(starts_on, ends_on, route, depot:depots(city, partner:partners(id, name, sort))), docs:driver_documents(doc_type, expires_on, uploaded, partner:partners(name)), flags:driver_flags(id, kind, source, message, resolved_at, created_at)",
-      )
-      .order("full_name"),
+  const DRIVER_SELECT =
+    "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, placements(starts_on, ends_on, route, depot:depots(city, partner:partners(id, name, sort))), docs:driver_documents(doc_type, expires_on, uploaded, partner:partners(name)), flags:driver_flags(id, kind, source, message, resolved_at, created_at)";
+  const readDrivers = (select: string) => supabase.from("drivers").select(select).order("full_name");
+  const [firstRes, partnersRes] = await Promise.all([
+    readDrivers(`${DRIVER_SELECT}, archived_at, archived_reason`),
     supabase.from("partners").select("name").order("sort"),
   ]);
+  // Without the archive columns while the database has none yet (migration 20261208190000 not applied).
+  const driversRes = firstRes.error && /archived/.test(firstRes.error.message) ? await readDrivers(DRIVER_SELECT) : firstRes;
   // Who has the driver app; nothing when the person may not see it.
   const [appRes, depotsRes] = await Promise.all([
     supabase.rpc("driver_app_overview"),
@@ -95,7 +95,8 @@ export async function loadDrivers(): Promise<DriversData> {
   if (error) throw new Error(t.loadFailed(error.message));
   if (partnersRes.error) throw new Error(t.loadPartnersFailed(partnersRes.error.message));
 
-  const rows = (data ?? []).map((r): { driver: Driver; urgency: number } => {
+  type Row = Record<string, unknown> & { id: string; full_name: string; phone: string | null; licences: string; status: string; started_on: string | null; languages: string | null; placements: unknown; docs: unknown; flags: unknown; archived_at?: string | null; archived_reason?: string | null };
+  const rows = ((data ?? []) as unknown as Row[]).map((r): { driver: Driver; urgency: number } => {
     const partners = currentPartners((r.placements ?? []) as unknown as PlacementRow[], today, f);
     const docRows = ((r.docs ?? []) as unknown as DocRow[]).slice().sort((a, b) => docOrder(a.doc_type) - docOrder(b.doc_type));
     const states = docRows.map((d) => ({ d, ...docState(d, today) }));
@@ -134,6 +135,8 @@ export async function loadDrivers(): Promise<DriversData> {
         .sort((a, b) => a.kind.localeCompare(b.kind) || a.created_at.localeCompare(b.created_at))
         .map(({ id, kind, source, message }) => ({ id, kind, source, message })),
       raw: pickRaw(r, DRIVER_FIELDS),
+      archivedAt: r.archived_at ?? null,
+      archivedReason: r.archived_reason ?? null,
       app: apps.get(r.id) ?? null,
     };
     return { driver, urgency };
@@ -144,9 +147,15 @@ export async function loadDrivers(): Promise<DriversData> {
   const drivers = rows.map((x) => x.driver);
 
   const counts = { all: drivers.length, Working: 0, Starting: 0, Available: 0, "On leave": 0 } as DriversData["counts"];
-  for (const d of drivers) counts[d.status] += 1;
+  // Archived drivers are listed (behind the Archived toggle) but not counted.
+  counts.all = 0;
+  for (const d of drivers) {
+    if (d.archivedAt) continue;
+    counts.all += 1;
+    counts[d.status] += 1;
+  }
   const tomorrow = addDays(today, 1);
-  const startingTomorrow = (data ?? []).filter((r) => r.status === "Starting" && r.started_on === tomorrow).length;
+  const startingTomorrow = ((data ?? []) as unknown as Row[]).filter((r) => !r.archived_at && r.status === "Starting" && r.started_on === tomorrow).length;
 
   const partnerNames = ((partnersRes.data ?? []) as { name: string }[]).map((p) => p.name);
   const canResolveFlags = may(user, "drivers", 3);

@@ -5,6 +5,7 @@
  */
 
 import "server-only";
+import { loadArchived } from "@/lib/archive/server";
 import { num, todayIso } from "@/lib/dates";
 import { docLabel } from "@/lib/documents";
 import { getFormat, getT } from "@/lib/i18n/server";
@@ -33,6 +34,7 @@ type Row = {
   expires_on: string | null;
   uploaded: boolean;
   renewal_requested_at: string | null;
+  driver_id: string;
   driver: { full_name: string } | null;
   partner: { name: string } | null;
 };
@@ -43,14 +45,20 @@ export async function loadDocuments(): Promise<DocumentsData> {
   const [t, tc, f] = await Promise.all([getT("documents"), getT("common"), getFormat()]);
   const today = todayIso();
 
-  const { data, error } = await supabase
-    .from("driver_documents")
-    .select(
-      "id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, renewal_requested_at, driver:drivers(full_name), partner:partners(name)",
-    );
+  const [{ data, error }, archived] = await Promise.all([
+    supabase
+      .from("driver_documents")
+      .select(
+        "id, driver_id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, renewal_requested_at, driver:drivers(full_name), partner:partners(name)",
+      ),
+    loadArchived(supabase),
+  ]);
   if (error) throw new Error(t.errors.loadFailed(error.message));
 
-  const all = ((data ?? []) as unknown as Row[]).map((r) => {
+  // Archived drivers' documents are left out.
+  const all = ((data ?? []) as unknown as Row[])
+    .filter((r) => !archived.drivers.has(r.driver_id))
+    .map((r) => {
     const s = docState(r, today);
     const k: DocKind = KIND[s.level];
     const expiring = k === "crit" || k === "warn";

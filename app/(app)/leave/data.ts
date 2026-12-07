@@ -5,6 +5,7 @@
  */
 
 import "server-only";
+import { loadArchived } from "@/lib/archive/server";
 import { todayIso } from "@/lib/dates";
 import { fetchAll } from "@/lib/fetch-all";
 import { getT } from "@/lib/i18n/server";
@@ -48,7 +49,7 @@ export async function loadLeave(): Promise<LeaveData> {
   if (!allowed) return { allowed: false, balances: [], thisYear };
   const tc = await getT("common");
 
-  const [summary, taken, drivers, stored] = await Promise.all([
+  const [summary, taken, drivers, stored, archived] = await Promise.all([
     fetchAll<SummaryRow>(
       (from, to) =>
         supabase
@@ -77,6 +78,7 @@ export async function loadLeave(): Promise<LeaveData> {
           .range(from, to),
       "leave balance rows",
     ),
+    loadArchived(supabase),
   ]);
 
   // The stored balance row behind each summary line, for editing.
@@ -95,6 +97,8 @@ export async function loadLeave(): Promise<LeaveData> {
   // One row per driver and year, with Holiday and ATV side by side.
   const rows = new Map<string, Balance>();
   for (const s of summary) {
+    // Archived drivers are left out.
+    if (archived.drivers.has(s.driver_id)) continue;
     const key = `${s.driver_id}|${s.year}`;
     let b = rows.get(key);
     if (!b) {

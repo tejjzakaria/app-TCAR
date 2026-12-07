@@ -25,6 +25,7 @@ import {
 import { Pagination, usePagination } from "@/components/Pagination";
 import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
+import { ARCHIVE_ICON, RESTORE_ICON, useArchive } from "@/components/table/useArchive";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
 import { eur } from "@/lib/dates";
@@ -68,6 +69,9 @@ export type Vehicle = {
   rdw: RdwData | null;
   /** When RDW details were last imported for it. */
   rdwCheckedAt: string | null;
+  /** When it was archived (hidden from the list and the pickers); null when current. */
+  archivedAt: string | null;
+  archivedReason: string | null;
   /** Who drives it now. */
   drivers: { id: string; name: string }[];
   depot: string | null;
@@ -147,7 +151,8 @@ export function FleetView({
   const t = useT("fleet");
   const page = useT("pages").app.fleet;
   const [tab, setTab] = useState<TabId>(initialTab);
-  const active = vehicles.filter((v) => v.status === "Active");
+  const current = vehicles.filter((v) => !v.archivedAt);
+  const active = current.filter((v) => v.status === "Active");
   const deadlines = active.filter(
     (v) => v.apkState === "expired" || v.apkState === "soon" || v.rvvState === "expired" || v.rvvState === "soon",
   ).length;
@@ -186,7 +191,7 @@ export function FleetView({
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "vehicles", label: t.tabs.vehicles, count: vehicles.length },
+          { id: "vehicles", label: t.tabs.vehicles, count: current.length },
           { id: "assignments", label: t.tabs.assignments, count: assignments.length },
           { id: "cards", label: t.tabs.cards, count: fuelCards.length },
           { id: "checks", label: t.tabs.checks, count: vanChecks.length },
@@ -217,13 +222,17 @@ function VehiclesTable({
   const [ownership, setOwnership] = useState(ALL);
   const [vClass, setVClass] = useState(ALL);
   const [fuel, setFuel] = useState(ALL);
+  const [archived, setArchived] = useState(false);
   const [open, setOpen] = useState<Vehicle | null>(null);
   const td = t.details;
   const fuelOf = (v: Vehicle) => v.rdw?.fuel ?? NO_FUEL;
   const fuelName = (key: string) => (key === NO_FUEL ? td.unknownFuel : (td.fuels[key] ?? key));
 
+  const archivedCount = vehicles.filter((v) => v.archivedAt).length;
+  const showArchived = archived && archivedCount > 0;
   const rows = vehicles.filter(
     (v) =>
+      Boolean(v.archivedAt) === showArchived &&
       (status === ALL || v.status === status) &&
       (fuel === ALL || fuelOf(v) === fuel) &&
       (ownership === ALL || v.ownership === ownership) &&
@@ -245,9 +254,11 @@ function VehiclesTable({
         ...v.drivers.map((d) => d.name),
       ),
   );
-  const narrowed = q.trim() !== "" || status !== "Active" || ownership !== ALL || vClass !== ALL || fuel !== ALL || focus !== "all";
+  const narrowed =
+    q.trim() !== "" || status !== "Active" || ownership !== ALL || vClass !== ALL || fuel !== ALL || focus !== "all" || showArchived;
   const clear = () => {
     setQ("");
+    setArchived(false);
     setStatus("Active");
     setOwnership(ALL);
     setVClass(ALL);
@@ -256,7 +267,7 @@ function VehiclesTable({
   };
   const { rows: pageRows, bar } = usePagination(rows, {
     storageKey: "fleet-vehicles",
-    resetKey: `${q}|${status}|${ownership}|${vClass}|${fuel}|${focus}`,
+    resetKey: `${q}|${status}|${ownership}|${vClass}|${fuel}|${focus}|${showArchived}`,
   });
   const fuels = [...new Set(vehicles.map(fuelOf))].sort((a, b) => Number(a === NO_FUEL) - Number(b === NO_FUEL) || a.localeCompare(b));
 
@@ -297,6 +308,8 @@ function VehiclesTable({
     }
   };
   const inUse = rows.filter((v) => v.status === "Active" || v.status === "Off road");
+  const ta = useT("table").archive;
+  const arch = useArchive<Vehicle>({ kind: "vehicles", noun: useT("table").nouns.vehicle, id: (v) => v.id });
   const kit = useRowKit<Vehicle>({
     table: "vehicles",
     id: (v) => v.id,
@@ -305,8 +318,37 @@ function VehiclesTable({
     actions: (v) => [
       { label: td.open, icon: ICONS.eye, onSelect: () => setOpen(v) },
       { label: tv.qrSign, icon: ICONS.qr, disabled: making, onSelect: () => void qrSigns([v]) },
+      ...(mayEdit
+        ? [
+            v.archivedAt
+              ? { label: ta.restore, icon: RESTORE_ICON, separated: true, onSelect: () => void arch.restore([v]) }
+              : { label: ta.archive, icon: ARCHIVE_ICON, separated: true, onSelect: () => arch.archive([v]) },
+          ]
+        : []),
     ],
-    bulk: { actions: [{ label: tv.qrSignsBulk, icon: ICONS.qr, disabled: making, run: qrSigns }] },
+    bulk: {
+      actions: [
+        { label: tv.qrSignsBulk, icon: ICONS.qr, disabled: making, run: qrSigns },
+        ...(mayEdit
+          ? [
+              {
+                label: ta.archive,
+                icon: ARCHIVE_ICON,
+                writes: true,
+                only: (v: Vehicle) => !v.archivedAt,
+                run: (vs: Vehicle[]) => arch.archive(vs),
+              },
+              {
+                label: ta.restore,
+                icon: RESTORE_ICON,
+                writes: true,
+                only: (v: Vehicle) => !!v.archivedAt,
+                run: (vs: Vehicle[]) => arch.restore(vs),
+              },
+            ]
+          : []),
+      ],
+    },
   });
 
   const columns: Column<Vehicle>[] = [
@@ -326,6 +368,11 @@ function VehiclesTable({
               <Mono>{v.plate}</Mono>
             </button>
             {isElectric(v.rdw) && <Chip tone="ok">{td.electric}</Chip>}
+            {v.archivedAt && (
+              <span title={v.archivedReason ?? undefined}>
+                <Chip tone="neutral">{ta.chip}</Chip>
+              </span>
+            )}
           </span>
           <span style={{ fontSize: 12, color: "var(--muted)" }}>
             {[v.model, v.vehicleClass, v.buildYear, isElectric(v.rdw) ? null : v.rdw?.fuel ? fuelName(v.rdw.fuel) : null]
@@ -427,6 +474,32 @@ function VehiclesTable({
             { value: "idle", label: tv.focus.idle },
           ]}
         />
+        {archivedCount > 0 && (
+          <button
+            type="button"
+            aria-pressed={showArchived}
+            onClick={() => {
+              setStatus(showArchived ? "Active" : ALL);
+              setArchived(!showArchived);
+            }}
+            style={{
+              height: 40,
+              padding: "0 14px",
+              borderRadius: 999,
+              border: "1px solid var(--line)",
+              background: showArchived ? "var(--tint)" : "var(--field)",
+              color: showArchived ? "var(--green)" : "var(--text2)",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              font: `600 14px ${F.body}`,
+              cursor: "pointer",
+            }}
+          >
+            <Icon d={ARCHIVE_ICON} size={16} />
+            {ta.show(archivedCount)}
+          </button>
+        )}
         {narrowed && <ClearButton onClick={clear} />}
         <span style={{ flex: 1 }} />
         {mayEdit && (
@@ -498,6 +571,7 @@ function VehiclesTable({
         footer={<Pagination {...bar} noun={t.nouns.vehicles} />}
       />
       <VehicleDialog vehicle={open} onClose={() => setOpen(null)} />
+      {arch.dialogs}
     </>
   );
 }

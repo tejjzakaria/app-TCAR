@@ -363,6 +363,44 @@ const en = {
     yes: "Yes",
     no: "No",
   },
+
+  /** Archiving drivers and vehicles (components/table/useArchive.tsx). */
+  archive: {
+    archive: "Archive",
+    restore: "Restore",
+    /** The toggle that shows only archived rows: "Archived (12)". */
+    show: (k: number) => `Archived (${num(k)})`,
+    chip: "Archived",
+    title: (k: number, n: Noun) => `Archive ${count(k, n.one, n.many)}?`,
+    intro: (n: Noun) =>
+      `Archived ${n.many} leave this list and the pickers. Their hours, payroll, invoices and history stay, and you can restore them at any time.`,
+    safety:
+      "Anyone with Amazon, anyone who worked or is planned in the last 30 days, and anyone still placed or assigned is left out until you confirm them separately.",
+    reason: "Reason (optional)",
+    reasonPlaceholder: "e.g. Not on Team Cargo's list of December 2026",
+    archived: (k: number, n: Noun) => `${capFirst(count(k, n.one, n.many))} archived`,
+    nothingArchived: "Nothing archived",
+    restored: (k: number, n: Noun) => `${capFirst(count(k, n.one, n.many))} restored`,
+    failed: (error: string) => `Not archived: ${error}`,
+    restoreFailed: (error: string) => `Not restored: ${error}`,
+    notReady: "Archiving is not set up in the database yet.",
+    needsPlacements: "Ending their placements needs edit rights on Placements.",
+    skippedTitle: (k: number, n: Noun) => `${capFirst(count(k, n.one, n.many))} not archived yet`,
+    skippedIntro: "These need a second look before they are archived:",
+    groups: {
+      amazon: "With Amazon: always kept",
+      recent: "Worked or planned in the last 30 days",
+      placed: "Still placed",
+      assigned: "Still assigned to a driver or depot",
+    } as Record<string, string>,
+    /** The detail behind a name: the last day worked, where they are placed, who drives the van. */
+    lastDay: (day: string) => `last ${day}`,
+    force: (k: number) => `Archive ${num(k)} anyway`,
+    forceNote: "Their open placements and van assignments end today.",
+    keep: "Keep them",
+    /** A count of more names than shown: "and 4 more". */
+    more: (k: number) => `and ${num(k)} more`,
+  },
 };
 
 export default en;

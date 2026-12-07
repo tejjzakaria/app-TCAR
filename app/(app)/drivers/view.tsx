@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { Icon, ICONS } from "@/components/Icon";
+import { Chip } from "@/components/ListKit";
 import { CountUp } from "@/components/CountUp";
 import { Topbar } from "@/components/Topbar";
 import { initials } from "@/lib/dates";
@@ -18,10 +19,13 @@ import { Pagination, usePagination } from "@/components/Pagination";
 import { SearchBox } from "@/components/SearchBox";
 import { matches } from "@/lib/search";
 import { Select } from "@/components/Select";
+import { ARCHIVE_ICON, RESTORE_ICON, useArchive } from "@/components/table/useArchive";
 import { useRowKit } from "@/components/table/useRowKit";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
-import type { FieldValue } from "@/lib/tables/types";
+import { useShell } from "@/lib/shell-store";
+import { TABLES } from "@/lib/tables/registry";
+import { canEdit, type FieldValue } from "@/lib/tables/types";
 import { resolveFlag } from "./actions";
 import { MessageDriversDialog } from "./message-dialog";
 
@@ -63,6 +67,9 @@ export type Driver = {
   app: { lastSeen: string | null; phones: number } | null;
   /** Stored values of the editable columns, for editing. */
   raw: Record<string, FieldValue>;
+  /** When they were archived (hidden from the list and the pickers); null when current. */
+  archivedAt: string | null;
+  archivedReason: string | null;
 };
 export type DriversData = {
   drivers: Driver[];
@@ -196,11 +203,24 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
   const [flagError, setFlagError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const router = useRouter();
+  const tt = useT("table");
+  const ta = tt.archive;
+  const [archived, setArchived] = useState(false);
+  const arch = useArchive<Driver>({ kind: "drivers", noun: tt.nouns.driver, id: (d) => d.id });
+  const mayArchive = canEdit(useShell()?.user, TABLES.drivers);
   const kit = useRowKit<Driver>({
     table: "drivers",
     id: (d) => d.id,
     name: (d) => d.name,
     values: (d) => d.raw,
+    bulk: mayArchive
+      ? {
+          actions: [
+            { label: ta.archive, icon: ARCHIVE_ICON, writes: true, only: (d: Driver) => !d.archivedAt, run: (ds: Driver[]) => arch.archive(ds) },
+            { label: ta.restore, icon: RESTORE_ICON, writes: true, only: (d: Driver) => !!d.archivedAt, run: (ds: Driver[]) => arch.restore(ds) },
+          ],
+        }
+      : undefined,
     actions: (d) => [
       { label: t.openProfile, icon: ICONS.user, onSelect: () => router.push(`/drivers/${d.id}`) },
       {
@@ -210,10 +230,19 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
           if (d.phone !== "—") window.location.href = `tel:${d.phone.replace(/[^\d+]/g, "")}`;
         },
       },
+      ...(mayArchive
+        ? [
+            d.archivedAt
+              ? { label: ta.restore, icon: RESTORE_ICON, separated: true, onSelect: () => void arch.restore([d]) }
+              : { label: ta.archive, icon: ARCHIVE_ICON, separated: true, onSelect: () => arch.archive([d]) },
+          ]
+        : []),
     ],
   });
+  const archivedCount = drivers.filter((d) => d.archivedAt).length;
+  const showArchived = archived && archivedCount > 0;
   const openFlags = (d: Driver) => d.flags.filter((f) => !checked.has(f.id));
-  const needsReview = drivers.filter((d) => openFlags(d).length > 0).length;
+  const needsReview = drivers.filter((d) => !d.archivedAt && openFlags(d).length > 0).length;
 
   const markChecked = (id: string) => {
     setBusyFlag(id);
@@ -259,6 +288,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
     .visible(drivers)
     .filter(
       (d) =>
+        Boolean(d.archivedAt) === showArchived &&
         (tab === "all" || d.status === tab) &&
         (partner === ALL_PARTNERS || d.partners.some((x) => x.partner === partner)) &&
         (!review || openFlags(d).length > 0) &&
@@ -269,9 +299,11 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
           (appFilter === "noPush" && d.app !== null && d.app.phones === 0)) &&
         matches(q, d.name, d.phone, d.lic, d.status, ...d.partners.flatMap((x) => [x.partner, x.depot, x.route])),
     );
-  const filtering = q.trim() !== "" || docFilter !== "all" || appFilter !== "all" || review || partner !== ALL_PARTNERS || tab !== "all";
+  const filtering =
+    q.trim() !== "" || docFilter !== "all" || appFilter !== "all" || review || partner !== ALL_PARTNERS || tab !== "all" || showArchived;
   const clearAll = () => {
     setTab("all");
+    setArchived(false);
     setPartner(ALL_PARTNERS);
     setReview(false);
     setQ("");
@@ -285,7 +317,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
     bar,
   } = usePagination(list, {
     storageKey: "drivers",
-    resetKey: `${tab}|${partner}|${review}|${docFilter}|${appFilter}|${q}`,
+    resetKey: `${tab}|${partner}|${review}|${docFilter}|${appFilter}|${q}|${showArchived}`,
     onPageChange: (first) => setSelIdx(first),
   });
   const sel = Math.max(0, Math.min(selIdx, list.length - 1));
@@ -456,6 +488,31 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
               { value: "noPush", label: t.app.noPush },
             ]}
           />
+          {archivedCount > 0 && (
+            <button
+              type="button"
+              className="btn2"
+              aria-pressed={showArchived}
+              onClick={() => {
+                setArchived(!showArchived);
+                setSelIdx(0);
+              }}
+              style={{
+                ...btn2,
+                height: 44,
+                padding: "0 16px",
+                borderRadius: 12,
+                font: `600 13px ${F.body}`,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                ...(showArchived ? { background: "var(--tint)", color: "var(--green)" } : null),
+              }}
+            >
+              <Icon d={ARCHIVE_ICON} size={16} />
+              {ta.show(archivedCount)}
+            </button>
+          )}
           {canMessage && (
             <button
               type="button"
@@ -617,6 +674,11 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                           <span>
                             <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
                               {r.name}
+                              {r.archivedAt && (
+                                <span title={r.archivedReason ?? undefined}>
+                                  <Chip tone="neutral">{ta.chip}</Chip>
+                                </span>
+                              )}
                               {r.app && (
                                 <span
                                   role="img"
@@ -718,6 +780,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
           </div>
           {list.length > 0 && <Pagination {...bar} noun={t.noun} />}
           {kit.dialogs}
+          {arch.dialogs}
         </section>
 
         <aside

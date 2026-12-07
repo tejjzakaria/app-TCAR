@@ -12,6 +12,7 @@ import { Chip, DataTable, Mono, StatTiles, panelGlass, type Tone } from "@/compo
 import { Pagination, usePagination } from "@/components/Pagination";
 import { PartnerLogo } from "@/components/PartnerLogo";
 import { Select } from "@/components/Select";
+import { ARCHIVE_ICON, RESTORE_ICON, useArchive } from "@/components/table/useArchive";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
 import { eur, initials, num } from "@/lib/dates";
@@ -21,7 +22,8 @@ import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
 import { may } from "@/lib/access";
 import { useShell } from "@/lib/shell-store";
-import type { FieldValue } from "@/lib/tables/types";
+import { TABLES } from "@/lib/tables/registry";
+import { canEdit, type FieldValue } from "@/lib/tables/types";
 import { PlacementDialog, type PlacementTarget } from "../../placements/PlacementDialog";
 import { resolveFlag, revealPrivateField, type PrivateField } from "../actions";
 import { AppAccess, type AppAccessState } from "./app-access";
@@ -76,6 +78,9 @@ export type Profile = {
   email: string | null;
   status: Status;
   employment: string;
+  /** When they were archived; null when current. */
+  archivedAt: string | null;
+  archivedReason: string | null;
   licences: string;
   automaticOnly: boolean;
   startedOn: string | null;
@@ -639,7 +644,24 @@ function Header({ p, app, canInvite }: { p: Profile; app: AppAccessState; canInv
   const td = useT("drivers");
   const f = useFormat();
   // Deleting a driver is done from the Drivers list; this page would keep showing them.
-  const kit = useRowKit<Profile>({ table: "drivers", id: (d) => d.id, name: (d) => d.name, values: (d) => d.raw, noDelete: true });
+  const tt = useT("table");
+  const arch = useArchive<Profile>({ kind: "drivers", noun: tt.nouns.driver, id: (d) => d.id });
+  const mayArchive = canEdit(useShell()?.user, TABLES.drivers);
+  const kit = useRowKit<Profile>({
+    table: "drivers",
+    id: (d) => d.id,
+    name: (d) => d.name,
+    values: (d) => d.raw,
+    noDelete: true,
+    actions: (d) =>
+      mayArchive
+        ? [
+            d.archivedAt
+              ? { label: tt.archive.restore, icon: RESTORE_ICON, onSelect: () => void arch.restore([d]) }
+              : { label: tt.archive.archive, icon: ARCHIVE_ICON, onSelect: () => arch.archive([d]) },
+          ]
+        : [],
+  });
   const idKit = useRowKit<ExternalId>({
     table: "driver_external_ids",
     id: (x) => x.rowId,
@@ -650,6 +672,7 @@ function Header({ p, app, canInvite }: { p: Profile; app: AppAccessState; canInv
     <section style={{ ...panelGlass, padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
       {kit.dialogs}
       {idKit.dialogs}
+      {arch.dialogs}
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
         <span
           aria-hidden="true"
@@ -678,6 +701,11 @@ function Header({ p, app, canInvite }: { p: Profile; app: AppAccessState; canInv
               </Chip>,
             )}
             {p.employment !== "Active" && <Chip tone={p.employment === "Onboarding" ? "info" : "neutral"}>{p.employment}</Chip>}
+            {p.archivedAt && (
+              <span title={p.archivedReason ?? undefined}>
+                <Chip tone="neutral">{tt.archive.chip}</Chip>
+              </span>
+            )}
             {p.flags.length > 0 && <Chip tone="warn">{td.toCheck(p.flags.length)}</Chip>}
           </div>
         </div>

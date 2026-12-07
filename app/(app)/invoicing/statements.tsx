@@ -104,7 +104,7 @@ export type StatementDetail = {
   routes: StatementRoute[];
 };
 /** A driver to assign to a route; partnerIds lists every partner they are placed with. */
-export type StatementDriver = { id: string; name: string; partnerIds: string[]; status: string };
+export type StatementDriver = { id: string; name: string; partnerIds: string[]; status: string; archived?: boolean };
 export type StatementsData = {
   list: StatementSummary[];
   selected: StatementDetail | null;
@@ -674,8 +674,11 @@ function StatementReview({
   const unitsWord = t.unitPlural(unitWord);
 
   const worksHere = (d: StatementDriver) => !!s.partnerId && d.partnerIds.includes(s.partnerId);
-  const own = drivers.filter(worksHere);
-  const otherDrivers = drivers.filter((d) => !worksHere(d));
+  // Archived drivers are not offered, unless this statement already has them.
+  const onStatement = new Set(Object.values(edits).flatMap((e) => [e.driverId, ...Object.values(e.days)]));
+  const offered = drivers.filter((d) => !d.archived || onStatement.has(d.id));
+  const own = offered.filter(worksHere);
+  const otherDrivers = offered.filter((d) => !worksHere(d));
   const driverOptions = [
     { value: "", label: t.noDriver },
     ...own.map((d) => ({ value: d.id, label: d.name, group: t.partnerDrivers(s.partner) })),

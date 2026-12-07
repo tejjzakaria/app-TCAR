@@ -79,7 +79,13 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, total_excl_vat, notes, model, created_at, partner:partners(name), routes:partner_statement_routes(amount, driver_id, payable:details->payable)",
       )
       .order("created_at", { ascending: false }),
-    supabase.from("drivers").select("id, full_name, status, placements(ends_on, depot:depots(partner_id))").order("full_name"),
+    // With the archive column, or without it while the database has none yet (migration 20261208190000 not applied).
+    (async () => {
+      const read = (cols: string) =>
+        supabase.from("drivers").select(`id, full_name, status${cols}, placements(ends_on, depot:depots(partner_id))`).order("full_name");
+      const res = await read(", archived_at");
+      return res.error && /archived/.test(res.error.message) ? read("") : res;
+    })(),
   ]);
   if (listRes.error) throw new Error(t.couldNotLoadStatements(listRes.error.message));
   if (driverRes.error) throw new Error(t.couldNotLoadDrivers(driverRes.error.message));
@@ -112,12 +118,13 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
 
   // A driver can work for several partners: every partner with a placement that has not ended.
   const today = todayIso();
-  const drivers: StatementDriver[] = (driverRes.data ?? []).map((d) => {
+  type DriverRow = { id: string; full_name: string; status: string; archived_at?: string | null; placements: unknown };
+  const drivers: StatementDriver[] = ((driverRes.data ?? []) as unknown as DriverRow[]).map((d) => {
     const placements = (d.placements ?? []) as unknown as { ends_on: string | null; depot: { partner_id: string } | null }[];
     const partnerIds = [
       ...new Set(placements.filter((p) => p.depot && (!p.ends_on || p.ends_on >= today)).map((p) => p.depot!.partner_id)),
     ];
-    return { id: d.id, name: d.full_name, partnerIds, status: d.status };
+    return { id: d.id, name: d.full_name, partnerIds, status: d.status, archived: !!d.archived_at };
   });
 
   let selected: StatementDetail | null = null;

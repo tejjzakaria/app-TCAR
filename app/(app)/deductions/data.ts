@@ -5,6 +5,7 @@
  */
 
 import "server-only";
+import { loadArchived } from "@/lib/archive/server";
 import { todayIso } from "@/lib/dates";
 import { fetchAll } from "@/lib/fetch-all";
 import { getT } from "@/lib/i18n/server";
@@ -26,7 +27,7 @@ type Row = {
   recorded_on: string | null;
   settled_on: string | null;
   driver: One<{ id: string; full_name: string }>;
-  vehicle: One<{ plate: string }>;
+  vehicle: One<{ id: string; plate: string }>;
   payments: { pay_month: string; amount: number | string; deducted_on: string | null }[];
 };
 
@@ -39,19 +40,24 @@ export async function loadDeductions(): Promise<DeductionsData> {
   if (!allowed) return { allowed: false, charges: [], year };
   const tc = await getT("common");
 
-  const rows = await fetchAll<Row>(
-    (from, to) =>
-      supabase
-        .from("driver_charges")
-        .select(
-          "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, " +
-            "driver:drivers(id, full_name), vehicle:vehicles(plate), payments:driver_charge_payments(pay_month, amount, deducted_on)",
-        )
-        .order("occurred_on", { ascending: false, nullsFirst: false })
-        .order("id")
-        .range(from, to),
-    "fines and damage",
-  );
+  const [all, archived] = await Promise.all([
+    fetchAll<Row>(
+      (from, to) =>
+        supabase
+          .from("driver_charges")
+          .select(
+            "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, " +
+              "driver:drivers(id, full_name), vehicle:vehicles(id, plate), payments:driver_charge_payments(pay_month, amount, deducted_on)",
+          )
+          .order("occurred_on", { ascending: false, nullsFirst: false })
+          .order("id")
+          .range(from, to),
+      "fines and damage",
+    ),
+    loadArchived(supabase),
+  ]);
+  // Charges of archived drivers (or of an archived vehicle with no driver) are left out.
+  const rows = all.filter((r) => (r.driver ? !archived.drivers.has(r.driver.id) : !(r.vehicle?.id && archived.vehicles.has(r.vehicle.id))));
 
   const charges: ChargeLine[] = rows.map((r) => {
     const amount = Number(r.amount);

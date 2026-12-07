@@ -340,6 +340,40 @@ const nl: typeof en = {
     yes: "Ja",
     no: "Nee",
   },
+
+  archive: {
+    archive: "Archiveren",
+    restore: "Terugzetten",
+    show: (k) => `Gearchiveerd (${num(k)})`,
+    chip: "Gearchiveerd",
+    title: (k, n) => `${capFirst(count(k, n.one, n.many))} archiveren?`,
+    intro: (n) =>
+      `Gearchiveerde ${n.many} verdwijnen uit deze lijst en de keuzelijsten. Uren, loon, facturen en geschiedenis blijven bewaard, en je kunt ze altijd terugzetten.`,
+    safety:
+      "Wie bij Amazon zit, de afgelopen 30 dagen heeft gewerkt of is ingepland, of nog geplaatst of toegewezen is, blijft buiten schot tot je die apart bevestigt.",
+    reason: "Reden (optioneel)",
+    reasonPlaceholder: "bijv. Niet op de lijst van Team Cargo van december 2026",
+    archived: (k, n) => `${capFirst(count(k, n.one, n.many))} gearchiveerd`,
+    nothingArchived: "Niets gearchiveerd",
+    restored: (k, n) => `${capFirst(count(k, n.one, n.many))} teruggezet`,
+    failed: (error) => `Niet gearchiveerd: ${error}`,
+    restoreFailed: (error) => `Niet teruggezet: ${error}`,
+    notReady: "Archiveren is nog niet ingesteld in de database.",
+    needsPlacements: "Om plaatsingen te beëindigen heb je bewerkrechten op Plaatsingen nodig.",
+    skippedTitle: (k, n) => `${capFirst(count(k, n.one, n.many))} nog niet gearchiveerd`,
+    skippedIntro: "Deze verdienen een tweede blik voordat ze gearchiveerd worden:",
+    groups: {
+      amazon: "Bij Amazon: blijven altijd staan",
+      recent: "Gewerkt of ingepland in de afgelopen 30 dagen",
+      placed: "Nog geplaatst",
+      assigned: "Nog toegewezen aan een chauffeur of depot",
+    },
+    lastDay: (day) => `laatst ${day}`,
+    force: (k) => `Toch ${num(k)} archiveren`,
+    forceNote: "Hun open plaatsingen en bustoewijzingen eindigen vandaag.",
+    keep: "Laten staan",
+    more: (k) => `en nog ${num(k)}`,
+  },
 };
 
 export default nl;
