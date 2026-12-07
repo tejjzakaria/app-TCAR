@@ -127,6 +127,7 @@ export function GuidedCamera({
   const ref = useRef<HTMLDialogElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const fallback = useRef<HTMLInputElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [state, setState] = useState<"starting" | "on" | "off">("starting");
   const [taking, setTaking] = useState(false);
   const face = guide === "face";
@@ -146,9 +147,10 @@ export function GuidedCamera({
           audio: false,
           video: face
             ? { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } }
-            : { facingMode: { ideal: "environment" }, width: { ideal: 2560 }, height: { ideal: 1440 } },
+            : { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         });
         if (stopped) return stream.getTracks().forEach((tr) => tr.stop());
+        streamRef.current = stream;
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = stream;
@@ -161,6 +163,7 @@ export function GuidedCamera({
     return () => {
       stopped = true;
       stream?.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
     };
   }, [face]);
 
@@ -170,21 +173,35 @@ export function GuidedCamera({
     onClose();
   };
 
+  /**
+   * Takes the frame at upload size (1600 px on the long side, as compressPhoto
+   * keeps it), then stops the camera before encoding. Phones (iPhones from
+   * the Home Screen above all) reload the page when a full-size frame, the
+   * running camera and the encoding are in memory at once.
+   */
   const take = () => {
     const video = videoRef.current;
-    if (!video || state !== "on" || taking || video.readyState < 2) return;
+    if (!video || state !== "on" || taking || video.readyState < 2 || !video.videoWidth) return;
     setTaking(true);
+    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
     canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
+    streamRef.current?.getTracks().forEach((tr) => tr.stop());
+    streamRef.current = null;
+    video.srcObject = null;
     canvas.toBlob(
       (b) => {
+        // Free the canvas now: Safari keeps its memory until the next clean-up otherwise.
+        canvas.width = 0;
+        canvas.height = 0;
         setTaking(false);
         if (b) finish(b);
+        else setState("off");
       },
       "image/jpeg",
-      0.92,
+      0.9,
     );
   };
 
@@ -202,9 +219,14 @@ export function GuidedCamera({
       ref={ref}
       className="drv-cam"
       aria-label={title}
-      onClose={onClose}
+      // These events must not reach the photo sheet behind (React passes them up the tree).
+      onClose={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         finish(null);
       }}
     >

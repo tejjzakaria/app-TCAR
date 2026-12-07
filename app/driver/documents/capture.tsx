@@ -183,9 +183,12 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
       ref={ref}
       className="drv-sheet"
       aria-labelledby="drv-sheet-title"
-      onClose={onClose}
+      onClose={(e) => {
+        // Only the sheet's own close: not the camera's, which sits inside it.
+        if (e.target === e.currentTarget) onClose();
+      }}
       onCancel={(e) => {
-        if (busy) e.preventDefault();
+        if (busy && e.target === e.currentTarget) e.preventDefault();
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
