@@ -33,6 +33,11 @@ const CONTACT = Deno.env.get("PUSH_CONTACT") ?? "https://app-tcar.vercel.app";
 /** How long a push service keeps a message for a phone that is off, in seconds. */
 const TTL: Record<string, number> = { reminder_soon: 60 * 60, reminder_evening: 12 * 60 * 60, welcome: 60 * 60 };
 const DEFAULT_TTL = 3 * 24 * 60 * 60;
+/**
+ * Shown on the phone at once (high urgency): reminders, shift news and
+ * messages. The rest may wait until the phone wakes, to save its battery.
+ */
+const URGENT = /^(reminder_|shift_|message$)/;
 const BATCH = 100;
 /** Stop taking new batches after this long, so one call never runs away. */
 const BUDGET_MS = 40_000;
@@ -347,7 +352,7 @@ Deno.serve(async () => {
                 .subscribe({ endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } })
                 .pushTextMessage(JSON.stringify(message), {
                   ttl: TTL[item.kind] ?? DEFAULT_TTL,
-                  urgency: item.kind.startsWith("reminder") ? webpush.Urgency.High : webpush.Urgency.Normal,
+                  urgency: URGENT.test(item.kind) ? webpush.Urgency.High : webpush.Urgency.Normal,
                 });
               delivered++;
             } catch (e) {

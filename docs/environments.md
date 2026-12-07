@@ -201,7 +201,7 @@ Drivers turn notifications on from a card on Today or the switch on Me. On an iP
 - **Pay:** hours of a week approved (one message per week, 5 minutes after the last approval); a new payslip.
 
 How it runs:
-- `push_subscriptions` holds one row per phone; `push_queue` holds what is waiting. Triggers fill the queue. The pg_cron job `push-tick` runs `private.push_tick()` every minute: it adds the reminders and, when something is due, calls the Edge Function **`push-send`** through pg_net.
+- `push_subscriptions` holds one row per phone; `push_queue` holds what is waiting. Triggers fill the queue. The pg_cron job `push-tick` runs `private.push_tick()` every 30 seconds: it adds the reminders and, when something is due, calls the Edge Function **`push-send`** through pg_net. Messages, published weeks, documents and payslips are sent at once. A shift change waits 30 seconds (each new edit of that shift restarts the wait, so a burst of edits is one message), hours approved 5 minutes. Reminders, shift news and messages go out with high urgency, so a phone shows them at once. The rest may wait until the phone wakes. Migration `20261207200000_push_faster` (staging ✅ 2026-12-07, production ✅ 2026-12-07).
 - `push-send` writes each message in the phone's language (English or Dutch) and sends it with Web Push. Phones that are gone are deleted; failures are tried again (5 times at most).
 - **VAPID keys:** `push-send` makes them on its first run and stores them, with its own address, in `private.push_settings`. Nobody types a key anywhere. Never change them by hand: every phone would have to turn notifications on again.
 - The service worker is `public/driver/sw.js` (scope `/driver/`). It only shows notifications and opens the right screen; it caches nothing.
