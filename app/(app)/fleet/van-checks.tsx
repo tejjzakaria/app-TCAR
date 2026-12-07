@@ -5,7 +5,6 @@
  * Phone: +31682057991
  */
 
-import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { EmptyAction } from "@/components/EmptyState";
 import { ICONS } from "@/components/Icon";
@@ -230,25 +229,6 @@ export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCh
           ]}
         />
         {narrowed && <ClearButton onClick={clear} />}
-        <span style={{ flex: 1 }} />
-        <Link
-          href="/fleet/stickers"
-          title={tk.stickersHint}
-          target="_blank"
-          style={{
-            height: 40,
-            padding: "0 14px",
-            borderRadius: 12,
-            border: "1px solid var(--line)",
-            background: "var(--field)",
-            color: "var(--text)",
-            display: "inline-flex",
-            alignItems: "center",
-            font: `600 14px ${F.body}`,
-          }}
-        >
-          {tk.stickers}
-        </Link>
       </Toolbar>
       <DataTable
         minWidth={1140}

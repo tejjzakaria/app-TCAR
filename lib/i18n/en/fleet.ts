@@ -60,6 +60,13 @@ const en = {
       deadlines: "APK or RVV due",
       idle: "Without a driver",
     },
+    /** In a van's menu: its windshield QR code as a PDF. */
+    qrSign: "QR code (PDF)",
+    /** "QR codes (12)": every van shown that is in use, one A6 page each. */
+    qrSigns: (n: number) => `QR codes (${n})`,
+    qrSignsHint:
+      "A6 PDF with a QR code for each van shown that is Active or Off road. Stick it on the inside of the windshield, facing out. Drivers scan it with the app before their shift.",
+    qrFailed: "Could not make the PDF. Try again.",
     emptyTitle: "No vehicles yet",
     noMatchTitle: "No vehicles match",
     emptyText: "Vans and trucks from the Fleet sheet show up here.",
@@ -107,8 +114,6 @@ const en = {
     searchPlaceholder: "Plate, driver, route…",
     show: "Show",
     focus: { all: "All checks", action: "Needs follow-up", damage: "New damage", other: "Not the planned van", open: "Not finished" },
-    stickers: "QR stickers",
-    stickersHint: "Print a QR sticker for each van. Drivers scan it to start their van check.",
     cols: {
       day: "Day",
       driver: "Driver",

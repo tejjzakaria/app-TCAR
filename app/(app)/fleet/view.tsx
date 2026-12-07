@@ -7,7 +7,7 @@
 
 import { useState } from "react";
 import { EmptyAction } from "@/components/EmptyState";
-import { ICONS } from "@/components/Icon";
+import { ICONS, Icon } from "@/components/Icon";
 import {
   Chip,
   ClearButton,
@@ -27,8 +27,10 @@ import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
 import { eur } from "@/lib/dates";
+import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
+import { toast } from "@/lib/toast";
 import type { FieldValue } from "@/lib/tables/types";
 import { VanChecksTable, type Focus as CheckFocus, type VanCheck } from "./van-checks";
 
@@ -214,7 +216,28 @@ function VehiclesTable({
     storageKey: "fleet-vehicles",
     resetKey: `${q}|${status}|${ownership}|${vClass}|${focus}`,
   });
-  const kit = useRowKit<Vehicle>({ table: "vehicles", id: (v) => v.id, name: (v) => v.plate, values: (v) => v.raw });
+  // Windshield QR codes, made in the browser (the PDF code loads on first use).
+  const [making, setMaking] = useState(false);
+  const qrSigns = async (vans: Vehicle[]) => {
+    if (making || vans.length === 0) return;
+    setMaking(true);
+    try {
+      const { downloadQrSigns } = await import("@/lib/fleet/qr-sign");
+      await downloadQrSigns(vans.map((v) => ({ plate: v.plate, model: v.model })));
+    } catch {
+      toast({ text: tv.qrFailed, tone: "crit" });
+    } finally {
+      setMaking(false);
+    }
+  };
+  const inUse = rows.filter((v) => v.status === "Active" || v.status === "Off road");
+  const kit = useRowKit<Vehicle>({
+    table: "vehicles",
+    id: (v) => v.id,
+    name: (v) => v.plate,
+    values: (v) => v.raw,
+    actions: (v) => [{ label: tv.qrSign, icon: ICONS.qr, disabled: making, onSelect: () => void qrSigns([v]) }],
+  });
 
   const columns: Column<Vehicle>[] = [
     {
@@ -314,6 +337,31 @@ function VehiclesTable({
           ]}
         />
         {narrowed && <ClearButton onClick={clear} />}
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          title={tv.qrSignsHint}
+          disabled={making || inUse.length === 0}
+          aria-busy={making || undefined}
+          onClick={() => void qrSigns(inUse)}
+          style={{
+            height: 40,
+            padding: "0 14px",
+            borderRadius: 12,
+            border: "1px solid var(--line)",
+            background: "var(--field)",
+            color: "var(--text)",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            font: `600 14px ${F.body}`,
+            cursor: making ? "progress" : "pointer",
+            opacity: inUse.length === 0 ? 0.5 : 1,
+          }}
+        >
+          <Icon d={ICONS.qr} size={16} />
+          {tv.qrSigns(inUse.length)}
+        </button>
       </Toolbar>
       <DataTable
         minWidth={1220}

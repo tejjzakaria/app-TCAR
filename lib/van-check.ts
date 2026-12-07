@@ -27,12 +27,11 @@ export function showPlate(plate: string): string {
   return parts.length === 3 ? parts.join("-") : plate;
 }
 
-/** What the QR sticker in each van holds: a link that opens the van check with that van. */
-export function vanLink(origin: string, plate: string): string {
-  return `${origin}/driver/check?van=${encodeURIComponent(plate)}`;
-}
-
-/** The plate in a scanned QR code: our link, or a bare plate. Null when it is neither. */
+/**
+ * The plate in a scanned QR code: a bare plate ("V-482-TK", what the windshield
+ * QR codes from Fleet hold) or a link with ?van= (the first stickers). Null
+ * when it is neither.
+ */
 export function plateFromQr(text: string): string | null {
   const raw = text.trim();
   try {

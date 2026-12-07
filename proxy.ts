@@ -141,5 +141,5 @@ async function driverRoute(request: NextRequest) {
 
 export const config = {
   // Everything except static files and images.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|Team Cargo design/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|fonts/|Team Cargo design/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

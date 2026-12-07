@@ -56,6 +56,11 @@ const nl: typeof en = {
       deadlines: "APK of RVV verloopt",
       idle: "Zonder chauffeur",
     },
+    qrSign: "QR-code (pdf)",
+    qrSigns: (n: number) => `QR-codes (${n})`,
+    qrSignsHint:
+      "A6-pdf met een QR-code voor elke getoonde bus die Active of Off road is. Plak hem aan de binnenkant van de voorruit, naar buiten gericht. Chauffeurs scannen hem met de app voor hun dienst.",
+    qrFailed: "De pdf kon niet worden gemaakt. Probeer het opnieuw.",
     emptyTitle: "Nog geen voertuigen",
     noMatchTitle: "Geen voertuigen gevonden",
     emptyText: "Bestelbussen en vrachtwagens uit de wagenparksheet verschijnen hier.",
@@ -102,8 +107,6 @@ const nl: typeof en = {
     searchPlaceholder: "Kenteken, chauffeur, route…",
     show: "Tonen",
     focus: { all: "Alle checks", action: "Opvolgen", damage: "Nieuwe schade", other: "Niet de ingeplande bus", open: "Niet afgerond" },
-    stickers: "QR-stickers",
-    stickersHint: "Print een QR-sticker voor elke bus. Chauffeurs scannen die om hun buscheck te starten.",
     cols: {
       day: "Dag",
       driver: "Chauffeur",

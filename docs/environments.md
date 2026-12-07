@@ -168,7 +168,7 @@ Before a shift the driver opens **Start van check** on Today:
 3. **Clock in.** A timer runs on Today. **Clock out** asks for the break.
 
 Where it shows in the portal:
-- **Fleet → Van checks:** the last 60 days, with the photos, the damage and the clock times. **QR stickers** opens a sheet to print, one sticker per van (`/fleet/stickers`).
+- **Fleet → Van checks:** the last 60 days, with the photos, the damage and the clock times. **Fleet → Vehicles:** **QR codes (n)** downloads an A6 PDF with a windshield QR code for each van shown that is Active or Off road; a van's ⋯ menu has **QR code (PDF)** for one. The QR code holds just the plate ("V-482-TK"), so a phone camera shows the plate and the app's van check reads it; a link would open the browser, where the driver is not signed in. The PDF is made in the browser (`lib/fleet/qr-sign.ts`, fonts in `public/fonts/sign`). Stickers from the first version (a link with `?van=`) still scan.
 - **Planning → Confirm hours:** a shift the driver clocked in and out fills in with those times, and shows "Driver app: 06:47–15:31".
 
 Tables `van_checks` and `shift_clocks`; photos are in the private bucket `van-checks`. Drivers write only through the `driver_*` functions, and may upload only into their own open check's folder.
