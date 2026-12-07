@@ -261,6 +261,7 @@ export const TABLES = {
       status: select(["Open", "Deducting", "Settled", "Waived", "Disputed"]),
       recorded_on: date(),
       settled_on: date(),
+      due_on: date(),
     },
     cascades: [rel("driver_charge_payments", "charge_id", "instalment")],
   },

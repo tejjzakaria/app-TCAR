@@ -154,6 +154,7 @@ const en = {
       status: "Status",
       recorded_on: "Recorded on",
       settled_on: "Settled on",
+      due_on: "Pay by",
     },
     leave_taken: {
       kind: "Kind",

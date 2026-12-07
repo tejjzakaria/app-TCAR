@@ -149,6 +149,7 @@ const nl: typeof en = {
       status: "Status",
       recorded_on: "Geregistreerd op",
       settled_on: "Afgehandeld op",
+      due_on: "Uiterste betaaldatum",
     },
     leave_taken: {
       kind: "Soort",

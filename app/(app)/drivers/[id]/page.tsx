@@ -35,12 +35,10 @@ async function ProfileLoader({ params }: Pick<PageProps<"/drivers/[id]">, "param
   return (
     <ProfileView
       {...data}
-      extra={
-        <>
-          <DriverAppSlot driverId={id} driverName={data.profile.name} />
-          <PayslipsSlot driverId={id} />
-        </>
-      }
+      slots={{
+        app: <DriverAppSlot driverId={id} driverName={data.profile.name} />,
+        payslips: <PayslipsSlot driverId={id} />,
+      }}
     />
   );
 }

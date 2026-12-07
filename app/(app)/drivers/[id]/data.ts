@@ -19,6 +19,8 @@ import type { Charge, LeaveRow, Profile, ProfileData, Shift } from "./view";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How many recent shifts the profile loads. */
 const SHIFT_LIMIT = 200;
+/** How many recent fill-ups the profile loads. */
+const FILL_UP_LIMIT = 100;
 
 type One<T> = T | null;
 type DepotRow = One<{ city: string; partner: One<{ id: string; name: string }> }>;
@@ -90,14 +92,13 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         .eq("driver_id", id)
         .order("starts_on", { ascending: false })
     : null;
+  const CHARGE_SELECT =
+    "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, payments:driver_charge_payments(amount), vehicle:vehicles(id, plate)";
+  const readCharges = (select: string) =>
+    supabase.from("driver_charges").select(select).eq("driver_id", id).order("occurred_on", { ascending: false, nullsFirst: false });
+  // Without the pay-by date while the database has none yet (migration 20261208220000 not applied).
   const chargesQ = see.charges
-    ? supabase
-        .from("driver_charges")
-        .select(
-          "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, payments:driver_charge_payments(amount), vehicle:vehicles(id, plate)",
-        )
-        .eq("driver_id", id)
-        .order("occurred_on", { ascending: false, nullsFirst: false })
+    ? readCharges(`${CHARGE_SELECT}, due_on`).then((res) => (res.error && /due_on/.test(res.error.message) ? readCharges(CHARGE_SELECT) : res))
     : null;
   const leaveQ = see.leave
     ? supabase
@@ -137,6 +138,31 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     ? supabase
         .from("fuel_cards")
         .select("id, provider, card_last4, status, driver_id, driver:drivers(full_name)")
+    : null;
+  // A self-employed driver's company, their own rates and their fill-ups, for those allowed to see them.
+  const businessQ = supabase
+    .from("driver_business")
+    .select("company_name, kvk, vat_number, agency:agencies(name)")
+    .eq("driver_id", id)
+    .maybeSingle();
+  const ratesQ = supabase
+    .from("driver_rates")
+    .select(
+      "id, valid_from, stop_rate, hourly_rate, delivery_normal, delivery_small, collection_normal, collection_small, pickup_normal, pickup_small, commission, note",
+    )
+    .eq("driver_id", id)
+    .order("valid_from", { ascending: false });
+  const seeFuel = may(user, "fleet", 1) || may(user, "invoicing", 1);
+  const fillUpsQ = seeFuel
+    ? supabase
+        .from("fuel_transactions")
+        .select("id, occurred_on, occurred_at, station, product, volume, amount_excl, amount_incl, card_id, card:fuel_cards(provider, card_last4), vehicle:vehicles(plate)", {
+          count: "exact",
+        })
+        .eq("driver_id", id)
+        .order("occurred_on", { ascending: false })
+        .order("occurred_at", { ascending: false, nullsFirst: false })
+        .limit(FILL_UP_LIMIT)
     : null;
   // Who had which card when (migration 20261208210000); null while the database has no such table yet.
   const cardPeriodsQ = supabase
@@ -329,6 +355,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
       status: string;
       recorded_on: string | null;
       settled_on: string | null;
+      due_on?: string | null;
       payments: { amount: number }[];
       vehicle: One<{ id: string; plate: string }>;
     };
@@ -382,6 +409,10 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         description: c.description,
         location: c.location,
         plate: c.plate ?? c.vehicle?.plate ?? null,
+        reference: c.reference,
+        recordedOn: c.recorded_on,
+        settledOn: c.settled_on,
+        dueOn: c.due_on ?? null,
         van: vanOnDay.get(c.id) ?? null,
         raw: pickRaw(c, [
           "kind",
@@ -394,6 +425,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
           "status",
           "recorded_on",
           "settled_on",
+          "due_on",
         ]),
       };
     });
@@ -501,7 +533,14 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     driver_id: string | null;
     driver: One<{ full_name: string }>;
   };
-  const [vansRes, pickCardsRes, cardPeriodsRes] = await Promise.all([vansQ, pickCardsQ, cardPeriodsQ]);
+  const [vansRes, pickCardsRes, cardPeriodsRes, businessRes, ratesRes, fillUpsRes] = await Promise.all([
+    vansQ,
+    pickCardsQ,
+    cardPeriodsQ,
+    businessQ,
+    ratesQ,
+    fillUpsQ,
+  ]);
   const cardLabel = (c: { provider: string | null; card_last4: string | null }) =>
     `${c.provider ?? t.vehicles.fuelCard}${c.card_last4 ? ` ···· ${c.card_last4}` : ""}`;
   const pick: ProfileData["pick"] = mayFleet
@@ -546,6 +585,86 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         raw: pickRaw(c, ["starts_on", "ends_on"]),
       }));
 
+  const covers = (from: string, to: string | null, day: string) => from <= day && (!to || to >= day);
+  type BusinessRow = { company_name: string; kvk: string | null; vat_number: string | null; agency: One<{ name: string }> };
+  const b = businessRes.error ? null : (businessRes.data as unknown as BusinessRow | null);
+  const business = b ? { company: b.company_name, kvk: b.kvk, vat: b.vat_number, agency: b.agency?.name ?? null } : null;
+  const niwoRow = ((r.docs ?? []) as DocRow[]).find((d) => d.doc_type === "NIWO certificate");
+  const niwo = niwoRow ? { last4: niwoRow.number_last4, expiresOn: niwoRow.expires_on } : null;
+
+  type RateRow = {
+    id: string;
+    valid_from: string;
+    stop_rate: number | null;
+    hourly_rate: number | null;
+    delivery_normal: number | null;
+    delivery_small: number | null;
+    collection_normal: number | null;
+    collection_small: number | null;
+    pickup_normal: number | null;
+    pickup_small: number | null;
+    commission: number | null;
+    note: string | null;
+  };
+  const n = (v: number | null) => (v === null ? null : Number(v));
+  const rates = ratesRes.error
+    ? null
+    : ((ratesRes.data ?? []) as unknown as RateRow[]).map((x) => ({
+        id: x.id,
+        validFrom: x.valid_from,
+        current: false,
+        stop: n(x.stop_rate),
+        hourly: n(x.hourly_rate),
+        deliveryNormal: n(x.delivery_normal),
+        deliverySmall: n(x.delivery_small),
+        collectionNormal: n(x.collection_normal),
+        collectionSmall: n(x.collection_small),
+        pickupNormal: n(x.pickup_normal),
+        pickupSmall: n(x.pickup_small),
+        commission: n(x.commission),
+        note: x.note,
+      }));
+  // The rates that apply today: the latest from today or before.
+  const nowRate = rates?.find((x) => x.validFrom <= today);
+  if (nowRate) nowRate.current = true;
+
+  type FillUpRow = {
+    id: string;
+    occurred_on: string;
+    occurred_at: string | null;
+    station: string | null;
+    product: string | null;
+    volume: number | null;
+    amount_excl: number;
+    amount_incl: number | null;
+    card_id: string | null;
+    card: One<{ provider: string | null; card_last4: string | null }>;
+    vehicle: One<{ plate: string }>;
+  };
+  // Each fill-up against the history: did the driver have that card, and that van, on the day?
+  const fillUps =
+    !fillUpsRes || fillUpsRes.error
+      ? null
+      : ((fillUpsRes.data ?? []) as unknown as FillUpRow[]).map((x) => {
+          const plate = x.vehicle?.plate ?? null;
+          return {
+            id: x.id,
+            on: x.occurred_on,
+            at: x.occurred_at ? x.occurred_at.slice(0, 5) : null,
+            station: x.station,
+            product: x.product,
+            volume: x.volume === null ? null : Number(x.volume),
+            amount: Number(x.amount_incl ?? x.amount_excl),
+            card: x.card ? cardLabel(x.card) : null,
+            plate,
+            cardHeld:
+              cardPeriods && x.card_id
+                ? cardPeriods.some((c) => c.cardId === x.card_id && covers(c.startsOn, c.endsOn, x.occurred_on))
+                : null,
+            vanHeld: plate ? vehicles.some((v) => v.plate === plate && covers(v.startsOn, v.endsOn, x.occurred_on)) : null,
+          };
+        });
+
   const profile: Profile = {
     id: r.id as string,
     name: r.full_name as string,
@@ -572,6 +691,11 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     vehicles,
     fuelCards,
     cardPeriods,
+    fillUps,
+    fillUpTotal: fillUpsRes?.count ?? fillUps?.length ?? 0,
+    business,
+    niwo,
+    rates,
     items,
     shifts,
     shiftTotal: shiftsRes.count ?? shifts.length,
