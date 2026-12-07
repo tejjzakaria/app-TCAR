@@ -37,7 +37,6 @@ export type PayInput = {
   pickup_normal_rate: number | string | null;
   pickup_small_rate: number | string | null;
   revenue: number | string | null;
-  commission: number | string;
   van_rent: number | string;
   fuel: number | string;
   fines: number | string;
@@ -82,7 +81,7 @@ export const RATES = [
 ] as const;
 
 /** What comes off the driver's pay. */
-export const DEDUCTIONS = ["commission", "van_rent", "fuel", "fines", "advance", "other_costs"] as const;
+export const DEDUCTIONS = ["van_rent", "fuel", "fines", "advance", "other_costs"] as const;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const n = (v: number | string | null | undefined) => (v === null || v === undefined || v === "" ? 0 : Number(v) || 0);
@@ -112,15 +111,15 @@ export function payOf(m: PayInput): number {
 export type PaySums = {
   /** Earned: counts × rates + surcharges. */
   pay: number;
-  /** Commission, van rent, fuel, fines, advance and other costs. */
+  /** Van rent, fuel, fines, advance and other costs. */
   deductions: number;
-  /** Pay minus deductions: what the driver is paid (excl. VAT). */
+  /** Pay minus deductions: what Team Cargo pays for the driver (excl. VAT). */
   toPay: number;
   revenue: number;
   /**
    * Revenue − pay + van rent − lease − insurance, as the old sheet's
    * Winst/Verlies. Fuel and fines are paid on and passed on, so they cancel
-   * out; the commission is the agency's.
+   * out.
    */
   margin: number;
 };

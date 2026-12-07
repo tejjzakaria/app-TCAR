@@ -7,6 +7,8 @@
 
 import { useMemo, useState, useTransition, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
+import { Checkbox } from "@/components/Choice";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Icon, ICONS } from "@/components/Icon";
 import { Chip, DataTable, DriverLink, StatTiles, Tabs, Toolbar, type Column, type Tone } from "@/components/ListKit";
 import { SearchBox } from "@/components/SearchBox";
@@ -17,11 +19,13 @@ import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import { toast } from "@/lib/toast";
-import { fillMonth, setPayStatus } from "./actions";
+import { deletePayRows, fillMonth, refillDrivers, setPayStatus } from "./actions";
 import { PayDialog } from "./PayDialog";
 import { ENTITIES, type DriverPayData, type PayRow, type PayStatus } from "./types";
 
 type StatusTab = "all" | PayStatus;
+/** Bulk actions that ask first. */
+type Bulk = "invoiced" | "reopen" | "refill" | "remove";
 const STATUSES: PayStatus[] = ["Draft", "Ready", "Invoiced"];
 const TONE: Record<PayStatus, Tone> = { Draft: "neutral", Ready: "info", Invoiced: "ok" };
 const money = (v: number) => eur(v, 2);
@@ -30,7 +34,7 @@ const money = (v: number) => eur(v, 2);
  * A month of contractor pay: one row per driver and client, with what they
  * earned (their own rates × counts), what comes off, what is left to pay and
  * Team Cargo's margin. Rows are filled from the portal and stay editable until
- * they are invoiced.
+ * they are invoiced; ticked rows can be moved, worked out again or removed at once.
  */
 export function DriverPay({ data }: { data: DriverPayData }) {
   const t = useT("invoicing").pay;
@@ -42,6 +46,8 @@ export function DriverPay({ data }: { data: DriverPayData }) {
   const [tab, setTab] = useState<StatusTab>("all");
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [confirm, setConfirm] = useState<Bulk | null>(null);
 
   const go = (m: string) => startMove(() => router.push(`/invoicing?tab=drivers&month=${m}`, { scroll: false }));
   const monthPick = (
@@ -64,8 +70,24 @@ export function DriverPay({ data }: { data: DriverPayData }) {
     (r) => (tab === "all" || r.status === tab) && matches(q, r.driver, r.company, r.agency, r.partner, r.client, r.route, r.plate),
   );
   const total = addSums(shown.map((r) => sums.get(r.id) as PaySums));
-  const drafts = shown.filter((r) => r.status === "Draft");
   const open = rows.find((r) => r.id === openId) ?? null;
+
+  // Only rows still on screen count as selected (filters and the month narrow them).
+  const selected = shown.filter((r) => picked.has(r.id));
+  const allPicked = shown.length > 0 && selected.length === shown.length;
+  const toggle = (id: string, on: boolean) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const pickAll = (on: boolean) => setPicked(on ? new Set(shown.map((r) => r.id)) : new Set());
+  const inStatus = (s: PayStatus) => selected.filter((r) => r.status === s);
+  // Work out again only for drivers whose rows this month are all Draft.
+  const refillable = [...new Set(selected.map((r) => r.driverId))].filter((d) =>
+    rows.every((r) => r.driverId !== d || r.status === "Draft"),
+  );
 
   if (!data.available)
     return (
@@ -93,20 +115,58 @@ export function DriverPay({ data }: { data: DriverPayData }) {
       to,
     );
     setBusy(false);
-    if (res.ok) toast({ text: to === "Ready" ? t.readyDone(list.length) : t.draftDone, tone: "ok" });
-    else toast({ text: res.error, tone: "crit" });
+    if (!res.ok) return void toast({ text: res.error, tone: "crit" });
+    toast({ text: t.statusDone(res.count, t.status[to]), tone: "ok" });
+    setPicked(new Set());
+  };
+
+  const run = async (b: Bulk) => {
+    setConfirm(null);
+    if (b === "invoiced") return status(inStatus("Ready"), "Invoiced");
+    if (b === "reopen") return status(inStatus("Invoiced"), "Ready");
+    setBusy(true);
+    if (b === "refill") {
+      const res = await refillDrivers(data.month, refillable);
+      setBusy(false);
+      if (!res.ok) return void toast({ text: res.error, tone: "crit" });
+      toast({ text: t.bulk.refillDone(res.done, res.skipped), tone: "ok" });
+    } else {
+      const res = await deletePayRows(inStatus("Draft").map((r) => r.id));
+      setBusy(false);
+      if (!res.ok) return void toast({ text: res.error, tone: "crit" });
+      toast({ text: t.bulk.removed(res.count), tone: "ok" });
+    }
+    setPicked(new Set());
   };
 
   const columns: Column<PayRow>[] = [
     {
-      label: t.colDriver,
+      label: data.canEdit ? (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+          <Checkbox checked={allPicked} onChange={pickAll} label={<span className="sr-only-tc">{t.selectAll}</span>} />
+          {t.colDriver}
+        </span>
+      ) : (
+        t.colDriver
+      ),
       card: "main",
       render: (r) => (
-        <div style={{ minWidth: 0 }}>
-          <DriverLink id={r.driverId} name={r.driver} />
-          {(r.company || r.agency) && (
-            <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{[r.company, r.agency].filter(Boolean).join(" · ")}</div>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 10, minWidth: 0 }}>
+          {data.canEdit && (
+            <span style={{ marginTop: 1 }}>
+              <Checkbox
+                checked={picked.has(r.id)}
+                onChange={(on) => toggle(r.id, on)}
+                label={<span className="sr-only-tc">{t.selectRow(`${r.driver} · ${r.partner ?? r.client ?? t.noClient}`)}</span>}
+              />
+            </span>
           )}
+          <div style={{ minWidth: 0 }}>
+            <DriverLink id={r.driverId} name={r.driver} />
+            {(r.company || r.agency) && (
+              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{[r.company, r.agency].filter(Boolean).join(" · ")}</div>
+            )}
+          </div>
         </div>
       ),
     },
@@ -247,11 +307,6 @@ export function DriverPay({ data }: { data: DriverPayData }) {
         />
         <SearchBox value={q} onChange={setQ} placeholder={t.search} label={t.search} height={40} />
         <span style={{ flex: 1 }} />
-        {data.canEdit && drafts.length > 0 && (
-          <button type="button" className="btn2" disabled={busy} onClick={() => void status(drafts, "Ready")} style={ghost}>
-            {t.readyAll(drafts.length)}
-          </button>
-        )}
         {data.canEdit && (
           <button
             type="button"
@@ -268,6 +323,57 @@ export function DriverPay({ data }: { data: DriverPayData }) {
 
       {data.canEdit && data.missing > 0 && rows.length > 0 && <div style={notice}>{t.missing(data.missing)}</div>}
 
+      {data.canEdit && selected.length > 0 && (
+        <div role="region" aria-label={t.selected(selected.length)} style={bulkBar}>
+          <strong style={{ fontSize: 14 }}>{t.selected(selected.length)}</strong>
+          {!allPicked && (
+            <button type="button" className="btn2" onClick={() => pickAll(true)} style={linkBtn}>
+              {t.selectAllN(shown.length)}
+            </button>
+          )}
+          <button type="button" className="btn2" onClick={() => pickAll(false)} style={linkBtn}>
+            {t.clearSelection}
+          </button>
+          <span style={{ flex: 1 }} />
+          {inStatus("Draft").length > 0 && (
+            <button type="button" className="btn2" disabled={busy} onClick={() => void status(inStatus("Draft"), "Ready")} style={pill}>
+              {t.bulk.ready(inStatus("Draft").length)}
+            </button>
+          )}
+          {inStatus("Ready").length > 0 && (
+            <button type="button" className="btn2" disabled={busy} onClick={() => void status(inStatus("Ready"), "Draft")} style={pill}>
+              {t.bulk.draft(inStatus("Ready").length)}
+            </button>
+          )}
+          {inStatus("Ready").length > 0 && (
+            <button type="button" className="btn2" disabled={busy} onClick={() => setConfirm("invoiced")} style={pill}>
+              {t.bulk.invoiced(inStatus("Ready").length)}
+            </button>
+          )}
+          {inStatus("Invoiced").length > 0 && (
+            <button type="button" className="btn2" disabled={busy} onClick={() => setConfirm("reopen")} style={pill}>
+              {t.bulk.reopen(inStatus("Invoiced").length)}
+            </button>
+          )}
+          {refillable.length > 0 && (
+            <button type="button" className="btn2" disabled={busy} onClick={() => setConfirm("refill")} style={pill}>
+              {t.bulk.refill(refillable.length)}
+            </button>
+          )}
+          {data.canDelete && inStatus("Draft").length > 0 && (
+            <button
+              type="button"
+              className="btn2"
+              disabled={busy}
+              onClick={() => setConfirm("remove")}
+              style={{ ...pill, color: "var(--crit)" }}
+            >
+              {t.bulk.remove(inStatus("Draft").length)}
+            </button>
+          )}
+        </div>
+      )}
+
       <DataTable
         columns={columns}
         rows={shown}
@@ -280,6 +386,42 @@ export function DriverPay({ data }: { data: DriverPayData }) {
             : { icon: ICONS.invoicing, title: t.noRows, text: data.canEdit ? t.noRowsText : undefined }
         }
       />
+
+      {confirm && (
+        <ConfirmDialog
+          open
+          danger={confirm === "remove"}
+          icon={confirm === "remove" ? undefined : ICONS.invoicing}
+          title={
+            confirm === "invoiced"
+              ? t.bulk.invoicedTitle(inStatus("Ready").length)
+              : confirm === "reopen"
+                ? t.bulk.reopenTitle(inStatus("Invoiced").length)
+                : confirm === "refill"
+                  ? t.bulk.refillTitle(refillable.length)
+                  : t.bulk.removeTitle(inStatus("Draft").length)
+          }
+          confirmLabel={
+            confirm === "invoiced"
+              ? t.bulk.invoiced(inStatus("Ready").length)
+              : confirm === "reopen"
+                ? t.bulk.reopen(inStatus("Invoiced").length)
+                : confirm === "refill"
+                  ? t.bulk.refill(refillable.length)
+                  : t.bulk.remove(inStatus("Draft").length)
+          }
+          onConfirm={() => void run(confirm)}
+          onCancel={() => setConfirm(null)}
+        >
+          {confirm === "invoiced"
+            ? t.bulk.invoicedText
+            : confirm === "reopen"
+              ? t.bulk.reopenText
+              : confirm === "refill"
+                ? t.bulk.refillText
+                : t.bulk.removeText}
+        </ConfirmDialog>
+      )}
 
       {open && (
         <PayDialog
@@ -310,6 +452,24 @@ const pill: CSSProperties = {
   background: "var(--field)",
   color: "var(--text)",
   font: `600 12px ${F.body}`,
+  cursor: "pointer",
+};
+const bulkBar: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  flexWrap: "wrap",
+  padding: "10px 14px",
+  borderRadius: 16,
+  border: "1px solid var(--glass-line)",
+  background: "var(--tint)",
+};
+const linkBtn: CSSProperties = {
+  border: 0,
+  background: "none",
+  padding: "0 4px",
+  color: "var(--green)",
+  font: `600 13px ${F.body}`,
   cursor: "pointer",
 };
 const ghost: CSSProperties = {

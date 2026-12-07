@@ -13,6 +13,7 @@ import type { PayInput, PayStatus } from "./types";
 
 export type PayResult = { ok: true } | { ok: false; error: string };
 export type FillResult = { ok: true; written: number } | { ok: false; error: string };
+export type CountResult = { ok: true; count: number } | { ok: false; error: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -91,28 +92,62 @@ export async function savePayRow(id: string, input: PayInput): Promise<PayResult
   return { ok: true };
 }
 
-/** Marks rows Ready to invoice, or back to Draft. Invoiced rows stay as they are. */
-export async function setPayStatus(ids: string[], status: PayStatus): Promise<PayResult> {
+/** The statuses a row may move to, and from which. Invoiced rows are locked until they are reopened (back to Ready). */
+const FROM: Record<PayStatus, PayStatus[]> = {
+  Draft: ["Ready"],
+  Ready: ["Draft", "Invoiced"],
+  Invoiced: ["Ready"],
+};
+
+const idList = (ids: unknown): ids is string[] =>
+  Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every((x) => typeof x === "string" && UUID.test(x));
+
+/**
+ * Moves rows to another status: Draft ⇄ Ready ⇄ Invoiced. Rows that cannot
+ * make that move are left as they are. Returns how many moved.
+ */
+export async function setPayStatus(ids: string[], status: PayStatus): Promise<CountResult> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).pay.actions;
-  if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every((x) => typeof x === "string" && UUID.test(x)))
-    return { ok: false, error: t.invalidRow };
-  if (status !== "Draft" && status !== "Ready") return { ok: false, error: t.invalidValues };
-  const { data, error } = await supabase.from("driver_months").update({ status }).in("id", ids).neq("status", "Invoiced").select("id");
+  if (!idList(ids)) return { ok: false, error: t.invalidRow };
+  if (!(status in FROM)) return { ok: false, error: t.invalidValues };
+  const { data, error } = await supabase.from("driver_months").update({ status }).in("id", ids).in("status", FROM[status]).select("id");
   if (error) return { ok: false, error: t.couldNotSave(error.message) };
   if (!data?.length) return { ok: false, error: t.notSaved };
   revalidatePath("/invoicing");
-  return { ok: true };
+  return { ok: true, count: data.length };
 }
 
-/** Removes a Draft row (for example a client the driver did not work for). */
-export async function deletePayRow(id: string): Promise<PayResult> {
+/** Works out the month again for several drivers, one at a time; a driver with a Ready or Invoiced row is skipped. */
+export async function refillDrivers(
+  month: string,
+  driverIds: string[],
+): Promise<{ ok: true; done: number; skipped: number } | { ok: false; error: string }> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).pay.actions;
-  if (typeof id !== "string" || !UUID.test(id)) return { ok: false, error: t.invalidRow };
-  const { data, error } = await supabase.from("driver_months").delete().eq("id", id).eq("status", "Draft").select("id");
+  if (typeof month !== "string" || !MONTH.test(month)) return { ok: false, error: t.invalidMonth };
+  if (!idList(driverIds) || driverIds.length > 200) return { ok: false, error: t.invalidRow };
+  let done = 0;
+  let skipped = 0;
+  for (const driver of new Set(driverIds)) {
+    const { error } = await supabase.rpc("driver_month_fill", { month: `${month}-01`, driver });
+    if (!error) done++;
+    else if (error.code === "55000") skipped++;
+    else if (error.code === "42501") return { ok: false, error: t.notAllowed };
+    else return { ok: false, error: t.couldNotFill(error.message) };
+  }
+  revalidatePath("/invoicing");
+  return { ok: true, done, skipped };
+}
+
+/** Removes Draft rows (for example a client the driver did not work for). Returns how many went. */
+export async function deletePayRows(ids: string[]): Promise<CountResult> {
+  const { supabase } = await requireUser();
+  const t = (await getT("invoicing")).pay.actions;
+  if (!idList(ids)) return { ok: false, error: t.invalidRow };
+  const { data, error } = await supabase.from("driver_months").delete().in("id", ids).eq("status", "Draft").select("id");
   if (error) return { ok: false, error: t.couldNotSave(error.message) };
   if (!data?.length) return { ok: false, error: t.notDeleted };
   revalidatePath("/invoicing");
-  return { ok: true };
+  return { ok: true, count: data.length };
 }

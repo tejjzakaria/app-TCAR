@@ -14,7 +14,7 @@ import { COUNTS, DEDUCTIONS, EXTRAS, RATES, sumsOf } from "@/lib/driver-pay";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { toast } from "@/lib/toast";
-import { deletePayRow, fillMonth, savePayRow } from "./actions";
+import { deletePayRows, fillMonth, savePayRow } from "./actions";
 import { NUMBER_FIELDS, type PayInput, type PayNumbers, type PayRow } from "./types";
 
 type Field = (typeof NUMBER_FIELDS)[number];
@@ -150,7 +150,7 @@ export function PayDialog({
   const remove = async () => {
     setConfirm(null);
     setBusy(true);
-    const res = await deletePayRow(row.id);
+    const res = await deletePayRows([row.id]);
     setBusy(false);
     if (!res.ok) return void toast({ text: res.error, tone: "crit" });
     toast({ text: d.removed, tone: "ok" });
