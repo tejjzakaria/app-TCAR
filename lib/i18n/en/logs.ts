@@ -50,7 +50,9 @@ const en = {
     partner_work: ["partner work line", "partner work lines"],
     agencies: ["agency", "agencies"],
     driver_business: ["contractor company", "contractor companies"],
+    partner_statement_drivers: ["driver's check on a statement", "drivers' checks on statements"],
     driver_rates: ["driver rate", "driver rates"],
+    partner_rates: ["partner standard rate", "partner standard rates"],
     driver_months: ["driver month", "driver months"],
     fuel_transactions: ["fuel transaction", "fuel transactions"],
     pay_codes: ["pay code", "pay codes"],
@@ -143,8 +145,7 @@ const en = {
 
   // The page.
   noAccessTitle: "You have no access to the activity log",
-  noAccessBody:
-    "The activity log shows what everyone on the team did. Someone with full access can give you access in Settings → Team.",
+  noAccessBody: "The activity log shows what everyone on the team did. Someone with full access can give you access in Settings → Team.",
   tiles: {
     label: "Today",
     actions: "Actions today",

@@ -5,14 +5,17 @@
  */
 
 import "server-only";
+import { may } from "@/lib/access";
 import { addDays, daysBetween, mondayOf, todayIso } from "@/lib/dates";
+import { RATES } from "@/lib/driver-pay";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import { loadCoverage } from "@/lib/planning/coverage";
-import type { Depot, Partner, PartnersData, ReqKey } from "./view";
+import { emptyRates, RATE_COLUMN } from "@/lib/statement-pay";
+import type { Depot, Partner, PartnersData, RateSet, ReqKey } from "./view";
 
 type PartnerRow = {
   id: string;
@@ -53,11 +56,12 @@ function requestState(requests: RequestRow[], today: string, t: Messages<"partne
 
 /** Everything the Partners page shows, read as the signed-in user. */
 export async function loadPartners(): Promise<PartnersData> {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const today = todayIso();
+  const seeRates = may(user, "invoicing", 1);
   const [t, f] = await Promise.all([getT("partners"), getFormat()]);
 
-  const [partnersRes, depotsRes, placementsRes, requestsRes, roster] = await Promise.all([
+  const [partnersRes, depotsRes, placementsRes, requestsRes, roster, ratesRes] = await Promise.all([
     supabase.from("partners").select("id, name, mono, account_manager, contract_renews_on").order("sort"),
     supabase.from("depots").select("id, partner_id, city, district, shift_times, shift_window, contact").order("sort"),
     // Placements running today. A driver can hold several, one per partner depot.
@@ -65,6 +69,13 @@ export async function loadPartners(): Promise<PartnersData> {
     supabase.from("partner_requests").select("depot_id, starts_on, needed, filled").gte("starts_on", today).order("starts_on"),
     // Fill rate: planned against needed drivers this week (the week the Planning page opens on).
     loadCoverage(supabase, mondayOf(today), addDays(mondayOf(today), 6)).catch((e: Error) => e),
+    // Standard driver rates, newest first; only for those who may see pay. Older databases have none.
+    seeRates
+      ? supabase
+          .from("partner_rates")
+          .select(`partner_id, valid_from, ${RATES.map((k) => RATE_COLUMN[k]).join(", ")}`)
+          .order("valid_from", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
   ]);
   if (partnersRes.error) throw new Error(t.errors.loadPartners(partnersRes.error.message));
   if (depotsRes.error) throw new Error(t.errors.loadDepots(depotsRes.error.message));
@@ -90,6 +101,15 @@ export async function loadPartners(): Promise<PartnersData> {
   };
   const partnerName = new Map(partnerRows.map((p) => [p.id, p.name]));
 
+  const rateSets = new Map<string, RateSet[]>();
+  for (const r of (ratesRes.error ? [] : (ratesRes.data ?? [])) as unknown as Record<string, unknown>[]) {
+    const rates = emptyRates();
+    for (const k of RATES) rates[k] = r[RATE_COLUMN[k]] === null ? null : Number(r[RATE_COLUMN[k]]);
+    const id = r.partner_id as string;
+    if (!rateSets.has(id)) rateSets.set(id, []);
+    rateSets.get(id)!.push({ from: r.valid_from as string, rates });
+  }
+
   const partners: Partner[] = partnerRows.map((p) => {
     const depotIds = new Set(depotRows.filter((d) => d.partner_id === p.id).map((d) => d.id));
     const drivers = driversIn(depotIds);
@@ -114,6 +134,7 @@ export async function loadPartners(): Promise<PartnersData> {
       fillPct: fillPct ?? 0,
       contract: p.contract_renews_on ? t.contractRenews(f.date(p.contract_renews_on)) : t.noRenewal,
       raw: pickRaw(p, ["name", "mono", "account_manager", "contract_renews_on"]),
+      rateSets: rateSets.get(p.id) ?? [],
     };
   });
 
@@ -147,5 +168,6 @@ export async function loadPartners(): Promise<PartnersData> {
     ],
     partners,
     depots,
+    rates: seeRates ? { canEdit: may(user, "invoicing", 2), ready: !ratesRes.error, today } : null,
   };
 }

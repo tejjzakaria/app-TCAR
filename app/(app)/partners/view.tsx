@@ -18,7 +18,11 @@ import { PartnerLogo } from "@/components/PartnerLogo";
 import { useRowKit } from "@/components/table/useRowKit";
 import type { FieldValue } from "@/lib/tables/types";
 import { F } from "@/lib/fonts";
-import { useT } from "@/lib/i18n/client";
+import { eur } from "@/lib/dates";
+import { RATES } from "@/lib/driver-pay";
+import { useFormat, useT } from "@/lib/i18n/client";
+import type { Rates } from "@/lib/statement-pay";
+import { RatesDialog, setOn } from "./RatesDialog";
 import styles from "./styles.module.css";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -40,7 +44,12 @@ export type Partner = {
   contract: string;
   /** Stored values of the editable fields (registry "partners"). */
   raw: Record<string, FieldValue>;
+  /** Standard driver rates, newest first. */
+  rateSets: RateSet[];
 };
+
+/** A partner's standard driver rates from a month on. */
+export type RateSet = { from: string; rates: Rates };
 
 export type ReqKey = "ok" | "urgent" | "warn" | "open";
 const REQ: Record<ReqKey, { bg: string; fg: string; icon: string }> = {
@@ -67,6 +76,8 @@ export type PartnersData = {
   tiles: Tile[];
   partners: Partner[];
   depots: Depot[];
+  /** Null when the user may not see pay (Invoicing). */
+  rates: { canEdit: boolean; ready: boolean; today: string } | null;
 };
 
 const CUBE = (
@@ -97,8 +108,13 @@ const linkBtn = {
 
 // ── View ──────────────────────────────────────────────────────────────────
 
-export function PartnersView({ tiles, partners, depots }: PartnersData) {
+/** Rates keep a third decimal when they have one (€ 0,125). */
+const rateText = (v: number) => eur(v, Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? 3 : 2);
+
+export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
   const t = useT("partners");
+  const f = useFormat();
+  const [ratesOf, setRatesOf] = useState<Partner | null>(null);
   const page = useT("pages").app.partners;
   const partnerKit = useRowKit<Partner>({ table: "partners", id: (p) => p.id, name: (p) => p.name, values: (p) => p.raw });
   const depotKit = useRowKit<Depot>({ table: "depots", id: (d) => d.id, name: (d) => d.name, values: (d) => d.raw });
@@ -228,6 +244,49 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
                 }}
               />
             </div>
+
+            {rates &&
+              (() => {
+                const set = setOn(p.rateSets, `${rates.today.slice(0, 7)}-01`);
+                const parts = set
+                  ? RATES.filter((k) => set.rates[k] !== null).map((k) => `${rateText(set.rates[k] as number)} / ${t.rates.short[k]}`)
+                  : [];
+                return (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      padding: "10px 12px",
+                      borderRadius: 14,
+                      background: "var(--chip)",
+                      fontSize: 13,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                        {t.rates.title}
+                        {set ? ` · ${t.rates.from(f.date(set.from))}` : ""}
+                      </div>
+                      <div
+                        style={{ marginTop: 2, color: parts.length ? "var(--text)" : "var(--muted)", fontVariantNumeric: "tabular-nums" }}
+                      >
+                        {parts.length ? parts.join(" · ") : t.rates.none}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.linkBtn}
+                      style={{ ...linkBtn, flex: "none" }}
+                      aria-label={t.rates.editLabel(p.name)}
+                      onClick={() => setRatesOf(p)}
+                    >
+                      {rates.canEdit && rates.ready ? t.rates.edit : t.rates.view}
+                    </button>
+                  </div>
+                );
+              })()}
 
             <div
               style={{
@@ -417,6 +476,17 @@ export function PartnersView({ tiles, partners, depots }: PartnersData) {
       </section>
       {partnerKit.dialogs}
       {depotKit.dialogs}
+      {rates && (
+        <RatesDialog
+          open={ratesOf !== null}
+          partner={ratesOf ?? { id: "", name: "" }}
+          sets={ratesOf?.rateSets ?? []}
+          today={rates.today}
+          editable={rates.canEdit && rates.ready}
+          note={rates.ready ? undefined : t.rates.notReady}
+          onClose={() => setRatesOf(null)}
+        />
+      )}
     </>
   );
 }

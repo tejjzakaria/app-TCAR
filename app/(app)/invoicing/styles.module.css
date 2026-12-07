@@ -35,3 +35,36 @@
     animation-duration: 3s;
   }
 }
+
+/* A driver's check: three fields in a row, then work on the left and pay on the right. */
+.checkFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.checkGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.checkPay {
+  border-left: 1px solid var(--line);
+  padding-left: 28px;
+  margin-left: 28px;
+}
+.checkInputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+@media (max-width: 960px) {
+  .checkFields,
+  .checkGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .checkPay {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 24px 0 0;
+    margin: 24px 0 0;
+  }
+}

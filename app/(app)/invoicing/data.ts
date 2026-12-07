@@ -6,146 +6,13 @@
 
 import "server-only";
 import { may } from "@/lib/access";
-import { addDays, daysBetween, eur, mondayOf, todayIso } from "@/lib/dates";
+import { eur, todayIso } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
 import type { Formatters } from "@/lib/i18n/format";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
+import { statementPays, type RouteRow } from "./_check/data";
 import type { StatementDetail, StatementDriver, StatementsData, StatementSummary } from "./statements";
-import type { BilledBar, Invoice, InvoicingData, StatusKey } from "./view";
-
-type Row = {
-  id: string;
-  number: string;
-  period: string;
-  amount: number | string;
-  issued_on: string | null;
-  due_on: string | null;
-  paid_on: string | null;
-  status: "draft" | "sent" | "paid";
-};
-
-/** ISO week number of the week containing `iso`. */
-function isoWeek(iso: string) {
-  const thursday = addDays(mondayOf(iso), 3);
-  return Math.floor(daysBetween(`${thursday.slice(0, 4)}-01-01`, thursday) / 7) + 1;
-}
-
-/** "2026-11" → "2026-10" */
-function prevMonth(ym: string) {
-  const y = +ym.slice(0, 4);
-  const m = +ym.slice(5, 7);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-}
-
-/** Everything the Invoicing page shows, read as the signed-in user. */
-export async function loadInvoicing(): Promise<InvoicingData> {
-  const { supabase } = await requireUser();
-  const [t, f] = await Promise.all([getT("invoicing"), getFormat()]);
-  const today = todayIso();
-
-  const { data, error } = await supabase
-    .from("invoices")
-    .select("id, number, period, amount, issued_on, due_on, paid_on, status, partner:partners(id, name)")
-    .order("number", { ascending: false });
-  if (error) throw new Error(t.couldNotLoadInvoices(error.message));
-
-  const rows = (data ?? []).map((r) => {
-    const row = r as unknown as Row & { partner: { id: string; name: string } | null };
-    const amount = Number(row.amount);
-    const overdue = row.status === "sent" && !!row.due_on && row.due_on < today;
-    const k: StatusKey = overdue ? "overdue" : row.status;
-    return { row, amount, k, partner: row.partner?.name ?? "—", partnerId: row.partner?.id ?? null };
-  });
-
-  const invoices: Invoice[] = rows.map(({ row, amount, k, partner, partnerId }) => ({
-    id: row.id,
-    no: row.number,
-    partner,
-    partnerId,
-    period: row.period,
-    amount: eur(amount),
-    due:
-      row.status === "draft"
-        ? t.notSent
-        : row.status === "paid"
-          ? row.paid_on
-            ? t.paidOn(f.dayMonth(row.paid_on))
-            : t.paid
-          : row.due_on
-            ? f.date(row.due_on)
-            : "—",
-    k,
-    raw: pickRaw({ ...row, amount }, ["number", "period", "amount", "issued_on", "due_on", "paid_on", "status"]),
-  }));
-
-  // Outstanding: everything sent and not yet paid (overdue included).
-  const open = rows.filter((x) => x.row.status === "sent");
-  const outstanding = open.reduce((t, x) => t + x.amount, 0);
-
-  // Overdue: sent and past the due date, most late first.
-  const late = rows
-    .filter((x) => x.k === "overdue")
-    .map((x) => ({ ...x, days: daysBetween(x.row.due_on as string, today) }))
-    .sort((a, b) => b.days - a.days);
-  const lateNames = Array.from(new Set(late.map((x) => x.partner)));
-  const maxLate = late[0]?.days ?? 0;
-  const overdue = {
-    value: eur(late.reduce((sum, x) => sum + x.amount, 0)),
-    label: late.length ? t.overdueLabel(lateNames.join(", "), lateNames.length > 1 || late.length > 1, maxLate) : t.nothingOverdue,
-  };
-
-  // Billed: non-draft invoices issued in the latest month that has any.
-  const issued = rows.filter((x) => x.row.status !== "draft" && x.row.issued_on);
-  const latestMonth = issued.reduce<string | null>((m, x) => {
-    const ym = (x.row.issued_on as string).slice(0, 7);
-    return !m || ym > m ? ym : m;
-  }, null);
-
-  let billed: InvoicingData["billed"] = null;
-  let bars: BilledBar[] = [];
-  if (latestMonth) {
-    const inMonth = issued.filter((x) => (x.row.issued_on as string).startsWith(latestMonth));
-    const total = inMonth.reduce((t, x) => t + x.amount, 0);
-    const before = prevMonth(latestMonth);
-    const prevTotal = issued.filter((x) => (x.row.issued_on as string).startsWith(before)).reduce((t, x) => t + x.amount, 0);
-    const change = prevTotal > 0 ? Math.round(((total - prevTotal) / prevTotal) * 100) : null;
-    const month = f.monthName(+latestMonth.slice(5, 7) - 1);
-
-    const perPartner = new Map<string, number>();
-    for (const x of inMonth) perPartner.set(x.partner, (perPartner.get(x.partner) ?? 0) + x.amount);
-    const sorted = Array.from(perPartner.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    const max = sorted[0]?.[1] ?? 0;
-    bars = sorted.map(([name, v]) => ({
-      name,
-      v: eur(v),
-      w: (max > 0 ? (v / max) * 100 : 0).toFixed(1) + "%",
-      tip: t.barTip(name, eur(v), month),
-    }));
-
-    billed = {
-      value: eur(total),
-      month,
-      sub: `${f.month(latestMonth)} · ${eur(total)}`,
-      badge: change === null ? null : `${change >= 0 ? "+" : "−"}${Math.abs(change)}%`,
-    };
-  }
-
-  const monday = mondayOf(today);
-  const week = {
-    no: isoWeek(today),
-    range: `${f.dayMonth(monday)} – ${f.dayMonth(addDays(monday, 6))}`,
-  };
-
-  return {
-    invoices,
-    outstanding: eur(outstanding),
-    overdue,
-    billed,
-    bars,
-    week,
-  };
-}
 
 // ── Partner statements ───────────────────────────────────────────────────
 
@@ -241,17 +108,18 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         amount: unknown;
         remark: string | null;
       };
-      type RouteRow = {
-        id: string;
-        position: number;
-        code: string;
-        label: string | null;
-        printed_subtotal: unknown;
-        amount: unknown;
-        driver_id: string | null;
-        lines: LineRow[];
-      };
-      const routes = ((data.routes ?? []) as unknown as RouteRow[]).slice().sort((a, b) => a.position - b.position);
+      type DetailRoute = Omit<RouteRow, "lines"> & { printed_subtotal: unknown; amount: unknown; lines: LineRow[] };
+      const routes = ((data.routes ?? []) as unknown as DetailRoute[]).slice().sort((a, b) => a.position - b.position);
+      // Counts entered on a driver's check change what the route pays; older databases have none.
+      const entered = await supabase.from("partner_statement_routes").select("id, entered").eq("statement_id", data.id);
+      const enteredBy = new Map(
+        entered.error ? [] : (entered.data ?? []).map((x) => [x.id as string, x.entered as Record<string, unknown> | null]),
+      );
+      const { pay, checked } = await statementPays(
+        supabase,
+        data,
+        routes.map((r) => ({ ...r, entered: enteredBy.get(r.id) ?? null })),
+      );
       selected = {
         id: data.id,
         partner: partner?.name ?? data.partner_name,
@@ -270,6 +138,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         filePath: data.file_path,
         fileName: data.file_name,
         imported: f.date((data.created_at as string).slice(0, 10)),
+        checked: [...checked],
         routes: routes.map((r) => ({
           id: r.id,
           code: r.code,
@@ -277,6 +146,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
           amount: Number(r.amount),
           printedSubtotal: num(r.printed_subtotal),
           driverId: r.driver_id,
+          pay: pay.get(r.id) ?? null,
           lines: r.lines
             .slice()
             .sort((a, b) => a.position - b.position)

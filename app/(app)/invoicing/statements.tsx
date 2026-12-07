@@ -60,6 +60,8 @@ export type StatementRoute = {
   amount: number;
   printedSubtotal: number | null;
   driverId: string | null;
+  /** What the route earns its driver at their own rates (before deductions); null without a driver or rates. */
+  pay: number | null;
   lines: StatementLine[];
 };
 export type StatementDetail = {
@@ -81,6 +83,8 @@ export type StatementDetail = {
   filePath: string;
   fileName: string;
   imported: string;
+  /** Drivers whose work and pay on this statement were marked checked. */
+  checked: string[];
   routes: StatementRoute[];
 };
 /** A driver to assign to a route; partnerIds lists every partner they are placed with. */
@@ -220,8 +224,7 @@ export function StatementsTab({ list, selected, drivers, canEdit }: StatementsDa
   const router = useRouter();
   const [navPending, startNav] = useTransition();
   const toast = useToast();
-  const go = (id: string | null) =>
-    startNav(() => router.push(id ? `/invoicing?tab=statements&statement=${id}` : "/invoicing?tab=statements", { scroll: false }));
+  const go = (id: string | null) => startNav(() => router.push(id ? `/invoicing?statement=${id}` : "/invoicing", { scroll: false }));
 
   return (
     <div className="contents">
@@ -580,8 +583,8 @@ type Edit = { driverId: string };
 
 /**
  * One statement: check it against the printed totals and set who drove each
- * route. Driver pay itself is worked out per month on the Driver pay tab, which
- * takes the revenue of a route from here when there is no partner work for it.
+ * route. Each route's pay follows from its lines and the driver's own rates;
+ * View details opens a driver's check.
  */
 function StatementReview({
   s,
@@ -673,6 +676,12 @@ function StatementReview({
   }
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [opening, startOpen] = useTransition();
+  const openDriver = (driverId: string) =>
+    startOpen(() => router.push(`/invoicing?statement=${s.id}&driver=${driverId}`, { scroll: false }));
+  const driverIds = [...new Set(s.routes.map((r) => r.driverId).filter((x): x is string => !!x))];
+  const checkedCount = driverIds.filter((id) => s.checked.includes(id)).length;
+  const driverPay = s.routes.reduce((t, r) => t + (r.pay ?? 0), 0);
 
   function remove() {
     setConfirmDelete(false);
@@ -680,7 +689,7 @@ function StatementReview({
       const res = await deleteStatement(s.id);
       if (res.ok) {
         toast(t.deleted);
-        router.push("/invoicing?tab=statements", { scroll: false });
+        router.push("/invoicing", { scroll: false });
       } else toast(res.error, true);
     });
   }
@@ -732,6 +741,14 @@ function StatementReview({
       badge: (
         <Chip tone={assigned === rows.length ? "ok" : "warn"}>{assigned === rows.length ? t.allSet : t.toSet(rows.length - assigned)}</Chip>
       ),
+    },
+    {
+      key: "pay",
+      value: money(driverPay),
+      label: t.driverPayTile,
+      badge: driverIds.length ? (
+        <Chip tone={checkedCount === driverIds.length ? "ok" : "plain"}>{t.checkedOf(checkedCount, driverIds.length)}</Chip>
+      ) : null,
     },
   ];
 
@@ -789,7 +806,7 @@ function StatementReview({
         </div>
       </div>
 
-      <div className="tiles" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}>
+      <div className="tiles" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 16 }}>
         {tiles.map((t) => (
           <div key={t.key} className="glass lift" style={{ borderRadius: 22, padding: "14px 18px" }}>
             <div
@@ -829,10 +846,10 @@ function StatementReview({
       )}
 
       <div role="note" style={{ padding: "12px 16px", borderRadius: 16, background: "var(--chip)", color: "var(--text2)", fontSize: 13 }}>
-        {t.payOnDriverTab}
+        {t.payFromRates}
       </div>
 
-      <section className="glass" style={{ borderRadius: 24, overflow: "hidden" }}>
+      <section className="glass" style={{ borderRadius: 24, overflow: "hidden", opacity: opening ? 0.6 : 1 }}>
         <div
           style={{
             padding: "14px 16px",
@@ -882,20 +899,22 @@ function StatementReview({
           </div>
         </div>
         <div style={{ overflowX: "auto" }}>
-          <table className="mt" style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 14 }}>
+          <table className="mt" style={{ width: "100%", minWidth: 980, borderCollapse: "collapse", fontSize: 14 }}>
             <thead>
               <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
                 <th style={{ ...th, padding: "10px 8px 10px 16px", width: 40 }} aria-label={t.colDetails} />
                 <th style={th}>{unit}</th>
                 <th style={th}>{t.colServices}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t.colBilled}</th>
-                <th style={{ ...th, padding: "10px 16px 10px 8px" }}>{t.colDriver}</th>
+                <th style={th}>{t.colDriver}</th>
+                <th style={{ ...th, textAlign: "right" }}>{t.colDriverPay}</th>
+                <th style={{ ...th, padding: "10px 16px 10px 8px" }} aria-label={t.colActions} />
               </tr>
             </thead>
             <tbody>
               {shownRows.length === 0 && (
                 <EmptyRow
-                  colSpan={5}
+                  colSpan={7}
                   icon={ICONS.invoicing}
                   title={routeQ.trim() ? t.noUnitsMatch(unitsWord, routeQ.trim()) : t.noUnitsWithFilter(unitsWord)}
                 >
@@ -967,7 +986,7 @@ function StatementReview({
                           {money(r.amount)}
                         </span>
                       </td>
-                      <td data-label={t.colDriver} style={{ ...td, padding: "10px 16px 10px 8px" }}>
+                      <td data-label={t.colDriver} style={td}>
                         <Select
                           ariaLabel={t.driverFor(unitWord, r.code)}
                           height={36}
@@ -983,11 +1002,39 @@ function StatementReview({
                           ]}
                         />
                       </td>
+                      <td data-label={t.colDriverPay} style={{ ...td, ...num, fontWeight: 600 }}>
+                        {!e.driverId || changed ? (
+                          <span style={{ color: "var(--muted)", fontWeight: 400 }}>—</span>
+                        ) : r.pay === null ? (
+                          <Chip tone="warn" title={t.noRatesTitle}>
+                            {t.noRates}
+                          </Chip>
+                        ) : (
+                          money(r.pay)
+                        )}
+                      </td>
+                      <td className="mt-act" style={{ ...td, padding: "10px 16px 10px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
+                        {saved[r.id].driverId && !changed && (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                            {s.checked.includes(saved[r.id].driverId) && <Chip tone="ok">{t.checkedShort}</Chip>}
+                            <button
+                              type="button"
+                              className="btn2"
+                              style={btnGhost}
+                              disabled={opening}
+                              onClick={() => openDriver(saved[r.id].driverId)}
+                              aria-label={t.viewDetailsFor(driverName.get(saved[r.id].driverId) ?? "", r.code)}
+                            >
+                              {t.viewDetails}
+                            </button>
+                          </span>
+                        )}
+                      </td>
                     </tr>
                     {isOpen && (
                       <tr style={{ background: "var(--head)", animation: "none" }}>
                         <td className="mt-hide" />
-                        <td colSpan={4} style={{ padding: "4px 16px 14px 8px" }}>
+                        <td colSpan={6} style={{ padding: "4px 16px 14px 8px" }}>
                           <LinesTable route={r} unit={unitWord} />
                         </td>
                       </tr>
@@ -1005,12 +1052,13 @@ function StatementReview({
                 <td data-label={t.colBilled} style={{ ...td, ...num, padding: "14px 8px" }}>
                   {money(billed)}
                 </td>
-                <td
-                  data-label={t.colDriver}
-                  style={{ ...td, color: "var(--muted)", fontWeight: 500, fontSize: 13, padding: "14px 16px 14px 8px" }}
-                >
+                <td data-label={t.colDriver} style={{ ...td, color: "var(--muted)", fontWeight: 500, fontSize: 13, padding: "14px 8px" }}>
                   {t.assigned(assigned, rows.length)}
                 </td>
+                <td data-label={t.colDriverPay} style={{ ...td, ...num, padding: "14px 8px" }}>
+                  {money(driverPay)}
+                </td>
+                <td className="mt-hide" />
               </tr>
               {(s.vat !== null || s.totalIncl !== null) && (
                 <tr style={{ fontSize: 13, color: "var(--muted)" }}>
@@ -1021,7 +1069,7 @@ function StatementReview({
                   <td style={{ ...td, ...num, paddingTop: 0 }}>
                     {s.vat !== null ? money(s.vat) : "—"} · {s.totalIncl !== null ? money(s.totalIncl) : "—"}
                   </td>
-                  <td className="mt-hide" />
+                  <td className="mt-hide" colSpan={3} />
                 </tr>
               )}
             </tfoot>

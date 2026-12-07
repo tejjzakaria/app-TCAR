@@ -10,9 +10,9 @@ import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { getT } from "@/lib/i18n/server";
-import { loadInvoicing, loadStatements } from "./data";
-import { loadDriverPay } from "./_pay/data";
-import { InvoicingView, type Section } from "./view";
+import { loadDriverCheck } from "./_check/data";
+import { loadStatements } from "./data";
+import { InvoicingView } from "./view";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("pages")).app.invoicing.heading };
@@ -32,12 +32,10 @@ async function InvoicingLoader({ searchParams }: Pick<PageProps<"/invoicing">, "
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
   const statementId = one(sp.statement);
-  const asked = one(sp.tab);
-  const tab: Section = statementId || asked === "statements" ? "statements" : asked === "drivers" ? "drivers" : "invoices";
-  const [invoicing, statements, driverPay] = await Promise.all([
-    loadInvoicing(),
+  const driverId = one(sp.driver);
+  const [statements, check] = await Promise.all([
     loadStatements(statementId),
-    loadDriverPay(one(sp.month)),
+    statementId && driverId ? loadDriverCheck(statementId, driverId) : null,
   ]);
-  return <InvoicingView {...invoicing} statements={statements} driverPay={driverPay} initialTab={tab} />;
+  return <InvoicingView statements={statements} check={check} />;
 }
