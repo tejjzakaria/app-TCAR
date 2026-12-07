@@ -197,6 +197,16 @@ export const requireDriverSignedIn = cache(async () => {
   return { supabase: d.supabase, me: d.me };
 });
 
+/**
+ * The document types the signed-in driver may send from files; the rest only
+ * with the app's camera (all of them before migration 20261209010000).
+ */
+export const loadPhotoFiles = cache(async (): Promise<string[]> => {
+  const { supabase } = await requireDriverSignedIn();
+  const { data, error } = await supabase.rpc("driver_photo_files");
+  return !error && Array.isArray(data) ? (data as string[]) : [];
+});
+
 export type DriverShift = {
   id: string;
   day: string;

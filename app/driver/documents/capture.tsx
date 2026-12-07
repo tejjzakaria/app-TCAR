@@ -6,11 +6,12 @@
  */
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import { compressPhoto } from "../check/image";
 import { D, Ic } from "../_ui/icons";
+import { GuideArt, GuidedCamera, guideFor, type Guide } from "./camera";
 
 /** Documents with a front and a back: both sides are asked for. */
 const TWO_SIDED = new Set(["ID card", "Driving licence", "Residence permit"]);
@@ -30,6 +31,17 @@ const SENDABLE = [
 ] as const;
 
 type Slot = "front" | "back" | "page" | "extra";
+
+/** A number for this send's photo names, so they never overwrite an earlier photo. */
+const uploadStamp = () => Date.now();
+
+/** The document types the driver may send from files (set by the office per document); the rest only with the app's camera. */
+const FilesAllowed = createContext<readonly string[]>([]);
+
+/** Wraps a page whose photo buttons offer files only for these document types. */
+export function PhotoSource({ files, children }: { files: readonly string[]; children: ReactNode }) {
+  return <FilesAllowed.Provider value={files}>{children}</FilesAllowed.Provider>;
+}
 type Shot = { blob: Blob; url: string };
 type Doc = { type: string; partnerId: string | null };
 
@@ -85,6 +97,9 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const filesFor = useContext(FilesAllowed);
+  // The slot whose photo the camera is taking.
+  const [camera, setCamera] = useState<Slot | null>(null);
 
   useEffect(() => {
     const d = ref.current;
@@ -106,7 +121,7 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
     return ty === "Partner badge" && pn ? tAll.badge(pn) : (tAll.names[ty] ?? ty);
   };
 
-  async function pick(slot: Slot, file: File | undefined) {
+  async function pick(slot: Slot, file: Blob | undefined) {
     if (!file) return;
     setError(null);
     try {
@@ -130,7 +145,7 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
     setError(null);
     const supabase = createDriverBrowserClient();
     const paths: string[] = [];
-    const stamp = Date.now();
+    const stamp = uploadStamp();
     for (const [i, slot] of slots.entries()) {
       const shot = shots[slot];
       if (!shot) continue;
@@ -217,13 +232,15 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
               <PhotoSlot
                 key={slot}
                 label={selfie ? t.selfie : t[slot]}
-                face={selfie}
+                guide={guideFor(type!, slot)}
                 optional={!required.includes(slot)}
                 optionalText={t.optional}
                 hint={t.tapToTake}
                 retake={t.retake}
+                fromFiles={filesFor.includes(type!) ? t.fromFiles : null}
                 shot={shots[slot]}
                 disabled={busy}
+                onCamera={() => setCamera(slot)}
                 onPick={(f) => pick(slot, f)}
               />
             ))}
@@ -240,6 +257,15 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
             />
           </label>
         </>
+      )}
+
+      {camera && type && (
+        <GuidedCamera
+          guide={guideFor(type, camera)}
+          title={selfie ? t.selfie : `${name(type, partner)} · ${t[camera]}`}
+          onShot={(photo) => pick(camera, photo)}
+          onClose={() => setCamera(null)}
+        />
       )}
 
       {error && (
@@ -303,26 +329,35 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
+/**
+ * One photo to take: shows how the document should look until there is a
+ * photo. Tapping opens the app's camera; "Choose from files" shows only when
+ * the office allows photos from files.
+ */
 function PhotoSlot({
   label,
-  face = false,
+  guide,
   optional,
   optionalText,
   hint,
   retake,
+  fromFiles,
   shot,
   disabled,
+  onCamera,
   onPick,
 }: {
   label: string;
-  /** A selfie: open the front camera. */
-  face?: boolean;
+  guide: Guide;
   optional: boolean;
   optionalText: string;
   hint: string;
   retake: string;
+  /** The "Choose from files" text, or null when only the camera is allowed. */
+  fromFiles: string | null;
   shot: Shot | undefined;
   disabled: boolean;
+  onCamera: () => void;
   onPick: (f: File | undefined) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -336,7 +371,7 @@ function PhotoSlot({
         type="button"
         className="press"
         disabled={disabled}
-        onClick={() => input.current?.click()}
+        onClick={onCamera}
         aria-label={shot ? `${retake}: ${label}` : `${hint}: ${label}`}
         style={{
           position: "relative",
@@ -372,23 +407,65 @@ function PhotoSlot({
             </span>
           </>
         ) : (
-          <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, padding: 8, textAlign: "center" }}>
-            <Ic d={D.camera} size={24} />
-            {hint}
+          <span
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 8,
+              width: "100%",
+              height: "100%",
+              boxSizing: "border-box",
+              padding: 10,
+              fontSize: 12,
+              fontWeight: 600,
+              textAlign: "center",
+            }}
+          >
+            <GuideArt guide={guide} style={{ flex: 1, minHeight: 0, width: "78%", color: "var(--green)", opacity: 0.7 }} />
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Ic d={D.camera} size={16} />
+              {hint}
+            </span>
           </span>
         )}
       </button>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        capture={face ? "user" : "environment"}
-        hidden
-        onChange={(e) => {
-          onPick(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
+      {fromFiles && (
+        <>
+          <button
+            type="button"
+            className="press"
+            disabled={disabled}
+            onClick={() => input.current?.click()}
+            style={{
+              minHeight: 36,
+              padding: 0,
+              border: 0,
+              background: "none",
+              color: "var(--green)",
+              fontSize: 13,
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+            }}
+          >
+            <Ic d={D.file} size={15} />
+            {fromFiles}
+          </button>
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              onPick(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

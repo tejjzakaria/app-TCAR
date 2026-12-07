@@ -11,8 +11,8 @@ import { initials } from "@/lib/dates";
 import { askOrder } from "@/lib/documents";
 import { F } from "@/lib/fonts";
 import { getT } from "@/lib/i18n/server";
-import { requireDriverSignedIn } from "@/lib/supabase/driver";
-import { CaptureButton, UndoSubmission } from "../documents/capture";
+import { loadPhotoFiles, requireDriverSignedIn } from "@/lib/supabase/driver";
+import { CaptureButton, PhotoSource, UndoSubmission } from "../documents/capture";
 import { SignOutButton } from "../me/sign-out";
 import { HelpCard } from "../_ui/help-card";
 import { D, Ic } from "../_ui/icons";
@@ -51,7 +51,7 @@ async function Start() {
   const docName = (type: string) => tAll.docs.names[type] ?? type;
   const askName = (ask: string) => t.asks[ask] ?? docName(ask);
 
-  const [askedRes, docsRes] = await Promise.all([supabase.rpc("driver_docs_asked"), supabase.rpc("driver_documents")]);
+  const [askedRes, docsRes, files] = await Promise.all([supabase.rpc("driver_docs_asked"), supabase.rpc("driver_documents"), loadPhotoFiles()]);
   const asked = [...new Set([...((askedRes.data ?? []) as string[]), ...me.docsDue])].sort((a, b) => askOrder(a) - askOrder(b));
   const due = asked.filter((a) => me.docsDue.includes(a));
   const done = asked.filter((a) => !me.docsDue.includes(a));
@@ -59,67 +59,69 @@ async function Start() {
   const [first, ...rest] = due;
 
   return (
-    <main className="drv-main bare">
-      <header style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <span aria-hidden="true" style={avatar(46)}>
-          {initials(me.fullName) || "TC"}
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={smallKicker}>{t.kicker}</div>
-          <h1 style={{ margin: "3px 0 0", font: `700 21px ${F.display}`, letterSpacing: "-.02em" }}>{t.title(me.firstName)}</h1>
-        </div>
-      </header>
+    <PhotoSource files={files}>
+      <main className="drv-main bare">
+        <header style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span aria-hidden="true" style={avatar(46)}>
+            {initials(me.fullName) || "TC"}
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={smallKicker}>{t.kicker}</div>
+            <h1 style={{ margin: "3px 0 0", font: `700 21px ${F.display}`, letterSpacing: "-.02em" }}>{t.title(me.firstName)}</h1>
+          </div>
+        </header>
 
-      <section className="glass" style={card}>
-        <p style={muted}>{t.body}</p>
-        <div aria-hidden="true" style={{ height: 8, borderRadius: 99, background: "var(--field)", overflow: "hidden" }}>
-          <div style={{ width: `${(done.length / asked.length) * 100}%`, height: "100%", borderRadius: 99, background: "var(--green)" }} />
-        </div>
-        <div style={{ fontSize: 13, fontWeight: 700, marginTop: -6 }}>{t.progress(done.length, asked.length)}</div>
-      </section>
-
-      <Step ask={first} driverId={me.id} t={t} tipSides={tAll.docs.tipSides} tipPage={tAll.docs.tipPage} docName={docName} askName={askName} />
-
-      {(rest.length > 0 || done.length > 0) && (
-        <section className="glass" style={listCard} aria-label={t.pageTitle}>
-          <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
-            {rest.map((ask, i) => (
-              <li key={ask} style={{ ...row(i === rest.length - 1 && done.length === 0), alignItems: "center" }}>
-                <Tile tone="todo" icon={ask === "Private email" ? D.mail : ask === "Selfie" ? D.me : D.doc} />
-                <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{askName(ask)}</span>
-              </li>
-            ))}
-            {done.map((ask, i) => {
-              const sent = pending.find((s) => answers(ask).includes(s.type));
-              return (
-                <li key={ask} style={{ ...row(i === done.length - 1), alignItems: "center" }}>
-                  <Tile tone="done" icon={D.check} />
-                  <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{sent && ask === "Passport or ID card" ? docName(sent.type) : askName(ask)}</span>
-                  <span style={{ ...badge, background: "var(--ok-bg)", color: "var(--ok)" }}>{ask === "Private email" ? t.saved : t.sent}</span>
-                  {sent && <UndoSubmission id={sent.id} label={tAll.docs.undo} />}
-                </li>
-              );
-            })}
-          </ul>
+        <section className="glass" style={card}>
+          <p style={muted}>{t.body}</p>
+          <div aria-hidden="true" style={{ height: 8, borderRadius: 99, background: "var(--field)", overflow: "hidden" }}>
+            <div style={{ width: `${(done.length / asked.length) * 100}%`, height: "100%", borderRadius: 99, background: "var(--green)" }} />
+          </div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginTop: -6 }}>{t.progress(done.length, asked.length)}</div>
         </section>
-      )}
 
-      <HelpCard
-        phone={me.office?.phone}
-        whatsappNumber={me.office?.whatsapp}
-        title={t.help}
-        body={t.helpBody(me.office?.name ?? "Team Cargo")}
-        whatsapp={tAll.today.whatsapp}
-        call={tAll.today.call}
-      />
+        <Step ask={first} driverId={me.id} t={t} tipSides={tAll.docs.tipSides} tipPage={tAll.docs.tipPage} docName={docName} askName={askName} />
 
-      <SignOutButton />
+        {(rest.length > 0 || done.length > 0) && (
+          <section className="glass" style={listCard} aria-label={t.pageTitle}>
+            <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+              {rest.map((ask, i) => (
+                <li key={ask} style={{ ...row(i === rest.length - 1 && done.length === 0), alignItems: "center" }}>
+                  <Tile tone="todo" icon={ask === "Private email" ? D.mail : ask === "Selfie" ? D.me : D.doc} />
+                  <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{askName(ask)}</span>
+                </li>
+              ))}
+              {done.map((ask, i) => {
+                const sent = pending.find((s) => answers(ask).includes(s.type));
+                return (
+                  <li key={ask} style={{ ...row(i === done.length - 1), alignItems: "center" }}>
+                    <Tile tone="done" icon={D.check} />
+                    <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{sent && ask === "Passport or ID card" ? docName(sent.type) : askName(ask)}</span>
+                    <span style={{ ...badge, background: "var(--ok-bg)", color: "var(--ok)" }}>{ask === "Private email" ? t.saved : t.sent}</span>
+                    {sent && <UndoSubmission id={sent.id} label={tAll.docs.undo} />}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
-      <p style={{ ...muted, fontSize: 12, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-        <Ic d={D.lock} size={14} />
-        {tAll.docs.private}
-      </p>
-    </main>
+        <HelpCard
+          phone={me.office?.phone}
+          whatsappNumber={me.office?.whatsapp}
+          title={t.help}
+          body={t.helpBody(me.office?.name ?? "Team Cargo")}
+          whatsapp={tAll.today.whatsapp}
+          call={tAll.today.call}
+        />
+
+        <SignOutButton />
+
+        <p style={{ ...muted, fontSize: 12, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+          <Ic d={D.lock} size={14} />
+          {tAll.docs.private}
+        </p>
+      </main>
+    </PhotoSource>
   );
 }
 

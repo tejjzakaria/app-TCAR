@@ -463,6 +463,18 @@ const nl: typeof en = {
       close: "Sluiten",
       needSides: "Maak een foto van de voorkant en de achterkant.",
       needPhoto: "Maak eerst een foto.",
+      fromFiles: "Kies uit bestanden",
+      shutter: "Foto maken",
+      starting: "Camera wordt gestart…",
+      noCamera: "De camera startte niet. Geef deze app toegang tot de camera in de instellingen van je telefoon, of gebruik de camera van je telefoon.",
+      phoneCamera: "Camera van je telefoon gebruiken",
+      guide: {
+        cardFront: "Voorkant binnen het kader. Alle vier hoeken in beeld, geen schittering.",
+        cardBack: "Nu de achterkant. Vul het kader, alle vier hoeken in beeld.",
+        passport: "Open het bij de pagina met je foto en zet die pagina in het kader.",
+        page: "Leg het papier plat. Alle vier hoeken binnen het kader, in goed licht.",
+        face: "Je gezicht binnen de omtrek. Kijk recht vooruit, zonder pet of zonnebril.",
+      },
       errors: {
         upload: "De foto is niet geüpload. Controleer je verbinding en probeer het opnieuw.",
         send: "Versturen lukte niet. Probeer het opnieuw.",

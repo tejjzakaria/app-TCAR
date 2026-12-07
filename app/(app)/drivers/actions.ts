@@ -120,8 +120,12 @@ export async function driverAppAccess(
   driverId: string,
   action: "save" | "revoke",
   login?: { email: string; password: string },
-  /** For "save": the documents to send before the app opens. `keepLogin` saves only these. */
-  docs?: { types: string[]; keepLogin?: boolean },
+  /**
+   * For "save": the documents to send before the app opens. `keepLogin` saves
+   * only these. `files`, when given: the documents the driver may send from
+   * files (the rest only with the app's camera).
+   */
+  docs?: { types: string[]; keepLogin?: boolean; files?: string[] },
 ): Promise<AppAccessResult> {
   const [{ supabase, allowed }, { app: t }] = await Promise.all([requireAccess("drivers", 2), getT("driver")]);
   if (!allowed) return { ok: false, error: t.errors.denied };
@@ -130,8 +134,17 @@ export async function driverAppAccess(
   const email = typeof login?.email === "string" ? login.email.trim().toLowerCase() : "";
   const password = typeof login?.password === "string" ? login.password : "";
   const docTypes = Array.isArray(docs?.types) ? docs.types.filter((d): d is string => typeof d === "string" && ASKABLE.has(d)) : null;
+  const files = Array.isArray(docs?.files)
+    ? docs.files.filter((d): d is string => typeof d === "string" && ASKABLE.has(d) && d !== "Private email")
+    : null;
+  /** The documents and where their photos may come from (the latter only when it changed). */
+  const saveAsks = async (types: string[]) => {
+    const { error } = await supabase.rpc("driver_login_docs", { driver: driverId, docs: types });
+    if (error || files === null) return error;
+    return (await supabase.rpc("driver_login_photo_files", { driver: driverId, docs: files })).error;
+  };
   if (action === "save" && docs?.keepLogin === true && docTypes) {
-    const { error } = await supabase.rpc("driver_login_docs", { driver: driverId, docs: docTypes });
+    const error = await saveAsks(docTypes);
     if (error) return { ok: false, error: error.code === "42501" ? t.errors.denied : t.errors.unknown };
     refresh();
     return { ok: true, url: null };
@@ -165,7 +178,7 @@ export async function driverAppAccess(
   }
   // The login exists now: set the documents it asks for.
   if (action === "save" && docTypes) {
-    const { error: docErr } = await supabase.rpc("driver_login_docs", { driver: driverId, docs: docTypes });
+    const docErr = await saveAsks(docTypes);
     if (docErr) return { ok: false, error: docErr.code === "42501" ? t.errors.denied : t.errors.unknown };
   }
   refresh();

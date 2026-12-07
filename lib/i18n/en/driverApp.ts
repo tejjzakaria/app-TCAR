@@ -512,6 +512,19 @@ const en = {
       close: "Close",
       needSides: "Take a photo of the front and the back.",
       needPhoto: "Take a photo first.",
+      fromFiles: "Choose from files",
+      shutter: "Take photo",
+      starting: "Starting the camera…",
+      noCamera: "The camera did not start. Allow camera access for this app in your phone's settings, or use the phone's camera.",
+      phoneCamera: "Use the phone's camera",
+      /** Shown under the frame in the camera: how the document should sit. */
+      guide: {
+        cardFront: "Front side inside the frame. All four corners in view, no glare.",
+        cardBack: "Now the back. Fill the frame, all four corners in view.",
+        passport: "Open it at the photo page and fit the page in the frame.",
+        page: "Lay the page flat. All four corners inside the frame, in good light.",
+        face: "Your face inside the outline. Look straight ahead, no cap or sunglasses.",
+      },
       errors: {
         upload: "The photo did not upload. Check your connection and try again.",
         send: "Could not send it. Try again.",

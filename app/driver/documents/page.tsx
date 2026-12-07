@@ -11,12 +11,12 @@ import { docOrder } from "@/lib/documents";
 import { getFormat, getT } from "@/lib/i18n/server";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
-import { requireDriver } from "@/lib/supabase/driver";
+import { loadPhotoFiles, requireDriver } from "@/lib/supabase/driver";
 import { loadDriverDocuments, type DriverDoc, type DriverSent } from "@/lib/supabase/driver-screens";
 import { D, Ic } from "../_ui/icons";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { badge, card, h2, listCard, muted, pageTitle, row, smallKicker } from "../_ui/styles";
-import { CaptureButton, UndoSubmission } from "./capture";
+import { CaptureButton, PhotoSource, UndoSubmission } from "./capture";
 
 type T = Messages<"driverApp">["docs"];
 type Tone = "ok" | "warn" | "crit" | "info";
@@ -76,7 +76,7 @@ function urgency(d: DriverDoc, today: string): number {
 }
 
 async function Documents() {
-  const [{ me }, data, tAll, f] = await Promise.all([requireDriver(), loadDriverDocuments(), getT("driverApp"), getFormat()]);
+  const [{ me }, data, tAll, f, files] = await Promise.all([requireDriver(), loadDriverDocuments(), getT("driverApp"), getFormat(), loadPhotoFiles()]);
   const t = tAll.docs;
   const { today, partners } = data;
   const name = (x: { type: string; partner: string | null }) => (x.type === "Partner badge" && x.partner ? t.badge(x.partner) : (t.names[x.type] ?? x.type));
@@ -90,73 +90,75 @@ async function Documents() {
   const onFile = docs.filter((d) => d.uploaded).length;
 
   return (
-    <main className="drv-main">
-      <header>
-        <div style={smallKicker}>{t.onFile(onFile)}</div>
-        <h1 style={pageTitle}>{t.pageTitle}</h1>
-      </header>
+    <PhotoSource files={files}>
+      <main className="drv-main">
+        <header>
+          <div style={smallKicker}>{t.onFile(onFile)}</div>
+          <h1 style={pageTitle}>{t.pageTitle}</h1>
+        </header>
 
-      {rejected.map((r) => (
-        <section key={r.id} className="glass" style={{ ...card, border: "1px solid var(--crit-line)" }}>
-          <Alert tone="crit" title={t.rejectedTitle(name(r))} body={t.rejectedBody(r.reviewNote)} />
-          <CaptureButton driverId={me.id} doc={{ type: r.type, partnerId: r.partnerId }} partners={partners} label={t.tryAgain} />
+        {rejected.map((r) => (
+          <section key={r.id} className="glass" style={{ ...card, border: "1px solid var(--crit-line)" }}>
+            <Alert tone="crit" title={t.rejectedTitle(name(r))} body={t.rejectedBody(r.reviewNote)} />
+            <CaptureButton driverId={me.id} doc={{ type: r.type, partnerId: r.partnerId }} partners={partners} label={t.tryAgain} />
+          </section>
+        ))}
+
+        {urgent && <UrgentCard d={urgent} name={name(urgent)} today={today} t={t} f={f} driverId={me.id} partners={partners} />}
+
+        {pending.map((p) => (
+          <section key={p.id} className="glass drv-pop" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 12, flex: "none", display: "grid", placeItems: "center", ...TONE.info }}>
+              <Ic d={D.check} size={20} />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2 style={{ ...h2, fontSize: 15 }}>{t.sentTitle(name(p))}</h2>
+              <p style={{ ...muted, fontSize: 13, marginTop: 2 }}>{t.sentBody(me.office?.reviewDays ?? 1)}</p>
+            </div>
+            <UndoSubmission id={p.id} label={t.undo} />
+          </section>
+        ))}
+
+        <section className="glass" aria-label={t.pageTitle} style={listCard}>
+          {docs.length === 0 ? (
+            <p style={{ ...muted, fontSize: 14, padding: 12 }}>{t.none}</p>
+          ) : (
+            <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+              {docs.map((d, i) => {
+                const wait = pending.find((p) => same(p, d));
+                const l = look(d, wait, today, t, f);
+                const canSend = d.needs && d !== urgent && !rejected.some((r) => same(r, d));
+                return (
+                  <li key={d.id} style={{ ...row(i === docs.length - 1), alignItems: "center" }}>
+                    <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, flex: "none", display: "grid", placeItems: "center", background: "var(--field)", color: "var(--green)" }}>
+                      <Ic d={D.doc} size={18} />
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{name(d)}</div>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{l.sub}</div>
+                    </div>
+                    <span style={{ ...badge, ...TONE[l.tone] }}>
+                      <span aria-hidden="true">{SIGN[l.tone]}</span>
+                      {l.chip}
+                    </span>
+                    {canSend && (
+                      <CaptureButton driverId={me.id} doc={{ type: d.type, partnerId: d.partnerId }} partners={partners} label={t.photographIt} look="icon" />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
-      ))}
 
-      {urgent && <UrgentCard d={urgent} name={name(urgent)} today={today} t={t} f={f} driverId={me.id} partners={partners} />}
+        <CaptureButton driverId={me.id} partners={partners} label={t.another} look="link" />
 
-      {pending.map((p) => (
-        <section key={p.id} className="glass drv-pop" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 12, flex: "none", display: "grid", placeItems: "center", ...TONE.info }}>
-            <Ic d={D.check} size={20} />
-          </span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 style={{ ...h2, fontSize: 15 }}>{t.sentTitle(name(p))}</h2>
-            <p style={{ ...muted, fontSize: 13, marginTop: 2 }}>{t.sentBody(me.office?.reviewDays ?? 1)}</p>
-          </div>
-          <UndoSubmission id={p.id} label={t.undo} />
-        </section>
-      ))}
-
-      <section className="glass" aria-label={t.pageTitle} style={listCard}>
-        {docs.length === 0 ? (
-          <p style={{ ...muted, fontSize: 14, padding: 12 }}>{t.none}</p>
-        ) : (
-          <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
-            {docs.map((d, i) => {
-              const wait = pending.find((p) => same(p, d));
-              const l = look(d, wait, today, t, f);
-              const canSend = d.needs && d !== urgent && !rejected.some((r) => same(r, d));
-              return (
-                <li key={d.id} style={{ ...row(i === docs.length - 1), alignItems: "center" }}>
-                  <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, flex: "none", display: "grid", placeItems: "center", background: "var(--field)", color: "var(--green)" }}>
-                    <Ic d={D.doc} size={18} />
-                  </span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{name(d)}</div>
-                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{l.sub}</div>
-                  </div>
-                  <span style={{ ...badge, ...TONE[l.tone] }}>
-                    <span aria-hidden="true">{SIGN[l.tone]}</span>
-                    {l.chip}
-                  </span>
-                  {canSend && (
-                    <CaptureButton driverId={me.id} doc={{ type: d.type, partnerId: d.partnerId }} partners={partners} label={t.photographIt} look="icon" />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <CaptureButton driverId={me.id} partners={partners} label={t.another} look="link" />
-
-      <p style={{ ...muted, fontSize: 12, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-        <Ic d={D.lock} size={14} />
-        {t.private}
-      </p>
-    </main>
+        <p style={{ ...muted, fontSize: 12, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+          <Ic d={D.lock} size={14} />
+          {t.private}
+        </p>
+      </main>
+    </PhotoSource>
   );
 }
 

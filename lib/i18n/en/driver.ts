@@ -454,6 +454,28 @@ const en = {
     passwordHint: "At least 8 characters.",
     keepPassword: "Leave empty to keep the current password.",
     generate: "Generate",
+    copyPassword: "Copy password",
+    passwordCopied: "Password copied",
+    /** Puts the email and the password on the clipboard, one per line. */
+    copyLogin: "Copy email and password",
+    loginCopied: "Email and password copied",
+    copyLoginNeedsPassword: "Set a new password to copy both.",
+    /** Per document: may the driver send it from the phone's files? */
+    fromFiles: "Upload from files",
+    fromFilesFor: (doc: string) => `${doc}: upload from files`,
+    fromFilesHint: "With upload from files off, the driver must take the photo with the app's camera, which shows how to hold the document.",
+    /** Status line under the title. */
+    statusNone: "No login yet",
+    statusMade: "Login made, not opened yet",
+    statusUsing: "Using the app",
+    login: "Login",
+    /** Under the email when it was made from the driver's name. */
+    emailFromName: "Made from the name, as first initial and last name. Change it if needed.",
+    useSuggested: (email: string) => `Use ${email}`,
+    /** "3 of 10 chosen" */
+    docsCount: (n: number, total: number) => `${n} of ${total} chosen`,
+    docsSent: "Done",
+    docsToDo: "To do",
     inactive: "Only drivers who work with us can use the app.",
     noRights: 'You need Drivers "edit" to give app access.',
     create: "Create login",

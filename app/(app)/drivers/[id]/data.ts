@@ -177,7 +177,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
 
   const [driverRes, vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes, appRes, notesRes, docsRes] =
     await Promise.all([driverQ, vehiclesQ, cardsQ, shiftsQ, contractsQ, housingQ, chargesQ, leaveQ, privateQ, appQ, notesQ, docsQ]);
-  const loginDocs = (docsRes.error ? null : docsRes.data) as { asked: string[]; due: string[] } | null;
+  const loginDocs = (docsRes.error ? null : docsRes.data) as { asked: string[]; due: string[]; files?: unknown } | null;
   if (driverRes.error) throw new Error(t.loadFailed(driverRes.error.message));
   const r = driverRes.data as unknown as Record<string, unknown> | null;
   if (!r) notFound();
@@ -737,6 +737,8 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
           lastSignInAt: appRes.data.last_seen_at ?? appRes.data.last_sign_in_at,
           docsAsked: loginDocs?.asked ?? [],
           docsDue: loginDocs?.due ?? [],
+          // The documents the driver may send from files; none (camera only) before migration 20261209010000.
+          photoFiles: Array.isArray(loginDocs?.files) ? (loginDocs.files as string[]) : [],
         }
       : null,
     today,
