@@ -7,15 +7,14 @@
 import "server-only";
 import { may } from "@/lib/access";
 import { addDays, daysBetween, mondayOf, todayIso } from "@/lib/dates";
-import { RATES } from "@/lib/driver-pay";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import { loadCoverage } from "@/lib/planning/coverage";
-import { emptyRates, labelsOf, RATE_COLUMN, type Labels } from "@/lib/statement-pay";
-import type { Depot, Partner, PartnersData, RateSet, ReqKey } from "./view";
+import { lineKey } from "@/lib/statement-pay";
+import type { Depot, Partner, PartnersData, ReqKey, StandardRate } from "./view";
 
 type PartnerRow = {
   id: string;
@@ -61,7 +60,7 @@ export async function loadPartners(): Promise<PartnersData> {
   const seeRates = may(user, "invoicing", 1);
   const [t, f] = await Promise.all([getT("partners"), getFormat()]);
 
-  const [partnersRes, depotsRes, placementsRes, requestsRes, roster, ratesRes] = await Promise.all([
+  const [partnersRes, depotsRes, placementsRes, requestsRes, roster, ratesRes, linesRes] = await Promise.all([
     supabase.from("partners").select("id, name, mono, account_manager, contract_renews_on").order("sort"),
     supabase.from("depots").select("id, partner_id, city, district, shift_times, shift_window, contact").order("sort"),
     // Placements running today. A driver can hold several, one per partner depot.
@@ -70,11 +69,21 @@ export async function loadPartners(): Promise<PartnersData> {
     // Fill rate: planned against needed drivers this week (the week the Planning page opens on).
     loadCoverage(supabase, mondayOf(today), addDays(mondayOf(today), 6)).catch((e: Error) => e),
     // Standard driver rates, newest first; only for those who may see pay. Older databases have none.
+    // Standard driver rates per invoice line, newest first, and the lines each partner's invoices have;
+    // only for those who may see pay. Older databases have neither.
     seeRates
       ? supabase
-          .from("partner_rates")
-          .select(`partner_id, valid_from, ${RATES.map((k) => RATE_COLUMN[k]).join(", ")}`)
+          .from("statement_rates")
+          .select("partner_id, valid_from, description, rate")
+          .is("driver_id", null)
           .order("valid_from", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+    seeRates
+      ? supabase
+          .from("partner_statement_descriptions")
+          .select("partner_id, description, position, lines")
+          .order("position")
+          .order("lines", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (partnersRes.error) throw new Error(t.errors.loadPartners(partnersRes.error.message));
@@ -101,37 +110,22 @@ export async function loadPartners(): Promise<PartnersData> {
   };
   const partnerName = new Map(partnerRows.map((p) => [p.id, p.name]));
 
-  // Each partner's rates in its own words, from its latest statement ("Bezorging stop", "Normaal pakket").
-  const labels = new Map<string, Labels["rates"]>();
-  if (seeRates) {
-    const { data: stmts } = await supabase.from("partner_statements").select("id, partner_id").order("created_at", { ascending: false });
-    const latest = new Map<string, string>();
-    for (const st of (stmts ?? []) as { id: string; partner_id: string | null }[])
-      if (st.partner_id && !latest.has(st.partner_id)) latest.set(st.partner_id, st.id);
-    if (latest.size) {
-      const { data: routes } = await supabase
-        .from("partner_statement_routes")
-        .select("statement_id, position, lines:partner_statement_lines(position, description, quantity)")
-        .in("statement_id", [...latest.values()])
-        .order("position");
-      type LabelRoute = { statement_id: string; lines: { position: number; description: string; quantity: unknown }[] };
-      for (const [partnerId, statementId] of latest) {
-        const lines = ((routes ?? []) as unknown as LabelRoute[])
-          .filter((r) => r.statement_id === statementId)
-          .flatMap((r) => r.lines.slice().sort((a, b) => a.position - b.position))
-          .map((l) => ({ description: l.description, quantity: l.quantity === null ? null : Number(l.quantity) }));
-        labels.set(partnerId, labelsOf(lines).rates);
-      }
-    }
+  const standard = new Map<string, StandardRate[]>();
+  for (const r of (ratesRes.error ? [] : (ratesRes.data ?? [])) as {
+    partner_id: string;
+    valid_from: string;
+    description: string;
+    rate: unknown;
+  }[]) {
+    if (!standard.has(r.partner_id)) standard.set(r.partner_id, []);
+    standard.get(r.partner_id)!.push({ line: lineKey(r.description), from: r.valid_from, rate: r.rate === null ? null : Number(r.rate) });
   }
-
-  const rateSets = new Map<string, RateSet[]>();
-  for (const r of (ratesRes.error ? [] : (ratesRes.data ?? [])) as unknown as Record<string, unknown>[]) {
-    const rates = emptyRates();
-    for (const k of RATES) rates[k] = r[RATE_COLUMN[k]] === null ? null : Number(r[RATE_COLUMN[k]]);
-    const id = r.partner_id as string;
-    if (!rateSets.has(id)) rateSets.set(id, []);
-    rateSets.get(id)!.push({ from: r.valid_from as string, rates });
+  const linesOf = new Map<string, string[]>();
+  for (const r of (linesRes.error ? [] : (linesRes.data ?? [])) as { partner_id: string; description: string }[]) {
+    const list = linesOf.get(r.partner_id) ?? [];
+    const k = lineKey(r.description);
+    if (k && !list.includes(k)) list.push(k);
+    linesOf.set(r.partner_id, list);
   }
 
   const partners: Partner[] = partnerRows.map((p) => {
@@ -158,8 +152,8 @@ export async function loadPartners(): Promise<PartnersData> {
       fillPct: fillPct ?? 0,
       contract: p.contract_renews_on ? t.contractRenews(f.date(p.contract_renews_on)) : t.noRenewal,
       raw: pickRaw(p, ["name", "mono", "account_manager", "contract_renews_on"]),
-      rateSets: rateSets.get(p.id) ?? [],
-      rateLabels: labels.get(p.id) ?? {},
+      standard: standard.get(p.id) ?? [],
+      lines: linesOf.get(p.id) ?? [],
     };
   });
 
@@ -193,6 +187,6 @@ export async function loadPartners(): Promise<PartnersData> {
     ],
     partners,
     depots,
-    rates: seeRates ? { canEdit: may(user, "invoicing", 2), ready: !ratesRes.error, today } : null,
+    rates: seeRates ? { canEdit: may(user, "invoicing", 2), ready: !ratesRes.error && !linesRes.error, today } : null,
   };
 }

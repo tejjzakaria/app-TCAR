@@ -85,7 +85,7 @@ const en = {
     toSet: (n: number) => `${n} to set`,
     checkThis: "Check this.",
     payFromRates:
-      "Set who drove each route: their pay follows from the route's stops and packages at the driver's own rates, or the partner's standard rates when the driver has none. Open View details to check a driver's work and pay.",
+      "Set who drove each route: their pay is a cut of each line on the route: quantity × the driver's rate for that line, or the partner's standard rate when the driver has none. Open View details to check a driver's work and pay.",
     unitsAndDrivers: (units: string) => `${capFirst(units)} and drivers`,
     saveDrivers: "Save drivers",
     colDriverPay: "Driver pay",
@@ -93,8 +93,7 @@ const en = {
     driverPayTile: "Driver pay, before deductions",
     checkedOf: (n: number, of: number) => `${n}/${of} checked`,
     noRates: "No rates",
-    noRatesTitle:
-      "This driver has no rates and the partner has no standard rates. Add them in View details, or set standard rates on the Partners page.",
+    noRatesTitle: "No line on this route has a rate for this driver. Add them in View details, or set standard rates on the Partners page.",
     checkedShort: "✓ Checked",
     viewDetails: "View details",
     viewDetailsFor: (name: string, code: string) => `View details of ${name} on ${code}`,
@@ -194,14 +193,14 @@ const en = {
     showAll: "Show all",
     showLess: "Show less",
     nothingToCheck: "Nothing to check",
-    nothingToCheckText: "The work matches the route import and every count has a rate.",
-    /** "12 delivery stops difference with the route import" */
-    diff: (n: string, what: string) => `${n} ${what} difference with the route import`,
+    nothingToCheckText: "The work matches the route import and every line counted has a rate.",
+    /** "12 Bezorging stop: difference with the route import" */
+    diff: (n: string, what: string) => `${what}: ${n} difference with the route import`,
     noRate: (what: string) => `No rate for ${what}`,
     noRates: (name: string, partner: string) =>
-      `${name} has no rates and ${partner} has no standard rates: add them under Rates, surcharges and deductions, or set standard rates on the Partners page.`,
+      `${name} has no rates for these lines and ${partner} has no standard rates: add them under Rates and deductions, or set standard rates on the Partners page.`,
     isEmployee: "Employee: paid through payroll, not by self-billing.",
-    nothingCounted: "No line on this statement counts as stops, packages or hours. Enter the work by hand.",
+    nothingCounted: "This driver's routes have no lines on the statement.",
     notReady: "Saving needs the latest database update.",
     checkWork: "Check work",
     colPart: "Component",
@@ -209,25 +208,19 @@ const en = {
     colImport: "Route import",
     colDiff: "Difference",
     pickRoute: "Pick one route above to change its counts.",
-    otherLines: "Other work lines",
-    otherLinesNone: "Every line on this route counts towards the driver's pay.",
-    otherLinesText: "On the statement, but not part of the driver's pay.",
-    colLine: "Line",
-    colQty: "Quantity",
-    colAmount: "Amount",
-    ratesTitle: "Rates, surcharges and deductions",
-    moreRates: (n: number) => `${n} more ${n === 1 ? "rate" : "rates"}`,
-    fewerRates: "Only the statement's rates",
+    ratesTitle: "Rates and deductions",
     rates: "Rates",
-    ratesNote: (source: "driver" | "partner" | null, from: string | null, month: string, partner: string) =>
-      source === "driver"
-        ? `The driver's rates from ${from}. A change here applies from ${month} on.`
-        : source === "partner"
-          ? `${partner} standard rates${from ? ` from ${from}` : ""}: the driver has none of their own. A change here gives the driver their own rates from ${month} on.`
-          : `No rates yet. Rates entered here apply from ${month} on.`,
-    surcharges: "Surcharges",
-    surchargesLabel: "Surcharges",
-    fromStatement: "Saturday and D12 from the statement",
+    ratesNote: (partner: string, month: string) =>
+      `What the driver gets per unit of each line on the ${partner} invoice. A rate changed here is the driver's own from ${month} on.`,
+    rateSource: {
+      own: "Driver's own rate",
+      general: "From the driver's rates",
+      standard: (partner: string) => `${partner} standard rate`,
+      none: "No rate yet",
+      changed: (month: string) => `Driver's own from ${month} once saved`,
+    },
+    /** "DPD pays € 0,80" */
+    partnerPrice: (partner: string, price: string) => `${partner} pays ${price}`,
     deductions: "Deductions",
     emptyIsAuto: "Leave a box empty to use the amount worked out.",
     fromVan: (plate: string) => `Van ${plate}`,
@@ -241,6 +234,11 @@ const en = {
     noRateShort: "no rate",
     driverPay: "Driver pay",
     toPay: "To pay excl. VAT",
+    /** With one of the driver's routes picked: "Pay for route 049". */
+    routePay: (code: string) => `Pay for route ${code}`,
+    routeShort: (code: string) => `Route ${code}`,
+    /** Below a route's pay: the whole statement, where the deductions come off once. */
+    allRoutesTogether: (n: number) => `All ${n} routes together`,
     viewCalc: "View calculation",
     hideCalc: "Hide calculation",
     prev: "Previous driver",
@@ -287,6 +285,7 @@ const en = {
       invalidValues: "Some values are not valid.",
       notFound: "Statement not found.",
       notOnStatement: "This driver drives none of these routes on the statement.",
+      noPartner: "Link this statement to a partner before setting the driver's rates.",
       couldNotSave: (msg: string) => `Could not save: ${msg}`,
     },
   },

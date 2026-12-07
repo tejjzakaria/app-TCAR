@@ -11,19 +11,19 @@ import { RATES } from "@/lib/driver-pay";
 import { getFormat, getT } from "@/lib/i18n/server";
 import type { Formatters } from "@/lib/i18n/format";
 import {
-  emptyRates,
-  labelsOf,
+  countsOf,
+  generalRateKey,
+  lineKey,
   OFF,
   RATE_COLUMN,
-  readLines,
   statementPay,
   withEntered,
+  type Counts,
+  type LineRates,
   type OffKey,
-  type Rates,
-  type Work,
 } from "@/lib/statement-pay";
 import { requireUser } from "@/lib/supabase/server";
-import type { CheckLine, CheckRoute, DriverCheckData } from "./types";
+import type { CheckRoute, DriverCheckData, LineRate } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -43,70 +43,81 @@ export function periodOf(s: { period_start: string | null; period_end: string | 
   return { start, end, monthStart: `${start.slice(0, 7)}-01` };
 }
 
-/** Where a driver's rates on a statement come from: their own, or the partner's standard rates. */
-export type RateSet = { rates: Rates; from: string; source: "driver" | "partner" };
-
-/** The newest row of each owner (the rows come newest first), read as rates. */
-function latestRates(rows: Record<string, unknown>[], owner: string, source: RateSet["source"]) {
-  const out = new Map<string, RateSet>();
-  for (const r of rows) {
-    const id = r[owner] as string;
-    if (out.has(id)) continue;
-    const rates = emptyRates();
-    for (const k of RATES) rates[k] = num(r[RATE_COLUMN[k]]);
-    out.set(id, { rates, from: r.valid_from as string, source });
-  }
-  return out;
-}
-
-const RATE_COLUMNS = RATES.map((k) => RATE_COLUMN[k]).join(", ");
-
 /**
- * A partner's standard rates that apply on a day: the latest set dated on or
- * before it. The first set also covers the months before it, so standard
- * rates set today pay statements already imported.
+ * Each driver's rate for each line of a partner's statement, in this order:
+ * - their own rate for that line on this partner's statements;
+ * - their general rates (per stop, per package, per hour) for a line that counts stops, packages or hours;
+ * - the partner's standard rate for that line.
+ * Each is the latest dated on or before the statement's last day; a partner's
+ * first standard rate for a line also covers the months before it.
+ * `ready` is false while the database has no line rates yet.
  */
-export async function partnerRatesFor(supabase: SupabaseClient, partnerId: string | null, until: string): Promise<RateSet | null> {
-  if (!partnerId) return null;
-  const { data, error } = await supabase
-    .from("partner_rates")
-    .select(`partner_id, valid_from, ${RATE_COLUMNS}`)
-    .eq("partner_id", partnerId)
-    .order("valid_from", { ascending: false });
-  if (error) {
-    if (missing(error.code)) return null;
-    throw new Error(error.message);
-  }
-  const rows = (data ?? []) as unknown as Record<string, unknown>[];
-  const row = rows.find((r) => (r.valid_from as string) <= until) ?? rows[rows.length - 1];
-  return row ? (latestRates([row], "partner_id", "partner").get(partnerId) ?? null) : null;
-}
-
-/**
- * Each driver's rates that apply on a statement: the latest set of their own
- * dated on or before its last day, else the partner's standard rates.
- */
-export async function ratesFor(
+export async function lineRatesFor(
   supabase: SupabaseClient,
-  driverIds: string[],
   partnerId: string | null,
+  driverIds: string[],
+  lines: string[],
   until: string,
-): Promise<Map<string, RateSet>> {
-  if (!driverIds.length) return new Map();
-  const [own, standard] = await Promise.all([
+): Promise<{ rates: Map<string, Record<string, LineRate>>; ready: boolean }> {
+  const out = new Map<string, Record<string, LineRate>>();
+  if (!driverIds.length) return { rates: out, ready: true };
+  const [lineRes, generalRes] = await Promise.all([
+    partnerId
+      ? supabase
+          .from("statement_rates")
+          .select("driver_id, valid_from, description, rate")
+          .eq("partner_id", partnerId)
+          .or(`driver_id.is.null,driver_id.in.(${driverIds.join(",")})`)
+          .order("valid_from", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
     supabase
       .from("driver_rates")
-      .select(`driver_id, valid_from, ${RATE_COLUMNS}`)
+      .select(`driver_id, valid_from, ${RATES.map((k) => RATE_COLUMN[k]).join(", ")}`)
       .in("driver_id", driverIds)
       .lte("valid_from", until)
       .order("valid_from", { ascending: false }),
-    partnerRatesFor(supabase, partnerId, until),
   ]);
-  if (own.error && !missing(own.error.code)) throw new Error(own.error.message);
-  const out = latestRates((own.data ?? []) as unknown as Record<string, unknown>[], "driver_id", "driver");
-  if (standard) for (const id of driverIds) if (!out.has(id)) out.set(id, standard);
-  return out;
+  if (lineRes.error && !missing(lineRes.error.code)) throw new Error(lineRes.error.message);
+  if (generalRes.error && !missing(generalRes.error.code)) throw new Error(generalRes.error.message);
+
+  type LineRow = { driver_id: string | null; valid_from: string; description: string; rate: unknown };
+  const standard = new Map<string, number | null>();
+  const own = new Map<string, number | null>(); // "driver|line"
+  const rows = (lineRes.error ? [] : (lineRes.data ?? [])) as LineRow[];
+  for (const r of rows) {
+    const key = lineKey(r.description);
+    if (r.driver_id === null) {
+      // Newest first: the first row on or before the day wins; until one is seen, the oldest so far stands in.
+      if (r.valid_from <= until) {
+        if (!standard.has(`=${key}`)) standard.set(`=${key}`, num(r.rate));
+      } else standard.set(`>${key}`, num(r.rate));
+    } else if (r.valid_from <= until && !own.has(`${r.driver_id}|${key}`)) own.set(`${r.driver_id}|${key}`, num(r.rate));
+  }
+  const general = new Map<string, Record<string, unknown>>();
+  for (const r of (generalRes.error ? [] : (generalRes.data ?? [])) as unknown as Record<string, unknown>[])
+    if (!general.has(r.driver_id as string)) general.set(r.driver_id as string, r);
+
+  for (const id of driverIds) {
+    const g = general.get(id);
+    const rates: Record<string, LineRate> = {};
+    for (const line of lines) {
+      if (own.has(`${id}|${line}`)) {
+        rates[line] = { rate: own.get(`${id}|${line}`)!, source: "own" };
+        continue;
+      }
+      const gk = generalRateKey(line);
+      const gr = g && gk ? num(g[RATE_COLUMN[gk]]) : null;
+      if (gr !== null) rates[line] = { rate: gr, source: "general" };
+      else if (standard.has(`=${line}`)) rates[line] = { rate: standard.get(`=${line}`)!, source: "standard" };
+      else if (standard.has(`>${line}`)) rates[line] = { rate: standard.get(`>${line}`)!, source: "standard" };
+      else rates[line] = { rate: null, source: null };
+    }
+    out.set(id, rates);
+  }
+  return { rates: out, ready: !lineRes.error };
 }
+
+const ratesOnly = (r: Record<string, LineRate>): LineRates => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.rate]));
 
 type LineRow = { position: number; description: string; quantity: unknown; unit_price: unknown; amount: unknown };
 export type RouteRow = {
@@ -141,21 +152,27 @@ async function readStatement(supabase: SupabaseClient, id: string) {
   return { data: second.data, ready: false };
 }
 
+const sortedLines = (r: RouteRow) => r.lines.slice().sort((a, b) => a.position - b.position);
+
 function toRoute(r: RouteRow): CheckRoute {
-  const lines: CheckLine[] = r.lines
-    .slice()
-    .sort((a, b) => a.position - b.position)
-    .map((l) => ({ description: l.description, quantity: num(l.quantity), unitPrice: num(l.unit_price), amount: Number(l.amount) }));
-  const { work, surcharges, other } = readLines(lines);
   return {
     id: r.id,
     code: r.code,
     label: r.label,
-    statement: work,
-    entered: (r.entered ?? null) as Partial<Work> | null,
-    surcharges,
-    other,
+    counts: countsOf(sortedLines(r).map((l) => ({ description: l.description, quantity: num(l.quantity) }))),
+    entered: (r.entered ?? null) as Counts | null,
   };
+}
+
+/** Each line's description once, in the order the routes give them. */
+function linesOf(routes: RouteRow[]) {
+  const out: string[] = [];
+  for (const r of routes.slice().sort((a, b) => a.position - b.position))
+    for (const l of sortedLines(r)) {
+      const k = lineKey(l.description);
+      if (k && !out.includes(k)) out.push(k);
+    }
+  return out;
 }
 
 /** The drivers set on a statement, in the order of their first route. */
@@ -190,9 +207,10 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
   const { start, end, monthStart } = periodOf(data);
   const partner = data.partner as unknown as { name: string } | null;
 
-  const [driversRes, rateMap, savedRes, vanRes, fuelRes, finesRes, clientsRes] = await Promise.all([
+  const lines = linesOf(mine);
+  const [driversRes, rateRes, savedRes, vanRes, fuelRes, finesRes, clientsRes] = await Promise.all([
     supabase.from("drivers").select("id, full_name, engagement, business:driver_business(company_name, pays_own_fuel)").in("id", order),
-    ratesFor(supabase, [driverId], data.partner_id, end),
+    lineRatesFor(supabase, data.partner_id, [driverId], lines, end),
     supabase.from("partner_statement_drivers").select("*").eq("statement_id", statementId).eq("driver_id", driverId).maybeSingle(),
     supabase
       .from("vehicle_assignments")
@@ -250,7 +268,12 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
   ];
 
   const savedOff = Object.fromEntries(OFF.map((k) => [k, s ? num(s[k]) : null])) as Record<OffKey, number | null>;
-  const rateSet = rateMap.get(driverId);
+  const prices: Record<string, number | null> = Object.fromEntries(lines.map((k) => [k, null]));
+  for (const r of mine)
+    for (const l of r.lines) {
+      const k = lineKey(l.description);
+      if (prices[k] === null && l.unit_price !== null) prices[k] = num(l.unit_price);
+    }
 
   return {
     statement: {
@@ -272,20 +295,11 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
     next: named(order[at + 1]),
     place: { n: at + 1, of: order.length },
     routes: mine.map(toRoute),
-    rates: rateSet?.rates ?? emptyRates(),
-    // Standard rates dated after the statement apply as the partner's first set: no date to show.
-    ratesFrom: rateSet && rateSet.from <= end ? rateSet.from : null,
-    ratesSource: rateSet?.source ?? null,
-    labels: labelsOf(
-      allRoutes
-        .slice()
-        .sort((a, b) => a.position - b.position)
-        .flatMap((r) => r.lines.slice().sort((a, b) => a.position - b.position))
-        .map((l) => ({ description: l.description, quantity: num(l.quantity) })),
-    ),
+    lines,
+    prices,
+    rates: rateRes.rates.get(driverId) ?? {},
     saved: {
       ...savedOff,
-      surcharges: s ? num(s.surcharges) : null,
       clientName: typeof s?.client_name === "string" ? s.client_name : null,
     },
     auto: {
@@ -300,14 +314,16 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
     },
     clientOptions,
     checked: typeof s?.checked_at === "string" ? `${f.date(amsterdamDay(s.checked_at))}, ${time(s.checked_at)}` : null,
-    ready: ready && savedOk,
+    // Own rates are saved per partner: a statement without one cannot hold them.
+    ready: ready && savedOk && rateRes.ready && data.partner_id !== null,
     canEdit: may(user, "invoicing", 2),
   };
 }
 
 /**
- * For the statement's table: what each route earns its driver (work × rates
- * + surcharges, before anything comes off) and which drivers were checked.
+ * For the statement's table: what each route earns its driver (each line's
+ * count × the driver's rate for it, before anything comes off), null where no
+ * line has a rate, and which drivers were checked.
  */
 export async function statementPays(
   supabase: SupabaseClient,
@@ -323,8 +339,8 @@ export async function statementPays(
 ): Promise<{ pay: Map<string, number | null>; checked: Set<string> }> {
   const ids = driversInOrder(routes);
   const { end } = periodOf(statement);
-  const [rateMap, checkedRes] = await Promise.all([
-    ratesFor(supabase, ids, statement.partner_id, end),
+  const [rateRes, checkedRes] = await Promise.all([
+    lineRatesFor(supabase, statement.partner_id, ids, linesOf(routes), end),
     ids.length
       ? supabase.from("partner_statement_drivers").select("driver_id").eq("statement_id", statement.id).not("checked_at", "is", null)
       : Promise.resolve({ data: [], error: null }),
@@ -333,13 +349,10 @@ export async function statementPays(
   const pay = new Map<string, number | null>();
   for (const r of routes) {
     if (!r.driver_id) continue;
-    const set = rateMap.get(r.driver_id);
-    if (!set) {
-      pay.set(r.id, null);
-      continue;
-    }
     const route = toRoute(r);
-    pay.set(r.id, statementPay(withEntered(route.statement, route.entered), set.rates, route.surcharges, zero).pay);
+    const rates = ratesOnly(rateRes.rates.get(r.driver_id) ?? {});
+    const result = statementPay(withEntered(route.counts, route.entered), rates, zero);
+    pay.set(r.id, result.rows.some((x) => x.rate !== null) ? result.pay : null);
   }
   const checked = new Set(checkedRes.error ? [] : ((checkedRes.data ?? []) as { driver_id: string }[]).map((x) => x.driver_id));
   return { pay, checked };

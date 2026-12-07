@@ -4,23 +4,25 @@
  * Phone: +31682057991
  */
 
-import type { Labels, Off, OffKey, Rates, Work } from "@/lib/statement-pay";
-
-export type CheckLine = { description: string; quantity: number | null; unitPrice: number | null; amount: number };
+import type { Counts, Off, OffKey } from "@/lib/statement-pay";
 
 export type CheckRoute = {
   id: string;
   code: string;
   label: string | null;
-  /** The work as the statement gives it (the route import). */
-  statement: Work;
+  /** How many of each line the statement gives (the route import), by description. */
+  counts: Counts;
   /** What was entered where it differs; null when nothing was. */
-  entered: Partial<Work> | null;
-  /** Saturday and D12 surcharges on the statement for this route. */
-  surcharges: number;
-  /** Lines that are neither work nor a driver's surcharge. */
-  other: CheckLine[];
+  entered: Counts | null;
 };
+
+/**
+ * Where a line's rate comes from: the driver's own rate for this partner's
+ * line, the driver's general rates (per stop, per package), or the partner's
+ * standard rate.
+ */
+export type RateSource = "own" | "general" | "standard";
+export type LineRate = { rate: number | null; source: RateSource | null };
 
 /** One driver's work and pay on one partner statement. */
 export type DriverCheckData = {
@@ -47,15 +49,14 @@ export type DriverCheckData = {
   /** Place among the statement's drivers, e.g. 3 of 9. */
   place: { n: number; of: number };
   routes: CheckRoute[];
-  rates: Rates;
-  /** The date the rates apply from; null when there are none. */
-  ratesFrom: string | null;
-  /** The driver's own rates, the partner's standard rates, or none. */
-  ratesSource: "driver" | "partner" | null;
-  /** The work and rates in the statement's own words, where it has them. */
-  labels: Labels;
+  /** The lines on the driver's routes, by description as the invoice words them, in its order. */
+  lines: string[];
+  /** The partner's price per unit of each line on this statement, where it gives one. */
+  prices: Record<string, number | null>;
+  /** The driver's rate for each line. */
+  rates: Record<string, LineRate>;
   /** Saved amounts; null means "work it out" (see auto). */
-  saved: Record<OffKey, number | null> & { surcharges: number | null; clientName: string | null };
+  saved: Record<OffKey, number | null> & { clientName: string | null };
   /** What the portal works out when nothing was saved. */
   auto: Off & { van: string | null; fillUps: number; charges: number };
   /** Client names used on this partner's invoices before. */

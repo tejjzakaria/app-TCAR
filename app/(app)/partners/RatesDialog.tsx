@@ -10,13 +10,11 @@ import { useEffect, useId, useRef, useState, useTransition, type CSSProperties }
 import { Icon } from "@/components/Icon";
 import { Select } from "@/components/Select";
 import { num as fmtNum, parseNum } from "@/lib/dates";
-import { RATES } from "@/lib/driver-pay";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
-import type { RateKey, Rates } from "@/lib/statement-pay";
 import { toast } from "@/lib/toast";
 import { savePartnerRates } from "./actions";
-import type { RateSet } from "./view";
+import type { StandardRate } from "./view";
 
 const COIN =
   "M12 2a10 10 0 100 20 10 10 0 000-20zM15 8.5c-.6-.9-1.7-1.5-3-1.5-2 0-3.5 1.6-3.5 5s1.5 5 3.5 5c1.3 0 2.4-.6 3-1.5M7 10.5h6M7 13.5h6";
@@ -37,22 +35,20 @@ function addMonth(first: string, n: number) {
 }
 
 /**
- * The set that applies in a month: the newest dated on or before it. Sets come
- * newest first, and the first set ever also covers the months before it.
+ * A line's standard rate in a month: the newest dated on or before it. Rates
+ * come newest first, and a line's first rate also covers the months before it.
  */
-export const setOn = (sets: RateSet[], month: string) => sets.find((s) => s.from <= month) ?? sets[sets.length - 1] ?? null;
-/** True for the partner's first set, which has no start for the months before it. */
-export const isFirstSet = (sets: RateSet[], set: RateSet | null) => set !== null && set === sets[sets.length - 1];
-
-const textsOf = (rates: Rates | undefined) =>
-  Object.fromEntries(RATES.map((k) => [k, show(rates?.[k] ?? null)])) as Record<RateKey, string>;
+export function rateOn(rates: StandardRate[], line: string, month: string): StandardRate | null {
+  const mine = rates.filter((r) => r.line === line);
+  return mine.find((r) => r.from <= month) ?? mine[mine.length - 1] ?? null;
+}
 
 type Props = {
   open: boolean;
   partner: { id: string; name: string };
-  sets: RateSet[];
-  /** The rates in the words of the partner's latest statement, where it has them. */
-  labels: Partial<Record<RateKey, string>>;
+  standard: StandardRate[];
+  /** The lines the partner's invoices have, by description, in their order. */
+  lines: string[];
   today: string;
   editable: boolean;
   /** Why the rates cannot be changed, when the database is not ready for them. */
@@ -60,8 +56,8 @@ type Props = {
   onClose: () => void;
 };
 
-/** A partner's standard driver rates: see them, or set them from a month on. */
-export function RatesDialog({ open, partner, sets, labels, today, editable, note, onClose }: Props) {
+/** A partner's standard driver rate for each line of its invoices: see them, or set them from a month on. */
+export function RatesDialog({ open, partner, standard, lines, today, editable, note, onClose }: Props) {
   const t = useT("partners").rates;
   const f = useFormat();
   const router = useRouter();
@@ -69,10 +65,13 @@ export function RatesDialog({ open, partner, sets, labels, today, editable, note
   const titleId = useId();
   const [saving, startSave] = useTransition();
 
+  // Every line the invoices have, then any with a rate but no longer on an invoice.
+  const all = [...lines, ...standard.map((r) => r.line).filter((l, i, a) => !lines.includes(l) && a.indexOf(l) === i)];
+  const textsFor = (month: string) => Object.fromEntries(all.map((l) => [l, show(rateOn(standard, l, month)?.rate ?? null)]));
+
   const thisMonth = `${today.slice(0, 7)}-01`;
   const [month, setMonth] = useState(thisMonth);
-  const [texts, setTexts] = useState(() => textsOf(setOn(sets, thisMonth)?.rates));
-  const [touched, setTouched] = useState(false);
+  const [texts, setTexts] = useState<Record<string, string>>(() => textsFor(thisMonth));
 
   useEffect(() => {
     const d = ref.current;
@@ -87,25 +86,23 @@ export function RatesDialog({ open, partner, sets, labels, today, editable, note
     setWasOpen(open);
     if (open) {
       setMonth(thisMonth);
-      setTexts(textsOf(setOn(sets, thisMonth)?.rates));
-      setTouched(false);
+      setTexts(textsFor(thisMonth));
     }
   }
 
-  const values = Object.fromEntries(RATES.map((k) => [k, read(texts[k])])) as Record<RateKey, number | null>;
-  const invalid = RATES.some((k) => Number.isNaN(values[k]));
-  const applying = setOn(sets, month);
-  // The rates the partner's statements have lines for come first, in their words.
-  const named = RATES.filter((k) => labels[k]);
-  const others = RATES.filter((k) => !labels[k]);
+  const base = textsFor(month);
+  const values = Object.fromEntries(all.map((l) => [l, read(texts[l] ?? "")]));
+  const invalid = all.some((l) => Number.isNaN(values[l]));
+  const changed = all.filter((l) => (texts[l] ?? "") !== base[l]);
 
   // A year back to three months ahead.
   const months = Array.from({ length: 16 }, (_, i) => addMonth(thisMonth, 3 - i));
 
   function pickMonth(m: string) {
     setMonth(m);
-    // Untouched boxes follow the month picked.
-    if (!touched) setTexts(textsOf(setOn(sets, m)?.rates));
+    // Lines not changed yet follow the month picked.
+    const next = textsFor(m);
+    setTexts((x) => Object.fromEntries(all.map((l) => [l, (x[l] ?? "") !== base[l] ? x[l] : next[l]])));
   }
 
   function save() {
@@ -114,7 +111,11 @@ export function RatesDialog({ open, partner, sets, labels, today, editable, note
       return;
     }
     startSave(async () => {
-      const res = await savePartnerRates({ partnerId: partner.id, validFrom: month, rates: values });
+      const res = await savePartnerRates({
+        partnerId: partner.id,
+        validFrom: month,
+        rates: changed.map((l) => ({ line: l, rate: values[l] })),
+      });
       if (!res.ok) {
         toast({ text: res.error, tone: "crit" });
         return;
@@ -146,7 +147,7 @@ export function RatesDialog({ open, partner, sets, labels, today, editable, note
         if (e.target === e.currentTarget) onClose();
       }}
       style={{
-        width: "min(560px, calc(100vw - 32px))",
+        width: "min(640px, calc(100vw - 32px))",
         margin: "auto",
         padding: 0,
         border: "1px solid var(--glass-line)",
@@ -157,7 +158,7 @@ export function RatesDialog({ open, partner, sets, labels, today, editable, note
         font: `400 14px ${F.body}`,
       }}
     >
-      <div style={{ padding: "24px 24px 18px", display: "grid", gap: 16 }}>
+      <div style={{ padding: "24px 24px 18px", display: "grid", gap: 16, maxHeight: "calc(100vh - 160px)", overflowY: "auto" }}>
         <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
           <span
             aria-hidden="true"
@@ -195,68 +196,60 @@ export function RatesDialog({ open, partner, sets, labels, today, editable, note
               options={months.map((m) => ({ value: m, label: f.month(m.slice(0, 7)) }))}
             />
           </div>
-          <span style={{ fontSize: 12, color: "var(--muted)", paddingBottom: 10 }}>
-            {applying
-              ? isFirstSet(sets, applying)
-                ? t.firstSet(f.date(applying.from))
-                : `${t.title} ${t.from(f.date(applying.from))}. ${t.validFromNote}`
-              : `${t.none}. ${t.firstNote}`}
-          </span>
+          <span style={{ fontSize: 12, color: "var(--muted)", paddingBottom: 6 }}>{t.validFromNote}</span>
         </div>
 
-        {[named, others].map((keys, i) =>
-          keys.length ? (
-            <div key={i} style={{ display: "grid", gap: 8 }}>
-              {i === 1 && named.length > 0 && <b style={{ fontSize: 13 }}>{t.otherRates}</b>}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
-                {keys.map((k) => {
-                  const bad = Number.isNaN(values[k]);
-                  return (
-                    <label key={k} style={{ display: "grid", gap: 4 }}>
-                      <span style={{ fontSize: 12, color: "var(--text2)" }}>{labels[k] ?? t.fields[k]}</span>
-                      <span style={{ position: "relative", display: "block" }}>
-                        <span
-                          style={{
-                            position: "absolute",
-                            left: 12,
-                            top: "50%",
-                            transform: "translateY(-50%)",
-                            fontSize: 13,
-                            color: "var(--muted)",
-                          }}
-                        >
-                          €
-                        </span>
-                        <input
-                          className="fld"
-                          aria-label={labels[k] ?? t.fields[k]}
-                          inputMode="decimal"
-                          readOnly={!editable}
-                          aria-invalid={bad || undefined}
-                          value={texts[k]}
-                          placeholder="—"
-                          onChange={(e) => {
-                            setTouched(true);
-                            setTexts((x) => ({ ...x, [k]: e.target.value }));
-                          }}
-                          style={{
-                            height: 40,
-                            width: "100%",
-                            textAlign: "right",
-                            fontVariantNumeric: "tabular-nums",
-                            paddingLeft: 26,
-                            borderColor: bad ? "var(--err)" : undefined,
-                            color: bad ? "var(--crit)" : undefined,
-                            background: editable ? undefined : "transparent",
-                          }}
-                        />
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null,
+        {all.length === 0 ? (
+          note ? null : (
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{t.noLines}</p>
+          )
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 12 }}>
+            {all.map((l) => {
+              const bad = Number.isNaN(values[l]);
+              const from = rateOn(standard, l, month);
+              return (
+                <label key={l} style={{ display: "grid", gap: 4, alignContent: "start" }}>
+                  <span style={{ fontSize: 12, color: "var(--text2)" }}>{l}</span>
+                  <span style={{ position: "relative", display: "block" }}>
+                    <span
+                      style={{
+                        position: "absolute",
+                        left: 12,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        fontSize: 13,
+                        color: "var(--muted)",
+                      }}
+                    >
+                      €
+                    </span>
+                    <input
+                      className="fld"
+                      aria-label={l}
+                      inputMode="decimal"
+                      readOnly={!editable}
+                      aria-invalid={bad || undefined}
+                      value={texts[l] ?? ""}
+                      placeholder="—"
+                      onChange={(e) => setTexts((x) => ({ ...x, [l]: e.target.value }))}
+                      style={{
+                        height: 40,
+                        width: "100%",
+                        textAlign: "right",
+                        fontVariantNumeric: "tabular-nums",
+                        paddingLeft: 26,
+                        borderColor: bad ? "var(--err)" : undefined,
+                        color: bad ? "var(--crit)" : undefined,
+                        background: editable ? undefined : "transparent",
+                      }}
+                    />
+                  </span>
+                  {from && from.from <= month && <span style={{ fontSize: 11, color: "var(--muted)" }}>{t.from(f.date(from.from))}</span>}
+                </label>
+              );
+            })}
+          </div>
         )}
       </div>
 
@@ -274,14 +267,14 @@ export function RatesDialog({ open, partner, sets, labels, today, editable, note
             type="button"
             className="btnl"
             onClick={save}
-            disabled={saving || invalid}
+            disabled={saving || invalid || changed.length === 0}
             style={{
               ...btn,
               border: 0,
               background: "var(--btn)",
               color: "#FFFFFF",
-              opacity: saving || invalid ? 0.5 : 1,
-              cursor: saving || invalid ? "default" : "pointer",
+              opacity: saving || invalid || changed.length === 0 ? 0.5 : 1,
+              cursor: saving || invalid || changed.length === 0 ? "default" : "pointer",
             }}
           >
             {t.save}

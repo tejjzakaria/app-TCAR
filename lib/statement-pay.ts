@@ -4,10 +4,11 @@
  * Phone: +31682057991
  */
 
-// A driver's pay on a partner statement: the routes' lines are read as work
-// (stops, packages, hours) and surcharges, and the work is paid at the
-// driver's own rates, the way lib/driver-pay.ts pays a month. Shared by the
-// server and the page, so it imports nothing but that file.
+// A driver's pay on a partner statement: a cut of each line of the partner's
+// invoice, quantity × the driver's rate for that line ("Bezorging stop",
+// "NSK pakket", "Toeslag zaterdag"), less what comes off. Lines are known by
+// their description, exactly as the invoice words them. Shared by the server
+// and the page, so it imports nothing but lib/driver-pay.ts.
 
 import { COUNTS, RATES } from "./driver-pay";
 
@@ -58,7 +59,6 @@ export type PayLine = { description: string; quantity: number | null; amount: nu
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
-export const emptyWork = (): Work => Object.fromEntries(WORK.map((k) => [k, 0])) as Work;
 export const emptyRates = (): Rates => Object.fromEntries(RATES.map((k) => [k, null])) as Rates;
 
 /**
@@ -89,57 +89,34 @@ export function kindOfLine(description: string, quantity: number | null): LineKi
   return null;
 }
 
-/** A route's lines as work, surcharges and the lines left over. */
-export function readLines<L extends PayLine>(lines: L[]): { work: Work; surcharges: number; other: L[] } {
-  const work = emptyWork();
-  let surcharges = 0;
-  const other: L[] = [];
-  for (const l of lines) {
-    const kind = kindOfLine(l.description, l.quantity);
-    if (kind === "surcharge") surcharges += l.amount;
-    else if (kind) work[kind] += l.quantity ?? 0;
-    else other.push(l);
-  }
-  for (const k of WORK) work[k] = round3(work[k]);
-  return { work, surcharges: round2(surcharges), other };
+/** The rate in a driver's general rates (from the Betalingen import) that pays a line, by what it counts. */
+export function generalRateKey(description: string): RateKey | null {
+  const kind = kindOfLine(description, 1);
+  return kind && kind !== "surcharge" ? RATE_OF[kind] : null;
 }
 
-/** The partner's own words for the work and the rates that pay it. */
-export type Labels = { work: Partial<Record<WorkKey, string>>; rates: Partial<Record<RateKey, string>> };
+/** A line's description as the key for its count and rate: trimmed, single spaces. */
+export const lineKey = (description: string) => description.trim().replace(/\s+/g, " ");
 
-/**
- * Labels in the statement's own words: each kind of work is named as its
- * lines are ("Bezorging stop", "Normaal pakket"), and each rate as the work
- * it pays. Kinds with several wordings list them all: "Stops delivered / Pickup stops".
- */
-export function labelsOf(lines: { description: string; quantity: number | null }[]): Labels {
-  const words = new Map<WorkKey, string[]>();
+/** How many of each line, by description, in the order the lines appear. */
+export type Counts = Record<string, number>;
+
+/** A route's lines as counts. A line without a quantity counts once. */
+export function countsOf(lines: { description: string; quantity: number | null }[]): Counts {
+  const out: Counts = {};
   for (const l of lines) {
-    const kind = kindOfLine(l.description, l.quantity);
-    if (!kind || kind === "surcharge") continue;
-    const d = l.description.trim().replace(/\s+/g, " ");
-    const list = words.get(kind) ?? [];
-    if (d && !list.includes(d)) list.push(d);
-    words.set(kind, list);
+    const k = lineKey(l.description);
+    if (!k) continue;
+    out[k] = round3((out[k] ?? 0) + (l.quantity ?? 1));
   }
-  const work: Labels["work"] = {};
-  const byRate: Partial<Record<RateKey, string[]>> = {};
-  for (const k of WORK) {
-    const list = words.get(k);
-    if (!list?.length) continue;
-    work[k] = list.join(" / ");
-    byRate[RATE_OF[k]] = [...(byRate[RATE_OF[k]] ?? []), ...list];
-  }
-  const rates: Labels["rates"] = {};
-  for (const [k, list] of Object.entries(byRate) as [RateKey, string[]][]) rates[k] = [...new Set(list)].join(" / ");
-  return { work, rates };
+  return out;
 }
 
-/** The statement's work with what was entered for the route laid over it. */
-export function withEntered(work: Work, entered: Partial<Record<string, unknown>> | null | undefined): Work {
-  const out = { ...work };
+/** The statement's counts with what was entered for the route laid over them. */
+export function withEntered(counts: Counts, entered: Record<string, unknown> | null | undefined): Counts {
+  const out = { ...counts };
   if (!entered) return out;
-  for (const k of WORK) {
+  for (const k of Object.keys(out)) {
     const v = entered[k];
     if (typeof v === "number" && Number.isFinite(v) && v >= 0) out[k] = v;
   }
@@ -147,45 +124,42 @@ export function withEntered(work: Work, entered: Partial<Record<string, unknown>
 }
 
 /** Only the counts that differ from the statement, for storing; null when none do. */
-export function enteredDiff(statement: Work, entered: Work): Partial<Work> | null {
-  const out: Partial<Work> = {};
-  for (const k of WORK) if (Math.abs(entered[k] - statement[k]) > 1e-9) out[k] = entered[k];
+export function enteredDiff(statement: Counts, entered: Counts): Counts | null {
+  const out: Counts = {};
+  for (const k of Object.keys(statement)) if (Math.abs((entered[k] ?? 0) - statement[k]) > 1e-9) out[k] = entered[k] ?? 0;
   return Object.keys(out).length ? out : null;
 }
 
-export function addWork(list: Work[]): Work {
-  const out = emptyWork();
-  for (const w of list) for (const k of WORK) out[k] += w[k];
-  for (const k of WORK) out[k] = round3(out[k]);
+/** Counts added up, in the order each line first appears. */
+export function addCounts(list: Counts[]): Counts {
+  const out: Counts = {};
+  for (const c of list) for (const [k, v] of Object.entries(c)) out[k] = round3((out[k] ?? 0) + v);
   return out;
 }
 
-export type PayRow = { key: WorkKey; count: number; rate: number | null; amount: number };
+/** The driver's rate per line, by description. Null: nothing for that line. */
+export type LineRates = Record<string, number | null>;
 
-/** One row per kind of work done: count × rate. A missing rate pays nothing. */
-export function payRows(work: Work, rates: Rates): PayRow[] {
-  return WORK.filter((k) => work[k] !== 0).map((k) => {
-    const rate = rates[RATE_OF[k]];
-    return { key: k, count: work[k], rate, amount: rate === null ? 0 : round2(work[k] * rate) };
-  });
-}
+export type PayRow = { key: string; count: number; rate: number | null; amount: number };
 
 export type StatementPay = {
   rows: PayRow[];
   /** Counts × rates. */
-  work: number;
-  surcharges: number;
-  /** Work plus surcharges. */
   pay: number;
   off: number;
   /** Pay minus what comes off, excl. VAT. */
   toPay: number;
 };
 
-export function statementPay(work: Work, rates: Rates, surcharges: number, off: Off): StatementPay {
-  const rows = payRows(work, rates);
-  const earned = round2(rows.reduce((s, r) => s + r.amount, 0));
-  const pay = round2(earned + surcharges);
+/** One row per line counted: count × rate; a line without a rate pays nothing. */
+export function statementPay(counts: Counts, rates: LineRates, off: Off): StatementPay {
+  const rows = Object.entries(counts)
+    .filter(([, n]) => n !== 0)
+    .map(([key, count]) => {
+      const rate = rates[key] ?? null;
+      return { key, count, rate, amount: rate === null ? 0 : round2(count * rate) };
+    });
+  const pay = round2(rows.reduce((s, r) => s + r.amount, 0));
   const offTotal = round2(OFF.reduce((s, k) => s + off[k], 0));
-  return { rows, work: earned, surcharges: round2(surcharges), pay, off: offTotal, toPay: round2(pay - offTotal) };
+  return { rows, pay, off: offTotal, toPay: round2(pay - offTotal) };
 }

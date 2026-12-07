@@ -19,10 +19,8 @@ import { useRowKit } from "@/components/table/useRowKit";
 import type { FieldValue } from "@/lib/tables/types";
 import { F } from "@/lib/fonts";
 import { eur } from "@/lib/dates";
-import { RATES } from "@/lib/driver-pay";
-import { useFormat, useT } from "@/lib/i18n/client";
-import type { RateKey, Rates } from "@/lib/statement-pay";
-import { isFirstSet, RatesDialog, setOn } from "./RatesDialog";
+import { useT } from "@/lib/i18n/client";
+import { RatesDialog, rateOn } from "./RatesDialog";
 import styles from "./styles.module.css";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -44,14 +42,14 @@ export type Partner = {
   contract: string;
   /** Stored values of the editable fields (registry "partners"). */
   raw: Record<string, FieldValue>;
-  /** Standard driver rates, newest first. */
-  rateSets: RateSet[];
-  /** The rates in the words of the partner's latest statement, where it has them. */
-  rateLabels: Partial<Record<RateKey, string>>;
+  /** Standard driver rates per invoice line, newest first. */
+  standard: StandardRate[];
+  /** The lines this partner's invoices have, by description, in their order. */
+  lines: string[];
 };
 
-/** A partner's standard driver rates from a month on. */
-export type RateSet = { from: string; rates: Rates };
+/** A partner's standard driver rate for one invoice line, from a month on. Null: nothing for that line. */
+export type StandardRate = { line: string; from: string; rate: number | null };
 
 export type ReqKey = "ok" | "urgent" | "warn" | "open";
 const REQ: Record<ReqKey, { bg: string; fg: string; icon: string }> = {
@@ -115,7 +113,6 @@ const rateText = (v: number) => eur(v, Math.abs(v * 100 - Math.round(v * 100)) >
 
 export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
   const t = useT("partners");
-  const f = useFormat();
   const [ratesOf, setRatesOf] = useState<Partner | null>(null);
   const page = useT("pages").app.partners;
   const partnerKit = useRowKit<Partner>({ table: "partners", id: (p) => p.id, name: (p) => p.name, values: (p) => p.raw });
@@ -249,14 +246,13 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
 
             {rates &&
               (() => {
-                const set = setOn(p.rateSets, `${rates.today.slice(0, 7)}-01`);
-                // In the words of the partner's statements when it has them, and then only those rates.
-                const named = RATES.some((k) => p.rateLabels[k]);
-                const parts = set
-                  ? RATES.filter((k) => set.rates[k] !== null && (!named || p.rateLabels[k])).map(
-                      (k) => `${rateText(set.rates[k] as number)} / ${p.rateLabels[k] ?? t.rates.short[k]}`,
-                    )
-                  : [];
+                // The rates that apply this month, for the lines the partner's invoices have, in their order.
+                const month = `${rates.today.slice(0, 7)}-01`;
+                const lines = [...p.lines, ...p.standard.map((x) => x.line).filter((l) => !p.lines.includes(l))];
+                const parts = lines
+                  .map((l) => [l, rateOn(p.standard, l, month)?.rate ?? null] as const)
+                  .filter(([, r]) => r !== null)
+                  .map(([l, r]) => `${rateText(r as number)} / ${l}`);
                 return (
                   <div
                     style={{
@@ -271,10 +267,7 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                        {t.rates.title}
-                        {set && !isFirstSet(p.rateSets, set) ? ` · ${t.rates.from(f.date(set.from))}` : ""}
-                      </div>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.rates.title}</div>
                       <div
                         style={{ marginTop: 2, color: parts.length ? "var(--text)" : "var(--muted)", fontVariantNumeric: "tabular-nums" }}
                       >
@@ -486,8 +479,8 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
         <RatesDialog
           open={ratesOf !== null}
           partner={ratesOf ?? { id: "", name: "" }}
-          sets={ratesOf?.rateSets ?? []}
-          labels={ratesOf?.rateLabels ?? {}}
+          standard={ratesOf?.standard ?? []}
+          lines={ratesOf?.lines ?? []}
           today={rates.today}
           editable={rates.canEdit && rates.ready}
           note={rates.ready ? undefined : t.rates.notReady}
