@@ -160,6 +160,21 @@ const en = {
     leaveSub: "Holiday, ATV or unpaid",
   },
 
+  /** The first screen while documents the office asked for are not sent yet. */
+  start: {
+    pageTitle: "Your documents",
+    kicker: "BEFORE YOU START",
+    /** "Welcome, Sara" */
+    title: (name: string) => `Welcome, ${name}`,
+    body: "Send a photo of these documents first. The office checks them. Then the app opens.",
+    /** "1 of 3 sent" */
+    progress: (done: number, total: number) => `${done} of ${total} sent`,
+    toSend: "Take photo",
+    sent: "Sent",
+    help: "Questions?",
+    helpBody: (office: string) => `Message or call the ${office} office.`,
+  },
+
   /** A colleague asks the driver to take their shift (on Today and Shifts). */
   swapAsk: {
     /** "Ahmed T. asks you to take a shift" */

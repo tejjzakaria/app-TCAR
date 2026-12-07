@@ -260,6 +260,14 @@ Part 2 (migration `20261207150000_driver_portal_links_2`):
 | Migration `20261207220000_driver_leave_swaps` | ✅ 2026-12-07 | ✅ 2026-12-07 |
 | Edge Function `push-send` with `leave_decided`, `swap_request`, `swap_update` | ✅ 2026-12-07 | ✅ 2026-12-07 |
 
+### Documents at first sign-in
+
+When the office makes or changes a driver's login (profile → Driver app), it can tick documents the driver must send first. The ticks are stored on `driver_logins.docs_asked`, each with when it was asked, and saved with `driver_login_docs()`. Until each one was sent (`driver_docs_due()`), every app page sends the driver to `/driver/start`, which shows only the upload screen. A photo waiting for review counts as sent. The office checks the photos in the usual Documents review. A later rejection does not lock the app again; unticking a document and ticking it again asks for it again.
+
+| | Staging | Production |
+| --- | --- | --- |
+| Migration `20261208230000_driver_login_docs` | ✅ 2026-12-07 | ✅ 2026-12-07 |
+
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
 - A trigger on `team_members` refuses a team member whose email belongs to a driver login.

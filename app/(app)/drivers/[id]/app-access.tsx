@@ -8,13 +8,20 @@
 import { useState, useTransition, type CSSProperties } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { todayIso } from "@/lib/dates";
+import { DOC_TYPES } from "@/lib/documents";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { toast } from "@/lib/toast";
 import { driverAppAccess } from "../actions";
 
 /** The driver's app access: null when they have no login yet. */
-/** `lastSignInAt` is when they last opened the app (else last signed in). */
-export type AppAccessState = { invitedAt: string; email: string | null; lastSignInAt: string | null } | null;
+/**
+ * `lastSignInAt` is when they last opened the app (else last signed in).
+ * `docsAsked`: the documents to send before the app opens; `docsDue`: those not sent yet.
+ */
+export type AppAccessState = { invitedAt: string; email: string | null; lastSignInAt: string | null; docsAsked: string[]; docsDue: string[] } | null;
+
+/** The documents a login can ask for (badges need a partner). */
+const ASKABLE = DOC_TYPES.filter((d) => d !== "Partner badge");
 
 const PHONE_ICON = "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2";
 
@@ -58,6 +65,7 @@ export function AppAccess({
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [docs, setDocs] = useState<string[]>([]);
   const [pending, start] = useTransition();
 
   const active = employment === "Onboarding" || employment === "Active";
@@ -65,15 +73,19 @@ export function AppAccess({
   // An email login to change; an older phone-only login has no password yet, so it needs one like a new login.
   const hasLogin = Boolean(app?.email);
   const cleanEmail = email.trim().toLowerCase();
+  // An existing login whose email and password stay: only the documents change.
+  const sameLogin = hasLogin && password === "" && cleanEmail === app?.email;
+  const docsChanged = [...docs].sort().join("|") !== [...(app?.docsAsked ?? [])].sort().join("|");
   const ready =
     EMAIL.test(cleanEmail) &&
     (hasLogin ? password === "" || password.length >= 8 : password.length >= 8) &&
     password.length <= 72 &&
-    (!hasLogin || password !== "" || cleanEmail !== app?.email);
+    (!sameLogin || docsChanged);
 
   const openDialog = () => {
     setEmail(app?.email ?? workEmail ?? "");
     setPassword(app?.email ? "" : generatePassword());
+    setDocs(app?.docsAsked ?? []);
     setOpen(true);
   };
 
@@ -85,9 +97,10 @@ export function AppAccess({
   const save = () =>
     start(async () => {
       const login = { email: cleanEmail, password };
-      const res = await driverAppAccess(driverId, "save", login);
+      const res = await driverAppAccess(driverId, "save", login, { types: docs, keepLogin: sameLogin });
       if (!res.ok) return void toast({ text: res.error, tone: "crit" });
       close();
+      if (sameLogin) return void toast({ text: t.docsSaved });
       const text = t.shareText(res.url ?? "", login.email, login.password);
       toast({
         text: t.saved,
@@ -174,6 +187,39 @@ export function AppAccess({
             </span>
             <span style={hintStyle}>{hasLogin ? t.keepPassword : t.passwordHint}</span>
           </label>
+
+          <fieldset style={{ margin: 0, padding: 0, border: 0, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+            <legend style={{ padding: 0, marginBottom: 6, color: "var(--text)", fontWeight: 600 }}>{t.docs}</legend>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: "6px 12px" }}>
+              {ASKABLE.map((d) => {
+                const on = docs.includes(d);
+                const due = on && (app?.docsDue ?? []).includes(d);
+                return (
+                  <label key={d} style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 32, cursor: editable ? "pointer" : "default" }}>
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      disabled={!editable}
+                      onChange={(e) => setDocs((cur) => (e.target.checked ? [...cur, d] : cur.filter((x) => x !== d)))}
+                      style={{ width: 16, height: 16, accentColor: "var(--green)" }}
+                    />
+                    <span style={{ color: "var(--text)" }}>{d}</span>
+                    {on && (app?.docsAsked ?? []).includes(d) && (
+                      <span aria-hidden="true" style={{ fontSize: 12, color: due ? "var(--warn)" : "var(--ok)", fontWeight: 700 }}>
+                        {due ? "•" : "✓"}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+            <span style={hintStyle}>{t.docsHint}</span>
+            {(app?.docsAsked.length ?? 0) > 0 && (
+              <span style={{ fontSize: 13, fontWeight: 600, color: app?.docsDue.length ? "var(--warn)" : "var(--ok)" }}>
+                {app?.docsDue.length ? t.docsDue(app.docsDue.join(", ")) : t.docsDone}
+              </span>
+            )}
+          </fieldset>
 
           {app && canInvite && (
             <button

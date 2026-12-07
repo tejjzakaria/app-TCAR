@@ -126,6 +126,10 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     .rpc("driver_app_status", { driver: id })
     .maybeSingle<{ invited_at: string; email: string | null; last_sign_in_at: string | null; last_seen_at: string | null }>();
 
+  // The documents the login asks for before the app opens, and those not sent yet.
+  // A database without the function (migration 20261208230000) shows no list.
+  const docsQ = supabase.rpc("driver_login_docs_state", { driver: id });
+
   // What can be handed over from the profile: vans and fuel cards, for those who may change the fleet.
   const mayFleet = may(user, "fleet", 2);
   const VAN_SELECT = "id, plate, make, model, status, assignments:vehicle_assignments(starts_on, ends_on, driver:drivers(full_name))";
@@ -171,8 +175,9 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     .eq("driver_id", id)
     .order("starts_on", { ascending: false });
 
-  const [driverRes, vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes, appRes, notesRes] =
-    await Promise.all([driverQ, vehiclesQ, cardsQ, shiftsQ, contractsQ, housingQ, chargesQ, leaveQ, privateQ, appQ, notesQ]);
+  const [driverRes, vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes, appRes, notesRes, docsRes] =
+    await Promise.all([driverQ, vehiclesQ, cardsQ, shiftsQ, contractsQ, housingQ, chargesQ, leaveQ, privateQ, appQ, notesQ, docsQ]);
+  const loginDocs = (docsRes.error ? null : docsRes.data) as { asked: string[]; due: string[] } | null;
   if (driverRes.error) throw new Error(t.loadFailed(driverRes.error.message));
   const r = driverRes.data as unknown as Record<string, unknown> | null;
   if (!r) notFound();
@@ -725,7 +730,15 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     canResolveFlags: may(user, "drivers", 3),
     canEditDrivers: may(user, "drivers", 2),
     pick,
-    app: appRes.data ? { invitedAt: appRes.data.invited_at, email: appRes.data.email, lastSignInAt: appRes.data.last_seen_at ?? appRes.data.last_sign_in_at } : null,
+    app: appRes.data
+      ? {
+          invitedAt: appRes.data.invited_at,
+          email: appRes.data.email,
+          lastSignInAt: appRes.data.last_seen_at ?? appRes.data.last_sign_in_at,
+          docsAsked: loginDocs?.asked ?? [],
+          docsDue: loginDocs?.due ?? [],
+        }
+      : null,
     today,
   };
 }

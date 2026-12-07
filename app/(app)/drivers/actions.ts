@@ -9,6 +9,7 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { decryptPii, encryptPii, last4 } from "@/lib/crypto/pii";
+import { DOC_TYPES } from "@/lib/documents";
 import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
 import { isIban } from "@/lib/validate";
@@ -95,6 +96,9 @@ export async function resolveFlag(flagId: string): Promise<FlagResult> {
 
 export type AppAccessResult = { ok: true; url: string | null } | { ok: false; error: string };
 
+/** The documents a login can ask for (badges need a partner). */
+const ASKABLE = new Set<string>(DOC_TYPES.filter((d) => d !== "Partner badge"));
+
 /** This site's driver app address, for the office to pass on with the login. */
 async function driverAppUrl(): Promise<string | null> {
   const h = await headers();
@@ -116,6 +120,8 @@ export async function driverAppAccess(
   driverId: string,
   action: "save" | "revoke",
   login?: { email: string; password: string },
+  /** For "save": the documents to send before the app opens. `keepLogin` saves only these. */
+  docs?: { types: string[]; keepLogin?: boolean },
 ): Promise<AppAccessResult> {
   const [{ supabase, allowed }, { app: t }] = await Promise.all([requireAccess("drivers", 2), getT("driver")]);
   if (!allowed) return { ok: false, error: t.errors.denied };
@@ -123,6 +129,13 @@ export async function driverAppAccess(
     return { ok: false, error: t.errors.unknown };
   const email = typeof login?.email === "string" ? login.email.trim().toLowerCase() : "";
   const password = typeof login?.password === "string" ? login.password : "";
+  const docTypes = Array.isArray(docs?.types) ? docs.types.filter((d): d is string => typeof d === "string" && ASKABLE.has(d)) : null;
+  if (action === "save" && docs?.keepLogin === true && docTypes) {
+    const { error } = await supabase.rpc("driver_login_docs", { driver: driverId, docs: docTypes });
+    if (error) return { ok: false, error: error.code === "42501" ? t.errors.denied : t.errors.unknown };
+    refresh();
+    return { ok: true, url: null };
+  }
   if (action === "save") {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: t.errors.email };
     if (password && (password.length < 8 || password.length > 72)) return { ok: false, error: t.errors.weak };
@@ -149,6 +162,11 @@ export async function driverAppAccess(
       if (typeof body?.error === "string") return { ok: false, error: body.error };
     }
     return { ok: false, error: t.errors.unreachable };
+  }
+  // The login exists now: set the documents it asks for.
+  if (action === "save" && docTypes) {
+    const { error: docErr } = await supabase.rpc("driver_login_docs", { driver: driverId, docs: docTypes });
+    if (docErr) return { ok: false, error: docErr.code === "42501" ? t.errors.denied : t.errors.unknown };
   }
   refresh();
   return { ok: true, url: await driverAppUrl() };

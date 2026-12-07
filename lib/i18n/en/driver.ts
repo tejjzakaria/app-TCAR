@@ -468,6 +468,13 @@ const en = {
     shareText: (url: string, email: string, password: string): string =>
       [`Team Cargo driver app: ${url}`, `Email: ${email}`, password ? `Password: ${password}` : ""].filter(Boolean).join("\n"),
     removed: "App access removed.",
+    /** The documents the driver must send before the app opens. */
+    docs: "Documents to send first",
+    docsHint: "The app shows only the upload screen until the driver sent a photo of each. You check them under Documents.",
+    /** "Still to send: ID card, VOG certificate" */
+    docsDue: (list: string) => `Still to send: ${list}`,
+    docsDone: "All sent.",
+    docsSaved: "Documents saved. The driver sees them when they next open the app.",
     errors: {
       denied: 'You need Drivers "edit" to give app access.',
       unknown: "Unknown driver.",

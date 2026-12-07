@@ -149,6 +149,18 @@ const nl: typeof en = {
     leaveSub: "Vakantie, ATV of onbetaald",
   },
 
+  start: {
+    pageTitle: "Je documenten",
+    kicker: "VOORDAT JE BEGINT",
+    title: (name) => `Welkom, ${name}`,
+    body: "Stuur eerst een foto van deze documenten. Kantoor controleert ze. Daarna gaat de app open.",
+    progress: (done, total) => `${done} van ${total} gestuurd`,
+    toSend: "Maak foto",
+    sent: "Gestuurd",
+    help: "Vragen?",
+    helpBody: (office) => `Stuur een bericht of bel het kantoor van ${office}.`,
+  },
+
   swapAsk: {
     title: (name) => `${name} vraagt of jij een dienst overneemt`,
     accept: "Overnemen",

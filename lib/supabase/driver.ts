@@ -87,6 +87,8 @@ export type DriverMe = {
   shiftReminders: boolean;
   /** Documents that expired, expire within 30 days, are missing or were asked for, with nothing sent yet. */
   docsAttention: number;
+  /** Documents the office asked for with the login and not sent yet: the app opens only on /driver/start until none are left. */
+  docsDue: string[];
 };
 
 type RawMe = {
@@ -126,7 +128,7 @@ export const getDriver = cache(async (): Promise<DriverLookup> => {
   const { data: claims } = await supabase.auth.getClaims();
   if (!claims?.claims?.sub) return { state: "signed-out" };
 
-  const { data, error } = await supabase.rpc("driver_me");
+  const [{ data, error }, due] = await Promise.all([supabase.rpc("driver_me"), supabase.rpc("driver_docs_due")]);
   if (error) throw new Error(error.message);
   const r = data as RawMe | null;
   if (!r) {
@@ -168,6 +170,8 @@ export const getDriver = cache(async (): Promise<DriverLookup> => {
     licenceExpires: r.licence_expires ?? null,
     shiftReminders: r.shift_reminders ?? true,
     docsAttention: r.docs_attention ?? 0,
+    // Before the migration (20261208230000) the function is missing: nothing is due.
+    docsDue: due.error ? [] : ((due.data ?? []) as string[]),
   };
   return { state: "ok", supabase, me };
 });
@@ -176,9 +180,18 @@ export const getDriver = cache(async (): Promise<DriverLookup> => {
  * The signed-in driver. Redirects to the sign-in page without a session, to
  * /driver/sign-in?other=1 when they signed in on another phone since, and to
  * /driver/sign-in?gone=1 when the account is no longer linked to a driver who
- * works with us.
+ * works with us. While documents the office asked for are due, every page
+ * sends the driver to /driver/start.
  */
 export const requireDriver = cache(async () => {
+  const d = await requireDriverSignedIn();
+  // Documents the office asked for come first: until they are sent, only the upload screen opens.
+  if (d.me.docsDue.length > 0) redirect("/driver/start");
+  return d;
+});
+
+/** The signed-in driver, like requireDriver, but also while documents are still due (for /driver/start). */
+export const requireDriverSignedIn = cache(async () => {
   const d = await getDriver();
   if (d.state !== "ok") redirect(d.state === "other-device" ? "/driver/sign-in?other=1" : d.state === "gone" ? "/driver/sign-in?gone=1" : "/driver/sign-in");
   return { supabase: d.supabase, me: d.me };
