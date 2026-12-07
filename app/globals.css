@@ -1359,6 +1359,16 @@ article:hover .row-more,
   }
 }
 
+/* Ticked rows (components/table/useBulk.tsx). */
+tr[data-sel] > td {
+  background: var(--tint);
+}
+/* A ticked card (Applications). */
+article[data-sel] {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+
 /* Tables become cards. A cell marks its role with a class (mt-main: the title,
    mt-act: the menu, mt-hide: not on the card) and its label with data-label or
    a .mt-l span; DataTable does this for every page that uses it. */
@@ -1458,6 +1468,30 @@ article:hover .row-more,
   }
   table.mt .mt-hide {
     display: none;
+  }
+  /* The row's checkbox sits before the card's title. */
+  table.mt tr:has(> .mt-sel) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  table.mt tr:has(> .mt-sel) > .mt-main {
+    grid-column: 2;
+  }
+  table.mt tr:has(> .mt-sel) > .mt-act {
+    grid-column: 3;
+  }
+  table.mt .mt-sel {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    padding: 0 10px 0 0 !important;
+    text-align: left !important;
+  }
+  table.mt tr[data-sel] {
+    border-color: var(--green) !important;
+    background: var(--tint);
+  }
+  table.mt tr[data-sel] > td {
+    background: none;
   }
   table.mt .mt-full {
     text-align: left !important;

@@ -26,7 +26,7 @@ import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
-import { eur, num } from "@/lib/dates";
+import { capFirst, eur, num } from "@/lib/dates";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import type { FieldValue } from "@/lib/tables/types";
@@ -207,11 +207,34 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
     </tr>
   );
 
+  const tt = useT("table");
+  const tw = tt.fields.partner_work;
   const kit = useRowKit<WorkLine>({
     table: "partner_work",
     id: (l) => l.id,
     name: (l) => `${l.route ?? l.partner} · ${f.date(l.date)}`,
     values: (l) => l.raw,
+    bulk: {
+      csv: [
+        { label: t.colDate, value: (l) => l.date },
+        { label: capFirst(tt.nouns.partner.one), value: (l) => l.partner },
+        { label: capFirst(tt.nouns.depot.one), value: (l) => l.depot },
+        { label: t.colRoute, value: (l) => l.route },
+        { label: t.colDriver, value: (l) => l.driver },
+        { label: tw.driver_name, value: (l) => l.driverAsWritten },
+        { label: tw.activity, value: (l) => l.activity },
+        { label: tw.vehicle_class, value: (l) => l.vehicleClass },
+        { label: tw.hours, value: (l) => l.hours },
+        { label: tw.stops, value: (l) => l.stops },
+        { label: tw.stops_delivered, value: (l) => l.delivered },
+        { label: tw.stops_billable, value: (l) => l.billable },
+        { label: tw.quantity, value: (l) => l.quantity },
+        { label: tw.rate, value: (l) => l.rate },
+        { label: tw.amount, value: (l) => l.amount },
+        { label: t.colSource, value: (l) => l.source },
+        { label: tw.note, value: (l) => l.note },
+      ],
+    },
   });
 
   const lineColumns: Column<WorkLine>[] = [
@@ -350,9 +373,10 @@ function PartnerWorkBody({ month, months, lines }: { month: string; months: stri
           kit={kit}
           columns={lineColumns}
           rows={linePage.rows}
+          all={filtered}
           rowKey={(l) => l.id}
           empty={empty}
-          foot={foot(lineColumns.length + 1, 8)}
+          foot={kit.bulk.on ? foot(lineColumns.length + 2, 9) : foot(lineColumns.length + 1, 8)}
           footer={<Pagination {...linePage.bar} noun={t.linesNoun} />}
         />
       )}

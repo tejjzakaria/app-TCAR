@@ -41,6 +41,8 @@ const en = {
   },
   approveAll: "Approve all shown",
   exportPayroll: "Export to payroll",
+  /** A column of the CSV export of ticked rows: "Timesheet" or the system the shifts came from. */
+  csvSource: "Source",
   cols: {
     driver: "Driver",
     partner: "Partner",

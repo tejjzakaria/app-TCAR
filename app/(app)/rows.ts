@@ -25,3 +25,9 @@ export async function deleteTableRows(table: string, ids: string[]) {
   const { supabase, user } = await requireUser();
   return rows.deleteRows(supabase, user, table, ids);
 }
+
+/** The same values on many rows at once (at most 200 per call; the bulk bar sends them in parts). */
+export async function saveRows(table: string, ids: string[], patch: Record<string, FieldValue | string>) {
+  const { supabase, user } = await requireUser();
+  return rows.updateRows(supabase, user, table, ids, patch);
+}

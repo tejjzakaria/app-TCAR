@@ -115,7 +115,8 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
   const t = useT("partners");
   const [ratesOf, setRatesOf] = useState<Partner | null>(null);
   const page = useT("pages").app.partners;
-  const partnerKit = useRowKit<Partner>({ table: "partners", id: (p) => p.id, name: (p) => p.name, values: (p) => p.raw });
+  // Partners are a few cards, not a table: no checkboxes there. The depots table below has them.
+  const partnerKit = useRowKit<Partner>({ table: "partners", id: (p) => p.id, name: (p) => p.name, values: (p) => p.raw, bulk: false });
   const depotKit = useRowKit<Depot>({ table: "depots", id: (d) => d.id, name: (d) => d.name, values: (d) => d.raw });
   const [q, setQ] = useState("");
   const [reqFilter, setReqFilter] = useState<"all" | "urgent" | "open" | "ok">("all");
@@ -371,6 +372,7 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
             />
           </div>
         </div>
+        {depotKit.bulk.bar(shownDepots)}
         <div style={{ overflowX: "auto" }}>
           <table
             className="mt"
@@ -390,7 +392,8 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
                   background: "var(--head)",
                 }}
               >
-                <th style={{ fontWeight: 500, padding: "10px 20px" }}>{t.cols.depot}</th>
+                {depotKit.bulk.headCell(pageDepots)}
+                <th style={{ fontWeight: 500, padding: depotKit.bulk.on ? "10px 8px" : "10px 20px" }}>{t.cols.depot}</th>
                 <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.area}</th>
                 <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.drivers}</th>
                 <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.shiftStart}</th>
@@ -403,12 +406,16 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
             </thead>
             <tbody>
               {depots.length > 0 && shownDepots.length === 0 && (
-                <EmptyRow colSpan={7} icon={ICONS.partners} title={q.trim() ? t.empty.match(q.trim()) : t.empty.filtered}>
+                <EmptyRow
+                  colSpan={7 + depotKit.bulk.cols}
+                  icon={ICONS.partners}
+                  title={q.trim() ? t.empty.match(q.trim()) : t.empty.filtered}
+                >
                   {t.empty.filteredBody}
                 </EmptyRow>
               )}
               {depots.length === 0 && (
-                <EmptyRow colSpan={7} icon={ICONS.partners} title={t.empty.noneTitle}>
+                <EmptyRow colSpan={7 + depotKit.bulk.cols} icon={ICONS.partners} title={t.empty.noneTitle}>
                   {t.empty.noneBody}
                 </EmptyRow>
               )}
@@ -416,7 +423,8 @@ export function PartnersView({ tiles, partners, depots, rates }: PartnersData) {
                 const st = REQ[d.st];
                 return (
                   <tr key={d.id} {...depotKit.rowProps(d)} className="hov" style={{ borderTop: "1px solid var(--row-line)" }}>
-                    <td className="mt-main" style={{ padding: "11px 20px", fontWeight: 600 }}>
+                    {depotKit.bulk.cell(d)}
+                    <td className="mt-main" style={{ padding: depotKit.bulk.on ? "11px 8px" : "11px 20px", fontWeight: 600 }}>
                       {d.name}
                     </td>
                     <td data-label={t.cols.area} style={{ padding: "11px 8px", color: "var(--text2)" }}>

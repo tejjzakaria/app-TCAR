@@ -166,11 +166,28 @@ function DeductionsBody({ charges, year }: { charges: ChargeLine[]; year: number
     </tr>
   );
 
+  const tf = useT("table").fields.driver_charges;
   const kit = useRowKit<ChargeLine>({
     table: "driver_charges",
     id: (c) => c.id,
     name: (c) => `${c.kind} · ${c.driver}`,
     values: (c) => c.raw,
+    bulk: {
+      csv: [
+        { label: t.colDate, value: (c) => c.date },
+        { label: t.colDriver, value: (c) => c.driver },
+        { label: t.colKind, value: (c) => c.kind },
+        { label: tf.description, value: (c) => c.description },
+        { label: tf.location, value: (c) => c.location },
+        { label: tf.reference, value: (c) => c.reference },
+        { label: tf.plate, value: (c) => c.plate },
+        { label: t.colAmount, value: (c) => c.amount },
+        { label: t.colDeducted, value: (c) => c.deducted },
+        { label: t.colOpen, value: (c) => c.open },
+        { label: t.colStatus, value: (c) => c.status },
+        { label: tf.settled_on, value: (c) => c.settledOn },
+      ],
+    },
   });
 
   const chargeColumns: Column<ChargeLine>[] = [
@@ -306,9 +323,10 @@ function DeductionsBody({ charges, year }: { charges: ChargeLine[]; year: number
           kit={kit}
           columns={chargeColumns}
           rows={chargePage.rows}
+          all={filtered}
           rowKey={(c) => c.id}
           empty={empty}
-          foot={totalRow(4, 2)}
+          foot={totalRow(kit.bulk.on ? 5 : 4, 2)}
           footer={<Pagination {...chargePage.bar} noun={t.chargesNoun} />}
         />
       ) : (

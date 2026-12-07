@@ -498,6 +498,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
 
       <div className="wrap" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <section style={{ ...panelGlass, flex: 1, width: "100%", minWidth: 0, overflow: "hidden" }}>
+          {kit.bulk.bar(list)}
           <div style={{ overflowX: "auto" }}>
             <table
               className="mt"
@@ -517,7 +518,8 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                     background: "var(--head)",
                   }}
                 >
-                  <th style={{ fontWeight: 500, padding: "12px 16px" }}>{t.cols.driver}</th>
+                  {kit.bulk.headCell(pageRows)}
+                  <th style={{ fontWeight: 500, padding: kit.bulk.on ? "12px 8px" : "12px 16px" }}>{t.cols.driver}</th>
                   <th style={{ fontWeight: 500, padding: "12px 8px" }}>{t.cols.partners}</th>
                   <th style={{ fontWeight: 500, padding: "12px 8px" }}>{t.cols.licence}</th>
                   <th style={{ fontWeight: 500, padding: "12px 8px" }}>{t.cols.documents}</th>
@@ -530,7 +532,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
               <tbody>
                 {list.length === 0 && (
                   <EmptyRow
-                    colSpan={6}
+                    colSpan={6 + kit.bulk.cols}
                     icon={ICONS.drivers}
                     title={
                       q.trim()
@@ -573,7 +575,8 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                         background: on ? "var(--sel-row)" : "transparent",
                       }}
                     >
-                      <td className="mt-main" style={{ padding: "9px 16px" }}>
+                      {kit.bulk.cell(r)}
+                      <td className="mt-main" style={{ padding: kit.bulk.on ? "9px 8px" : "9px 16px" }}>
                         <button
                           type="button"
                           onClick={() => {

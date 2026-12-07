@@ -155,6 +155,13 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
     });
   };
   const setRow = (id: string, v: boolean) => save([id], v);
+  const approveMany = (list: Timesheet[], v: boolean) => {
+    save(
+      list.map((ts) => ts.id),
+      v,
+    );
+    kit.bulk.clear();
+  };
   // A row is a timesheet (one database row: deletable) or a week of imported
   // shifts added up per driver and depot (several rows: approval only).
   const kit = useRowKit<Timesheet>({
@@ -167,6 +174,21 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
       ok[ts.id]
         ? [{ label: t.undoApproval, icon: ICONS.close, onSelect: () => setRow(ts.id, false) }]
         : [{ label: t.approve, icon: ICONS.check, onSelect: () => setRow(ts.id, true) }],
+    bulk: {
+      actions: [
+        { label: t.approve, icon: ICONS.check, only: (ts) => !ok[ts.id], run: (list) => approveMany(list, true) },
+        { label: t.undoApproval, icon: ICONS.close, only: (ts) => !!ok[ts.id], run: (list) => approveMany(list, false) },
+      ],
+      csv: [
+        { label: t.cols.driver, value: (ts) => ts.name },
+        { label: t.cols.partner, value: (ts) => ts.partner },
+        ...dayHead.map((dh, i) => ({ label: dh, value: (ts: Timesheet) => ts.days[i] ?? 0 })),
+        { label: t.cols.total, value: (ts) => total(ts) },
+        { label: t.cols.status, value: (ts) => (ok[ts.id] ? t.filter.approved : t.filter.waiting) },
+        { label: t.csvSource, value: (ts) => ts.source },
+      ],
+      file: week ? `${t.noun.many}-${week.monday}` : t.noun.many,
+    },
   });
   const pageRows = kit.visible(shownRows);
   // Leaves out a timesheet waiting out its delete.
@@ -326,6 +348,7 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
           </div>
         </div>
 
+        {kit.bulk.bar(rows)}
         <div style={{ overflowX: "auto" }}>
           <table
             className="mt"
@@ -344,7 +367,8 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
                   background: "var(--head)",
                 }}
               >
-                <th style={{ ...th, padding: "10px 18px" }}>{t.cols.driver}</th>
+                {kit.bulk.headCell(pageRows)}
+                <th style={{ ...th, padding: kit.bulk.on ? "10px 8px" : "10px 18px" }}>{t.cols.driver}</th>
                 <th style={th}>{t.cols.partner}</th>
                 {dayHead.map((dh) => (
                   <th
@@ -373,7 +397,7 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
             <tbody>
               {rows.length === 0 && (
                 <EmptyRow
-                  colSpan={dayHead.length + 6}
+                  colSpan={dayHead.length + 6 + kit.bulk.cols}
                   icon={ICONS.hours}
                   title={
                     timesheets.length === 0
@@ -406,10 +430,11 @@ export function HoursView({ week, prevWeek, nextWeek, dayHead, partners, timeshe
                 const approved = !!ok[r.id];
                 return (
                   <tr key={r.id} {...kit.rowProps(r)} className="hov" style={{ borderTop: "1px solid var(--row-line)" }}>
+                    {kit.bulk.cell(r)}
                     <td
                       className="mt-main"
                       style={{
-                        padding: "10px 18px",
+                        padding: kit.bulk.on ? "10px 8px" : "10px 18px",
                         fontWeight: 600,
                         whiteSpace: "nowrap",
                       }}

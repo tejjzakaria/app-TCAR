@@ -161,6 +161,19 @@ function BankBody({
     id: (t) => t.id,
     name: (x) => `${f.date(x.date)} · ${x.amount > 0 ? "+" : ""}${money(x.amount)}`,
     values: (t) => t.raw,
+    bulk: {
+      csv: [
+        { label: t.colDate, value: (x) => x.date },
+        { label: t.csvValueDate, value: (x) => x.valueOn },
+        { label: t.colAccount, value: (x) => x.account },
+        { label: t.colDescription, value: (x) => x.description },
+        { label: t.colAmount, value: (x) => x.amount },
+        { label: t.csvCurrency, value: (x) => x.currency },
+        { label: t.colBalanceAfter, value: (x) => x.balanceAfter },
+        { label: t.colPartner, value: (x) => x.partner },
+        { label: t.csvInvoice, value: (x) => x.invoice },
+      ],
+    },
   });
 
   const columns: Column<Transaction>[] = [
@@ -300,6 +313,7 @@ function BankBody({
         kit={kit}
         columns={columns}
         rows={pageRows}
+        all={rows}
         rowKey={(t) => t.id}
         empty={{
           icon: ICONS.bank,
@@ -316,7 +330,7 @@ function BankBody({
               fontVariantNumeric: "tabular-nums",
             }}
           >
-            <td colSpan={columns.length - 2} style={{ padding: "10px 16px" }}>
+            <td colSpan={columns.length - 2 + (kit.bulk.on ? 1 : 0)} style={{ padding: "10px 16px" }}>
               {t.total(narrowed)}
             </td>
             <td style={{ padding: "10px 8px", textAlign: "right" }}>{money(shownSum)}</td>

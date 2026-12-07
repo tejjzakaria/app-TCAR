@@ -29,6 +29,9 @@ const en = {
     mfaOn: "Set up",
     mfaOff: "Not set up",
     columns: { name: "Name", access: "Access", lastActive: "Last active", signIn: "Sign-in", actions: "Actions" },
+    // Extra columns of the CSV export of ticked members.
+    csvEmail: "Email",
+    csvActive: "Active",
     emptyTitle: "No team members yet",
     emptyText: "Colleagues who can sign in to the portal show up here.",
     noMatch: (q: string) => `No team members match “${q}”`,

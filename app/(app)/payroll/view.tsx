@@ -222,6 +222,7 @@ function PayrollBody({ periods, today, defaults }: { periods: PeriodLine[]; toda
         kit={kit}
         columns={columns}
         rows={pager.rows}
+        all={filtered}
         rowKey={(p) => p.id}
         empty={empty}
         footer={<Pagination {...pager.bar} noun={t.periodsNoun} />}

@@ -16,6 +16,10 @@ import { toast } from "@/lib/toast";
  */
 
 const WAIT_MS = 10_000;
+/** Rows per request to the server (a bulk delete of more goes in parts, still under one toast). */
+const PART = 200;
+
+const parts = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / PART) }, (_, i) => ids.slice(i * PART, (i + 1) * PART));
 
 /** The toasts' texts, in the current language (made by the caller). */
 export type DeleteTexts = {
@@ -48,13 +52,17 @@ function recompute() {
 async function commit(key: number) {
   const job = jobs.find((j) => j.key === key);
   if (!job) return;
-  const res = await deleteTableRows(job.table, job.ids).catch(() => ({ ok: false as const, error: job.texts.couldNotReach }));
+  let failed: string | null = null;
+  for (const ids of parts(job.ids)) {
+    const res = await deleteTableRows(job.table, ids).catch(() => ({ ok: false as const, error: job.texts.couldNotReach }));
+    if (!res.ok) failed ??= res.error;
+  }
   jobs = jobs.filter((j) => j.key !== key);
   recompute();
-  if (!res.ok) toast({ tone: "crit", text: job.texts.notDeleted(res.error) });
+  if (failed) toast({ tone: "crit", text: job.texts.notDeleted(failed) });
 }
 
-/** Hides the rows now and deletes them in 10 seconds unless Undo is pressed. */
+/** Hides the rows now and deletes them in 10 seconds unless Undo is pressed. Any number of rows: one toast, one Undo. */
 export function scheduleDelete(table: string, ids: string[], texts: DeleteTexts) {
   const key = nextKey++;
   jobs = [...jobs, { key, table, ids, texts, timer: setTimeout(() => void commit(key), WAIT_MS) }];
@@ -78,7 +86,7 @@ export function scheduleDelete(table: string, ids: string[], texts: DeleteTexts)
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     if (!jobs.length) return;
-    const body = JSON.stringify(jobs.map((j) => ({ table: j.table, ids: j.ids })));
+    const body = JSON.stringify(jobs.flatMap((j) => parts(j.ids).map((ids) => ({ table: j.table, ids }))));
     jobs.forEach((j) => clearTimeout(j.timer));
     jobs = [];
     void fetch("/api/rows/delete", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body }).catch(

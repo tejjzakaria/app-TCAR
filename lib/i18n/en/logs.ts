@@ -173,6 +173,12 @@ const en = {
   outsidePortal: "Changed outside the portal (import or database)",
   /** Pagination: "Showing 1–50 of 900 entries". */
   pager: { one: "entry", many: "entries" },
+  // The CSV export of ticked entries.
+  csvFile: "activity-log",
+  csvWhen: "When",
+  csvEmail: "Email",
+  csvRole: "Role",
+  csvArea: "Kind",
   footer:
     "Every addition, change and deletion is recorded by the database itself, together with sign-ins, opened files and views of private details. Nobody can edit or delete the log. Values of private details (BSN, IBAN, ID number, address) are never written to it.",
 };

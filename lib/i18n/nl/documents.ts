@@ -50,6 +50,7 @@ const nl: typeof en = {
   type: "Soort",
   sendThese: (n: number) => `Herinnering sturen naar deze ${n}`,
   sendAll: "Alle herinneringen sturen",
+  sendReminders: "Herinneringen sturen",
   columns: {
     driver: "Chauffeur",
     document: "Document",

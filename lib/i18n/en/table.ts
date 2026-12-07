@@ -4,7 +4,7 @@
  * Phone: +31682057991
  */
 
-import { capFirst } from "@/lib/dates";
+import { capFirst, num } from "@/lib/dates";
 import { count } from "@/lib/i18n/count";
 
 /** English: Editable tables: field labels, validation, save and delete messages (lib/tables). Dutch is in ../nl/table.ts with the same keys. */
@@ -89,6 +89,7 @@ const en = {
       ends_on: "Ends on",
       route: "Route",
       partner_ref: "Partner reference",
+      note: "Note",
     },
     partners: {
       name: "Name",
@@ -293,6 +294,11 @@ const en = {
   /** "This partner has 2 invoices; delete or move those first." */
   blockedBy: (n: Noun, what: string) => `${capFirst(n.this)} has ${what}; delete or move those first.`,
   partlyDeleted: (done: number, total: number) => `Only ${done} of ${total} could be deleted.`,
+  partlySaved: (done: number, total: number) => `Only ${done} of ${total} could be changed.`,
+  /** A field that is not changed for many rows at once (names, which make up the full name). */
+  notInBulk: (label: string) => `${label} cannot be changed for several rows at once.`,
+  /** A check that failed for some of the rows changed at once: "3 rows: Ends on cannot be before starts on." */
+  inRows: (k: number, message: string) => `${count(k, "row", "rows")}: ${message}`,
   /** "3 shifts", for the delete confirmation. */
   rowCount: (k: number, n: Noun) => count(k, n.one, n.many),
   // Database errors, as something the person can act on.
@@ -327,6 +333,36 @@ const en = {
   /** Toasts of a delete waiting out its Undo time. */
   deleted: (n: Noun, name: string) => `${capFirst(n.one)} ${name} deleted`,
   notDeleted: (n: Noun, name: string, error: string) => `${capFirst(n.one)} ${name} was not deleted: ${error}`,
+
+  /** Ticking rows and acting on all of them at once (components/table/useBulk.tsx, useRowKit.tsx). */
+  bulk: {
+    selectRow: (name: string) => `Select ${name}`,
+    selectPage: "Select every row on this page",
+    /** "3 vehicles selected" / "3 rows selected" */
+    selected: (k: number, n?: { one: string; many: string }) => `${n ? count(k, n.one, n.many) : count(k, "row", "rows")} selected`,
+    /** Selects every row that matches the search and filters, on every page. */
+    selectAll: (k: number) => `Select all ${num(k)} that match`,
+    clear: "Clear selection",
+    region: "Bulk actions",
+    /** A bulk action with how many selected rows it applies to: "Delete (3)". */
+    withCount: (label: string, k: number) => `${label} (${num(k)})`,
+    tooMany: (max: number) => `Change or delete at most ${num(max)} rows at once.`,
+    setField: "Change field",
+    exportCsv: "Export CSV",
+    setTitle: (k: number, n: Noun) => `Change ${count(k, n.one, n.many)}`,
+    field: "Field",
+    value: "New value",
+    setIntro: "Every selected row gets this value. You can undo it right after.",
+    apply: (k: number) => `Apply to ${num(k)}`,
+    /** Toast: "Status changed for 12 vehicles" */
+    setDone: (label: string, k: number, n: Noun) => `${label} changed for ${count(k, n.one, n.many)}`,
+    deleteTitle: (k: number, n: Noun) => `Delete ${count(k, n.one, n.many)}?`,
+    deleted: (k: number, n: Noun) => `${capFirst(count(k, n.one, n.many))} deleted`,
+    notDeleted: (k: number, n: Noun, error: string) => `${capFirst(count(k, n.one, n.many))} not deleted: ${error}`,
+    exported: (k: number) => `${count(k, "row", "rows")} exported`,
+    yes: "Yes",
+    no: "No",
+  },
 };
 
 export default en;

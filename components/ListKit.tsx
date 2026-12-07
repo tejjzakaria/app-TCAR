@@ -11,6 +11,7 @@ import { useTransition, type CSSProperties, type ReactNode } from "react";
 import { CountUp } from "@/components/CountUp";
 import { EmptyRow, EmptyState } from "@/components/EmptyState";
 import { Select } from "@/components/Select";
+import type { Bulk } from "@/components/table/useBulk";
 import type { RowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
 import { F } from "@/lib/fonts";
@@ -184,29 +185,62 @@ type TableProps<T> = {
   /** Extra rows at the end of the table, e.g. totals. */
   foot?: ReactNode;
   title?: ReactNode;
-  /** Row actions (⋯ menu, right-click) and double-click editing. */
+  /** Row actions (⋯ menu, right-click), double-click editing, and checkboxes with the bulk bar. */
   kit?: RowKit<T>;
+  /** Checkboxes and the bulk bar for a table without a row kit (see useBulk). */
+  bulk?: Bulk<T>;
+  /** Every row that matches the search and filters (rows is one page of it): the bulk bar can select them all. */
+  all?: T[];
 };
 
 /** A table in a glass panel, with the same header, rows and empty state as the other pages. */
-export function DataTable<T>({ columns: cols, rows: all, rowKey, minWidth = 900, empty, footer, foot, title, kit }: TableProps<T>) {
+export function DataTable<T>({
+  columns: cols,
+  rows: all,
+  rowKey,
+  minWidth = 900,
+  empty,
+  footer,
+  foot,
+  title,
+  kit,
+  bulk: ownBulk,
+  all: matching,
+}: TableProps<T>) {
   const tc = useT("common");
   const rows = kit ? kit.visible(all) : all;
-  const columns: Column<T>[] = kit
-    ? [...cols, { label: <span className="sr-only-tc">{tc.actions}</span>, render: (r) => kit.menu(r), align: "right", width: 46 }]
-    : cols;
-  const mainAt = Math.max(
-    0,
-    cols.findIndex((c) => c.card === "main"),
-  );
+  const bulk = kit?.bulk ?? ownBulk;
+  const sel = !!bulk?.on;
+  const columns: Column<T>[] = [
+    ...(bulk && sel ? [{ label: bulk.head(rows), render: (r: T) => bulk.box(r), width: 44 }] : []),
+    ...cols,
+    ...(kit
+      ? [{ label: <span className="sr-only-tc">{tc.actions}</span>, render: (r: T) => kit.menu(r), align: "right" as const, width: 46 }]
+      : []),
+  ];
+  const mainAt =
+    Math.max(
+      0,
+      cols.findIndex((c) => c.card === "main"),
+    ) + (sel ? 1 : 0);
   /** The card role of column i on phones. */
   const cardClass = (c: Column<T>, i: number) =>
-    kit && i === columns.length - 1 ? "mt-act" : i === mainAt ? "mt-main" : c.card === "hide" ? "mt-hide" : undefined;
-  const pad = (i: number) => (i === 0 ? "10px 8px 10px 16px" : i === columns.length - 1 ? "10px 16px 10px 8px" : "10px 8px");
+    sel && i === 0
+      ? "mt-sel"
+      : kit && i === columns.length - 1
+        ? "mt-act"
+        : i === mainAt
+          ? "mt-main"
+          : c.card === "hide"
+            ? "mt-hide"
+            : undefined;
+  const pad = (i: number) =>
+    i === 0 ? (sel ? "10px 4px 10px 16px" : "10px 8px 10px 16px") : i === columns.length - 1 ? "10px 16px 10px 8px" : "10px 8px";
   return (
     <section style={{ ...panelGlass, overflow: "hidden" }}>
       {kit?.dialogs}
       {title && <div style={{ padding: "14px 16px 10px", font: `600 15px ${F.display}` }}>{title}</div>}
+      {bulk?.bar(matching ?? all)}
       <div style={{ overflowX: "auto" }}>
         <table className="mt" style={{ width: "100%", minWidth, borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
@@ -229,7 +263,12 @@ export function DataTable<T>({ columns: cols, rows: all, rowKey, minWidth = 900,
               </EmptyRow>
             )}
             {rows.map((r, ri) => (
-              <tr key={rowKey(r, ri)} className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit?.rowProps(r)}>
+              <tr
+                key={rowKey(r, ri)}
+                className="hov"
+                style={{ borderTop: "1px solid var(--row-line)" }}
+                {...(kit ? kit.rowProps(r) : ownBulk?.rowAttrs(r))}
+              >
                 {columns.map((c, i) => (
                   <td
                     key={i}

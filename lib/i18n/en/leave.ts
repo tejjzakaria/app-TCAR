@@ -31,6 +31,9 @@ const en = {
     over: "Drivers over their balance",
   },
   year: "Year",
+  // The CSV export of ticked rows.
+  csvHolidayTaken: "Holiday taken",
+  csvAtvTaken: "ATV taken",
   search: "Search leave",
   searchPlaceholder: "Driver…",
   show: "Show",

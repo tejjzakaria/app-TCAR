@@ -140,11 +140,26 @@ function LeaveBody({ balances, thisYear, extra }: { balances: Balance[]; thisYea
     canEdit: (b: Balance) => !!b[kind]?.id,
     noDelete: true,
   });
-  const atvKit = useRowKit<Balance>({ ...part("atv"), editLabel: t.editAtv });
+  // The ATV editor only: the table's checkboxes and bulk bar come from the holiday kit below.
+  const atvKit = useRowKit<Balance>({ ...part("atv"), editLabel: t.editAtv, bulk: false });
   const kit = useRowKit<Balance>({
     ...part("holiday"),
     editLabel: t.editHoliday,
     actions: (b) => (atvKit.editable(b) ? [{ label: t.editAtv, icon: ICONS.leave, onSelect: () => atvKit.openEdit(b) }] : []),
+    bulk: {
+      // Change field sets the holiday hours; the ATV hours stay one row at a time.
+      csv: [
+        { label: t.columns.driver, value: (b) => b.driver },
+        { label: t.columns.status, value: (b) => b.status },
+        { label: t.year, value: (b) => b.year },
+        { label: t.columns.holidayEntitled, value: (b) => b.holiday?.entitled ?? null },
+        { label: t.csvHolidayTaken, value: (b) => b.holiday?.taken ?? null },
+        { label: t.columns.holidayLeft, value: (b) => b.holiday?.balance ?? null },
+        { label: t.columns.atvEntitled, value: (b) => b.atv?.entitled ?? null },
+        { label: t.csvAtvTaken, value: (b) => b.atv?.taken ?? null },
+        { label: t.columns.atvLeft, value: (b) => b.atv?.balance ?? null },
+      ],
+    },
   });
 
   const columns: Column<Balance>[] = [
@@ -210,6 +225,7 @@ function LeaveBody({ balances, thisYear, extra }: { balances: Balance[]; thisYea
         kit={kit}
         columns={columns}
         rows={pageRows}
+        all={rows}
         rowKey={(b) => b.key}
         empty={{
           icon: ICONS.leave,

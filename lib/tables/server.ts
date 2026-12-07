@@ -25,6 +25,8 @@ export type Impact = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TEXT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_DELETE = 200;
+/** The delete confirmation counts for up to this many rows at once (the bulk bar's limit); the deletes go in parts of MAX_DELETE. */
+const MAX_IMPACT = 1000;
 
 const validId = (def: TableDef, id: unknown): id is string => typeof id === "string" && (def.idKind === "uuid" ? UUID : TEXT_ID).test(id);
 /** "Only people allowed to edit Fleet & equipment can change vehicles." / "… with full access …". */
@@ -138,9 +140,92 @@ export async function updateRow(supabase: Supabase, user: CurrentUser, table: st
   return { ok: true };
 }
 
+/** Name parts make up a driver's full name, so they are changed one row at a time. */
+const NAME_PARTS = ["first_name", "name_prefix", "last_name"];
+/** Rows per request: a longer list of ids would make the request too long. */
+const CHUNK = 200;
+
+/**
+ * Gives one or more fields the same value on many rows at once (the bulk bar's
+ * Change field), with the same checks as a single save: the registry, the
+ * person's rights and dates that may not come before another date of the row.
+ */
+export async function updateRows(supabase: Supabase, user: CurrentUser, table: string, ids: unknown, patch: unknown): Promise<RowResult> {
+  const t = await getT("table");
+  const def = tableDef(table);
+  if (!def || !isTableKey(table)) return { ok: false, error: t.notEditable };
+  if (!Array.isArray(ids) || !ids.length || ids.length > CHUNK || !ids.every((id) => validId(def, id)))
+    return { ok: false, error: t.invalidSelection };
+  if (!canEdit(user, def)) return { ok: false, error: await onlyWho(t, def, "edit") };
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return { ok: false, error: t.nothingToSave };
+  const list = [...new Set(ids as string[])];
+  const noun = nounOf(t, def);
+
+  const values: Record<string, FieldValue> = {};
+  for (const [field, raw] of Object.entries(patch as Record<string, unknown>)) {
+    const fd = fieldDef(t, table, field);
+    if (!fd) return { ok: false, error: t.fieldLocked(field) };
+    if (table === "drivers" && NAME_PARTS.includes(field)) return { ok: false, error: t.notInBulk(fd.label), field };
+    const parsed = parseField(fd, raw, t);
+    if (!parsed.ok) return { ok: false, error: parsed.error, field };
+    values[field] = parsed.value;
+  }
+  const fields = Object.keys(values);
+  if (!fields.length) return { ok: false, error: t.nothingToSave };
+
+  // Dates that may not come before another date: checked against each row's own other date.
+  const pairs = Object.entries(def.fields).filter(([f, fd]) => fd.notBefore && (f in values || fd.notBefore in values));
+  if (pairs.length) {
+    const need = [...new Set(pairs.flatMap(([f, fd]) => [f, fd.notBefore!]))];
+    const { data, error } = await supabase
+      .from(table)
+      .select(["id", ...need].join(", "))
+      .in("id", list);
+    if (error || !data) return { ok: false, error: t.couldNotSave(error?.message ?? "") };
+    const current = data as unknown as Record<string, FieldValue>[];
+    for (const [f, fd] of pairs) {
+      const bad = current.filter((row) => {
+        const merged = { ...row, ...values };
+        const a = merged[f];
+        const b = merged[fd.notBefore!];
+        return typeof a === "string" && typeof b === "string" && a < b;
+      }).length;
+      if (bad) {
+        const other = fieldDef(t, table, fd.notBefore!);
+        return {
+          ok: false,
+          error: t.inRows(bad, t.notBefore(fieldDef(t, table, f)?.label ?? f, other ? lowerLabel(other.label) : t.theStart)),
+          field: f,
+        };
+      }
+    }
+  }
+
+  if (table === "team_members" && "active" in values) {
+    const stop = await teamGuard(supabase, user, list, { active: values.active });
+    if (stop) return { ok: false, error: stop };
+  }
+
+  const { data, error } = await supabase.from(table).update(values).in("id", list).select("id");
+  if (error) return { ok: false, error: friendly(t, table, def, error, fields[0]), field: fields[0] };
+  if ((data?.length ?? 0) !== list.length) {
+    return { ok: false, error: data?.length ? t.partlySaved(data.length, list.length) : t.rowGoneOrNoEdit(noun) };
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 async function count(supabase: Supabase, r: Related, ids: string[]) {
-  const { count: n } = await supabase.from(r.table).select("*", { count: "exact", head: true }).in(r.column, ids);
-  return n ?? 0;
+  let total = 0;
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const { count: n } = await supabase
+      .from(r.table)
+      .select("*", { count: "exact", head: true })
+      .in(r.column, ids.slice(i, i + CHUNK));
+    total += n ?? 0;
+  }
+  return total;
 }
 
 /** What deleting a row would take with it, for the confirmation. */
@@ -153,7 +238,7 @@ export async function deleteImpact(
   const t = await getT("table");
   const def = tableDef(table);
   if (!def || !isTableKey(table)) return { ok: false, error: t.notEditable };
-  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_DELETE || !ids.every((id) => validId(def, id)))
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_IMPACT || !ids.every((id) => validId(def, id)))
     return { ok: false, error: t.invalidSelection };
   if (!canRemove(user, def)) return { ok: false, error: await onlyWho(t, def, "delete") };
   const list = async (rels: Related[] = []) =>

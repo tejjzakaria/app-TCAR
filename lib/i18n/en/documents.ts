@@ -51,6 +51,8 @@ const en = {
   type: "Type",
   sendThese: (n: number) => `Send reminders to these ${n}`,
   sendAll: "Send all reminders",
+  /** In the bulk bar, for the ticked documents that need one. */
+  sendReminders: "Send reminders",
   columns: {
     driver: "Driver",
     document: "Document",

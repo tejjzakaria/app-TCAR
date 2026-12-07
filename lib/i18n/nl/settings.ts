@@ -30,6 +30,8 @@ const nl: typeof en = {
     mfaOn: "Ingesteld",
     mfaOff: "Niet ingesteld",
     columns: { name: "Naam", access: "Toegang", lastActive: "Laatst actief", signIn: "Inloggen", actions: "Acties" },
+    csvEmail: "E-mailadres",
+    csvActive: "Actief",
     emptyTitle: "Nog geen teamleden",
     emptyText: "Collega’s die kunnen inloggen op het portaal verschijnen hier.",
     noMatch: (q: string) => `Geen teamleden gevonden voor “${q}”`,

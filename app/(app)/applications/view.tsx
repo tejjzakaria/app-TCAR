@@ -143,12 +143,24 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
         { label: t.moveBack, disabled: v === "new", onSelect: () => set(a.id, "new") },
       ];
     },
+    bulk: {
+      actions: [
+        { label: t.invite, icon: ICONS.check, only: (a) => stateOf(a.id) !== "invited", run: (list) => setMany(list, "invited") },
+        { label: t.decline, icon: ICONS.close, only: (a) => stateOf(a.id) !== "declined", run: (list) => setMany(list, "declined") },
+        { label: t.moveBack, only: (a) => stateOf(a.id) !== "new", run: (list) => setMany(list, "new") },
+      ],
+    },
   });
+  const setMany = (list: Application[], v: AppState) => {
+    list.forEach((a) => set(a.id, v));
+    kit.bulk.clear();
+  };
   const shown = new Set(kit.visible(apps).map((a) => a.id));
 
   const ordered = apps.map((a, i) => ({ a, i }));
   if (sort === "Most experience") ordered.sort((x, y) => years(y.a.exp) - years(x.a.exp) || x.i - y.i);
   const visible = ordered.filter(({ a }) => shown.has(a.id) && (stateOf(a.id) === tab || (tab === "new" && pinned.has(a.id))));
+  const visibleApps = visible.map(({ a }) => a);
 
   return (
     <>
@@ -246,6 +258,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
             color: "var(--muted)",
           }}
         >
+          {kit.bulk.on && visibleApps.length > 0 && kit.bulk.head(visibleApps)}
           <Select
             variant="pill"
             label={t.sort}
@@ -275,6 +288,12 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
         </div>
       )}
 
+      {kit.bulk.selected(visibleApps).length > 0 && (
+        <div className="glass" style={{ borderRadius: 18, overflow: "hidden" }}>
+          {kit.bulk.bar(visibleApps)}
+        </div>
+      )}
+
       {visible.length === 0 && (
         <div className="glass" style={{ borderRadius: 22 }}>
           <EmptyState icon={ICONS.applications} title={t.empty[tab].title}>
@@ -285,6 +304,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
 
       <div
         className="g3"
+        data-bulk-scope
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
@@ -313,6 +333,7 @@ export function ApplicationsView({ apps, state }: ApplicationsData) {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                {kit.bulk.box(a)}
                 <span
                   aria-hidden="true"
                   style={{

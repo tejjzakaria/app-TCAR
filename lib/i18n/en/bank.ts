@@ -18,6 +18,10 @@ const en = {
   colPartner: "Partner",
   colAmount: "Amount",
   colBalanceAfter: "Balance after",
+  // The CSV export of ticked transactions.
+  csvValueDate: "Value date",
+  csvCurrency: "Currency",
+  csvInvoice: "Invoice",
   /** "week to 6 Dec 2026" under the partner */
   weekTo: (date: string) => `week to ${date}`,
   invoice: (number: string) => `invoice ${number}`,

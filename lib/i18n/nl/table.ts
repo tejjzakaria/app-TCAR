@@ -4,7 +4,7 @@
  * Phone: +31682057991
  */
 
-import { capFirst } from "@/lib/dates";
+import { capFirst, num } from "@/lib/dates";
 import { count } from "@/lib/i18n/count";
 import type en from "../en/table";
 
@@ -84,6 +84,7 @@ const nl: typeof en = {
       ends_on: "Eindigt op",
       route: "Route",
       partner_ref: "Partnerreferentie",
+      note: "Notitie",
     },
     partners: {
       name: "Naam",
@@ -284,6 +285,9 @@ const nl: typeof en = {
   invalidSelection: "Ongeldige selectie.",
   blockedBy: (n, what) => `${capFirst(n.this)} heeft nog ${what}; verwijder of verplaats die eerst.`,
   partlyDeleted: (done, total) => `Slechts ${done} van de ${total} konden worden verwijderd.`,
+  partlySaved: (done, total) => `Slechts ${done} van de ${total} konden worden gewijzigd.`,
+  notInBulk: (label) => `${label} kan niet voor meerdere rijen tegelijk worden gewijzigd.`,
+  inRows: (k, message) => `${count(k, "rij", "rijen")}: ${message}`,
   rowCount: (k, n) => count(k, n.one, n.many),
   duplicate: (_n, label) => (label ? `${capFirst(label)}: deze waarde is al in gebruik.` : "Deze waarde is al in gebruik."),
   notAllowedValue: (label) => (label ? `${capFirst(label)}: deze waarde is hier niet toegestaan.` : "Deze waarde is hier niet toegestaan."),
@@ -311,6 +315,31 @@ const nl: typeof en = {
   canUndo: "Je kunt dit 10 seconden ongedaan maken.",
   deleted: (n, name) => `${capFirst(n.one)} ${name} verwijderd`,
   notDeleted: (n, name, error) => `${capFirst(n.one)} ${name} is niet verwijderd: ${error}`,
+
+  bulk: {
+    selectRow: (name) => `${name} selecteren`,
+    selectPage: "Alle rijen op deze pagina selecteren",
+    selected: (k, n) => `${n ? count(k, n.one, n.many) : count(k, "rij", "rijen")} geselecteerd`,
+    selectAll: (k) => `Alle ${num(k)} die passen selecteren`,
+    clear: "Selectie wissen",
+    region: "Acties voor de selectie",
+    withCount: (label, k) => `${label} (${num(k)})`,
+    tooMany: (max) => `Wijzig of verwijder maximaal ${num(max)} rijen tegelijk.`,
+    setField: "Veld wijzigen",
+    exportCsv: "CSV exporteren",
+    setTitle: (k, n) => `${capFirst(count(k, n.one, n.many))} wijzigen`,
+    field: "Veld",
+    value: "Nieuwe waarde",
+    setIntro: "Elke geselecteerde rij krijgt deze waarde. Je kunt het meteen daarna ongedaan maken.",
+    apply: (k) => `Toepassen op ${num(k)}`,
+    setDone: (label, k, n) => `${label} gewijzigd voor ${count(k, n.one, n.many)}`,
+    deleteTitle: (k, n) => `${capFirst(count(k, n.one, n.many))} verwijderen?`,
+    deleted: (k, n) => `${capFirst(count(k, n.one, n.many))} verwijderd`,
+    notDeleted: (k, n, error) => `${capFirst(count(k, n.one, n.many))} niet verwijderd: ${error}`,
+    exported: (k) => `${count(k, "rij", "rijen")} geëxporteerd`,
+    yes: "Ja",
+    no: "Nee",
+  },
 };
 
 export default nl;

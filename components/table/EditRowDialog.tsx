@@ -152,55 +152,9 @@ export function EditRowDialog({
                   </span>
                 )}
                 <div style={bad ? { borderRadius: 13, boxShadow: "0 0 0 2px var(--crit)" } : undefined}>
-                  {f.def.kind === "select" ? (
-                    <Select
-                      ariaLabel={f.def.label}
-                      height={42}
-                      value={v === "" ? NONE : String(v)}
-                      options={[
-                        ...(f.def.required ? [] : [{ value: NONE, label: "—" }]),
-                        ...(f.def.options ?? []).map((o) => ({ value: o, label: o })),
-                      ]}
-                      onChange={(x) => setDraft((d) => ({ ...d, [f.key]: x === NONE ? "" : x }))}
-                      disabled={busy}
-                    />
-                  ) : f.def.kind === "date" ? (
-                    <DateField
-                      ariaLabel={f.def.label}
-                      value={String(v)}
-                      onChange={(x) => setDraft((d) => ({ ...d, [f.key]: x }))}
-                      disabled={busy}
-                    />
-                  ) : f.def.kind === "bool" ? (
-                    <div style={{ paddingTop: 22 }}>
-                      <Checkbox
-                        label={f.def.label}
-                        checked={v === true}
-                        onChange={(x) => setDraft((d) => ({ ...d, [f.key]: x }))}
-                        disabled={busy}
-                      />
-                    </div>
-                  ) : f.def.kind === "textarea" ? (
-                    <textarea
-                      className="fld"
-                      aria-label={f.def.label}
-                      rows={3}
-                      value={String(v)}
-                      disabled={busy}
-                      onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
-                      style={{ height: "auto", padding: "10px 12px", resize: "vertical", lineHeight: 1.45 }}
-                    />
-                  ) : (
-                    <input
-                      className="fld"
-                      aria-label={f.def.label}
-                      inputMode={f.def.kind === "number" || f.def.kind === "money" ? "decimal" : undefined}
-                      value={String(v)}
-                      disabled={busy}
-                      onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
-                      style={{ height: 42 }}
-                    />
-                  )}
+                  <div style={f.def.kind === "bool" ? { paddingTop: 22 } : undefined}>
+                    <FieldInput def={f.def} value={v} disabled={busy} onChange={(x) => setDraft((d) => ({ ...d, [f.key]: x }))} />
+                  </div>
                 </div>
               </div>
             );
@@ -248,5 +202,54 @@ export function EditRowDialog({
         </div>
       </form>
     </dialog>
+  );
+}
+
+/** The editor for one field: a select, date picker, checkbox, text area or text box. */
+export function FieldInput({
+  def,
+  value,
+  onChange,
+  disabled,
+}: {
+  def: FieldDef;
+  /** The text being typed, or on/off for a checkbox. */
+  value: string | boolean;
+  onChange: (value: string | boolean) => void;
+  disabled?: boolean;
+}) {
+  return def.kind === "select" ? (
+    <Select
+      ariaLabel={def.label}
+      height={42}
+      value={value === "" ? NONE : String(value)}
+      options={[...(def.required ? [] : [{ value: NONE, label: "—" }]), ...(def.options ?? []).map((o) => ({ value: o, label: o }))]}
+      onChange={(x) => onChange(x === NONE ? "" : x)}
+      disabled={disabled}
+    />
+  ) : def.kind === "date" ? (
+    <DateField ariaLabel={def.label} value={String(value)} onChange={(x) => onChange(x)} disabled={disabled} />
+  ) : def.kind === "bool" ? (
+    <Checkbox label={def.label} checked={value === true} onChange={(x) => onChange(x)} disabled={disabled} />
+  ) : def.kind === "textarea" ? (
+    <textarea
+      className="fld"
+      aria-label={def.label}
+      rows={3}
+      value={String(value)}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      style={{ height: "auto", padding: "10px 12px", resize: "vertical", lineHeight: 1.45 }}
+    />
+  ) : (
+    <input
+      className="fld"
+      aria-label={def.label}
+      inputMode={def.kind === "number" || def.kind === "money" ? "decimal" : undefined}
+      value={String(value)}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      style={{ height: 42 }}
+    />
   );
 }

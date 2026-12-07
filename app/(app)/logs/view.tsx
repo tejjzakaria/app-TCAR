@@ -12,6 +12,7 @@ import { CountUp } from "@/components/CountUp";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon, ICONS } from "@/components/Icon";
 import { Select, type SelectOption } from "@/components/Select";
+import { useBulk, useCsvAction } from "@/components/table/useBulk";
 import { Topbar } from "@/components/Topbar";
 import { initials, num } from "@/lib/dates";
 import { F } from "@/lib/fonts";
@@ -132,6 +133,38 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
     const qs = sp.toString();
     startTransition(() => router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
   };
+
+  // The log is read-only: ticked entries (on this page; the rest are on the server) can only be exported.
+  const csv = useCsvAction();
+  const bulk = useBulk<LogEntry>({
+    id: (e) => String(e.id),
+    name: (e) => `${e.day} ${e.time} · ${e.who}`,
+    noun: t.pager,
+    actions: [
+      csv<LogEntry>(t.csvFile, [
+        { label: t.csvWhen, value: (e) => e.at },
+        { label: t.columns.who, value: (e) => e.who },
+        { label: t.csvEmail, value: (e) => e.email },
+        { label: t.csvRole, value: (e) => e.role },
+        {
+          label: t.columns.what,
+          value: (e) =>
+            e.verb
+              .replace(SUBJECT, e.subject ?? "")
+              .replace(/\s+/g, " ")
+              .trim(),
+        },
+        { label: t.csvArea, value: (e) => e.area },
+        {
+          label: t.columns.details,
+          value: (e) =>
+            [...e.details.map((d) => `${d.field}: ${d.from !== undefined ? `${d.from} → ` : ""}${d.to}`), e.note]
+              .filter(Boolean)
+              .join("; "),
+        },
+      ]),
+    ],
+  });
 
   const submitSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -320,161 +353,172 @@ export function LogsView({ allowed, entries, people, options, filters, stats, to
               {filtered ? t.noMatchText : t.emptyText}
             </EmptyState>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table className="mt" style={{ width: "100%", minWidth: 860, borderCollapse: "collapse", fontSize: 14 }}>
-                <thead>
-                  <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
-                    <th style={{ fontWeight: 500, padding: "10px 18px", width: 110 }}>{t.columns.time}</th>
-                    <th style={{ fontWeight: 500, padding: "10px 8px", width: 230 }}>{t.columns.who}</th>
-                    <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.columns.what}</th>
-                    <th style={{ fontWeight: 500, padding: "10px 18px 10px 8px", width: 60 }}>
-                      <span className="sr-only-tc">{t.columns.details}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map((e, i) => {
-                    const tone = TONE[e.tone];
-                    const expandable = e.details.length > 0 || !!e.note;
-                    const isOpen = !!open[e.id];
-                    const newDay = i === 0 || entries[i - 1].day !== e.day;
-                    return (
-                      <Fragment key={e.id}>
-                        {newDay && (
-                          <tr>
+            <>
+              {bulk.bar(entries)}
+              <div style={{ overflowX: "auto" }}>
+                <table className="mt" style={{ width: "100%", minWidth: 860, borderCollapse: "collapse", fontSize: 14 }}>
+                  <thead>
+                    <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
+                      {bulk.headCell(entries)}
+                      <th style={{ fontWeight: 500, padding: bulk.on ? "10px 8px" : "10px 18px", width: 110 }}>{t.columns.time}</th>
+                      <th style={{ fontWeight: 500, padding: "10px 8px", width: 230 }}>{t.columns.who}</th>
+                      <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.columns.what}</th>
+                      <th style={{ fontWeight: 500, padding: "10px 18px 10px 8px", width: 60 }}>
+                        <span className="sr-only-tc">{t.columns.details}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entries.map((e, i) => {
+                      const tone = TONE[e.tone];
+                      const expandable = e.details.length > 0 || !!e.note;
+                      const isOpen = !!open[e.id];
+                      const newDay = i === 0 || entries[i - 1].day !== e.day;
+                      return (
+                        <Fragment key={e.id}>
+                          {newDay && (
+                            <tr>
+                              <td
+                                colSpan={4 + bulk.cols}
+                                className="mt-sub"
+                                style={{
+                                  padding: "14px 18px 6px",
+                                  font: `500 11px ${F.mono}`,
+                                  letterSpacing: ".14em",
+                                  color: "var(--muted)",
+                                  borderTop: i === 0 ? undefined : "1px solid var(--row-line)",
+                                }}
+                              >
+                                {/* A block so it stays left-aligned when rows become cards on phones. */}
+                                <div style={{ textAlign: "left" }}>{e.day.toUpperCase()}</div>
+                              </td>
+                            </tr>
+                          )}
+                          <tr
+                            className="hov"
+                            style={{
+                              borderTop: newDay ? undefined : "1px solid var(--row-line)",
+                              cursor: expandable ? "pointer" : undefined,
+                            }}
+                            onClick={expandable ? () => setOpen((o) => ({ ...o, [e.id]: !o[e.id] })) : undefined}
+                            {...bulk.rowAttrs(e)}
+                          >
+                            {bulk.cell(e)}
                             <td
-                              colSpan={4}
-                              className="mt-sub"
+                              data-label={t.columns.time}
                               style={{
-                                padding: "14px 18px 6px",
-                                font: `500 11px ${F.mono}`,
-                                letterSpacing: ".14em",
-                                color: "var(--muted)",
-                                borderTop: i === 0 ? undefined : "1px solid var(--row-line)",
+                                padding: bulk.on ? "10px 8px" : "10px 18px",
+                                font: `500 13px ${F.mono}`,
+                                color: "var(--text2)",
+                                whiteSpace: "nowrap",
                               }}
                             >
-                              {/* A block so it stays left-aligned when rows become cards on phones. */}
-                              <div style={{ textAlign: "left" }}>{e.day.toUpperCase()}</div>
+                              <time dateTime={e.at}>{e.time}</time>
                             </td>
-                          </tr>
-                        )}
-                        <tr
-                          className="hov"
-                          style={{
-                            borderTop: newDay ? undefined : "1px solid var(--row-line)",
-                            cursor: expandable ? "pointer" : undefined,
-                          }}
-                          onClick={expandable ? () => setOpen((o) => ({ ...o, [e.id]: !o[e.id] })) : undefined}
-                        >
-                          <td
-                            data-label={t.columns.time}
-                            style={{ padding: "10px 18px", font: `500 13px ${F.mono}`, color: "var(--text2)", whiteSpace: "nowrap" }}
-                          >
-                            <time dateTime={e.at}>{e.time}</time>
-                          </td>
-                          <td className="mt-full" data-label={t.columns.who} style={{ padding: "10px 8px" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                              <span
-                                aria-hidden="true"
-                                style={{
-                                  width: 30,
-                                  height: 30,
-                                  borderRadius: "50%",
-                                  flex: "none",
-                                  display: "grid",
-                                  placeItems: "center",
-                                  background: e.email ? "var(--chip)" : "var(--info-bg)",
-                                  color: e.email ? "var(--text)" : "var(--info)",
-                                  font: `600 11px ${F.body}`,
-                                }}
-                              >
-                                {e.email ? initials(e.who) || e.who[0]?.toUpperCase() : "SY"}
-                              </span>
-                              <span style={{ minWidth: 0 }}>
+                            <td className="mt-full" data-label={t.columns.who} style={{ padding: "10px 8px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                                 <span
-                                  title={e.email ?? undefined}
+                                  aria-hidden="true"
                                   style={{
-                                    display: "block",
-                                    fontWeight: 600,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
+                                    width: 30,
+                                    height: 30,
+                                    borderRadius: "50%",
+                                    flex: "none",
+                                    display: "grid",
+                                    placeItems: "center",
+                                    background: e.email ? "var(--chip)" : "var(--info-bg)",
+                                    color: e.email ? "var(--text)" : "var(--info)",
+                                    font: `600 11px ${F.body}`,
                                   }}
                                 >
-                                  {e.who}
+                                  {e.email ? initials(e.who) || e.who[0]?.toUpperCase() : "SY"}
                                 </span>
-                                {e.role && e.role !== "System" && <span style={{ fontSize: 12, color: "var(--muted)" }}>{e.role}</span>}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="mt-main" style={{ padding: "10px 8px" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                              <span
-                                aria-hidden="true"
-                                style={{
-                                  width: 26,
-                                  height: 26,
-                                  borderRadius: 8,
-                                  flex: "none",
-                                  display: "grid",
-                                  placeItems: "center",
-                                  background: tone.bg,
-                                  color: tone.fg,
-                                }}
-                              >
-                                <Icon d={tone.icon} size={14} />
-                              </span>
-                              <span style={{ color: "var(--text2)", fontWeight: 400 }}>
-                                <Sentence verb={e.verb} subject={e.subject} />
-                              </span>
-                            </div>
-                          </td>
-                          <td className="mt-act" style={{ padding: "10px 18px 10px 8px", textAlign: "right" }}>
-                            {expandable && (
-                              <button
-                                type="button"
-                                aria-expanded={isOpen}
-                                aria-label={isOpen ? t.hideDetails : t.showDetails}
-                                onClick={(ev) => {
-                                  ev.stopPropagation();
-                                  setOpen((o) => ({ ...o, [e.id]: !o[e.id] }));
-                                }}
-                                style={{
-                                  width: 30,
-                                  height: 30,
-                                  borderRadius: 9,
-                                  border: "1px solid var(--line)",
-                                  background: "var(--field)",
-                                  color: "var(--muted)",
-                                  display: "inline-grid",
-                                  placeItems: "center",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                <Icon
-                                  d={ICONS.chevronDown}
-                                  size={15}
-                                  style={{ transform: isOpen ? "rotate(180deg)" : undefined, transition: "transform .2s" }}
-                                />
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                        {isOpen && (
-                          <tr>
-                            <td colSpan={4} className="mt-sub" style={{ padding: "0 18px 14px 18px" }}>
-                              <div style={{ textAlign: "left" }}>
-                                <Details entry={e} />
+                                <span style={{ minWidth: 0 }}>
+                                  <span
+                                    title={e.email ?? undefined}
+                                    style={{
+                                      display: "block",
+                                      fontWeight: 600,
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {e.who}
+                                  </span>
+                                  {e.role && e.role !== "System" && <span style={{ fontSize: 12, color: "var(--muted)" }}>{e.role}</span>}
+                                </span>
                               </div>
                             </td>
+                            <td className="mt-main" style={{ padding: "10px 8px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    width: 26,
+                                    height: 26,
+                                    borderRadius: 8,
+                                    flex: "none",
+                                    display: "grid",
+                                    placeItems: "center",
+                                    background: tone.bg,
+                                    color: tone.fg,
+                                  }}
+                                >
+                                  <Icon d={tone.icon} size={14} />
+                                </span>
+                                <span style={{ color: "var(--text2)", fontWeight: 400 }}>
+                                  <Sentence verb={e.verb} subject={e.subject} />
+                                </span>
+                              </div>
+                            </td>
+                            <td className="mt-act" style={{ padding: "10px 18px 10px 8px", textAlign: "right" }}>
+                              {expandable && (
+                                <button
+                                  type="button"
+                                  aria-expanded={isOpen}
+                                  aria-label={isOpen ? t.hideDetails : t.showDetails}
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    setOpen((o) => ({ ...o, [e.id]: !o[e.id] }));
+                                  }}
+                                  style={{
+                                    width: 30,
+                                    height: 30,
+                                    borderRadius: 9,
+                                    border: "1px solid var(--line)",
+                                    background: "var(--field)",
+                                    color: "var(--muted)",
+                                    display: "inline-grid",
+                                    placeItems: "center",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <Icon
+                                    d={ICONS.chevronDown}
+                                    size={15}
+                                    style={{ transform: isOpen ? "rotate(180deg)" : undefined, transition: "transform .2s" }}
+                                  />
+                                </button>
+                              )}
+                            </td>
                           </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          {isOpen && (
+                            <tr>
+                              <td colSpan={4 + bulk.cols} className="mt-sub" style={{ padding: "0 18px 14px 18px" }}>
+                                <div style={{ textAlign: "left" }}>
+                                  <Details entry={e} />
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
 

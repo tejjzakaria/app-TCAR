@@ -37,6 +37,7 @@ const nl: typeof en = {
   },
   approveAll: "Alle getoonde goedkeuren",
   exportPayroll: "Exporteren naar salarisadministratie",
+  csvSource: "Bron",
   cols: {
     driver: "Chauffeur",
     partner: "Partner",

@@ -12,6 +12,7 @@ import { Chip, ClearButton, DataTable, DriverLink, Mono, Toolbar, dateCell, type
 import { Pagination, usePagination } from "@/components/Pagination";
 import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
+import { useBulk, useCsvAction } from "@/components/table/useBulk";
 import { may } from "@/lib/access";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
@@ -86,6 +87,48 @@ export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCh
     setFocus("all");
   };
   const { rows: pageRows, bar } = usePagination(rows, { storageKey: "fleet-checks", resetKey: `${q}|${focus}` });
+
+  // Ticked checks: mark the open follow-ups handled at once, or export them.
+  const csv = useCsvAction();
+  const handleMany = async (list: VanCheck[]) => {
+    let done = 0;
+    for (const c of list) if ((await markVanCheckHandled(c.id, true).catch(() => ({ ok: false }))).ok) done++;
+    if (done < list.length) toast({ tone: "crit", text: tk.handleFailed });
+    else toast({ text: tk.handledMany(done) });
+    bulk.clear();
+  };
+  const bulk = useBulk<VanCheck>({
+    id: (c) => c.id,
+    name: (c) => [showPlate(c.plate), c.driver, f.date(c.day)].filter(Boolean).join(" · "),
+    noun: t.nouns.checks,
+    actions: [
+      ...(canHandle
+        ? [
+            {
+              label: tk.markHandled,
+              icon: ICONS.check,
+              writes: true,
+              only: (c: VanCheck) => needsFollowUp(c) && !c.handledAt,
+              run: handleMany,
+            },
+          ]
+        : []),
+      csv<VanCheck>("van-checks", [
+        { label: tk.cols.day, value: (c) => c.day },
+        { label: tk.cols.driver, value: (c) => c.driver },
+        { label: tk.cols.van, value: (c) => showPlate(c.plate) },
+        { label: tk.csvPlanned, value: (c) => (c.planned ? showPlate(c.planned) : null) },
+        { label: tk.cols.route, value: (c) => c.where },
+        { label: tk.cols.photos, value: (c) => c.photos },
+        { label: tk.cols.damage, value: (c) => (c.completed ? c.damage === true : null) },
+        { label: tk.note, value: (c) => c.damageNote },
+        { label: tk.csvClockIn, value: (c) => (c.clockIn ? nlClock(c.clockIn) : null) },
+        { label: tk.csvClockOut, value: (c) => (c.clockOut ? nlClock(c.clockOut) : null) },
+        { label: tk.csvHandled, value: (c) => c.handledAt },
+        { label: tk.csvHandledBy, value: (c) => c.handledBy },
+      ]),
+    ],
+  });
 
   const columns: Column<VanCheck>[] = [
     { label: tk.cols.day, nowrap: true, render: (c) => dateCell(c.day) },
@@ -234,6 +277,8 @@ export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCh
         minWidth={1140}
         columns={columns}
         rows={pageRows}
+        all={rows}
+        bulk={bulk}
         rowKey={(c) => c.id}
         empty={{
           icon: ICONS.fleet,

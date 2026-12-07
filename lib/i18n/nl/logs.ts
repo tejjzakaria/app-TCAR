@@ -169,6 +169,11 @@ const nl: typeof en = {
   changedTo: "gewijzigd in",
   outsidePortal: "Buiten het portaal gewijzigd (import of database)",
   pager: { one: "regel", many: "regels" },
+  csvFile: "activiteitenlog",
+  csvWhen: "Wanneer",
+  csvEmail: "E-mailadres",
+  csvRole: "Rol",
+  csvArea: "Soort",
   footer:
     "Elke toevoeging, wijziging en verwijdering wordt door de database zelf vastgelegd, samen met inlogmomenten, geopende bestanden en bekeken privégegevens. Niemand kan het log bewerken of verwijderen. Waarden van privégegevens (BSN, IBAN, ID-nummer, adres) worden er nooit in opgeslagen.",
 };

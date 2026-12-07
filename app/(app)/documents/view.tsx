@@ -200,6 +200,19 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
               onSelect: () => request([r.id]),
             },
           ],
+    bulk: {
+      actions: [
+        {
+          label: t.sendReminders,
+          icon: ICONS.bell,
+          only: (r) => r.k !== "valid" && !sent[r.id],
+          run: (list) => {
+            for (let i = 0; i < list.length; i += 500) request(list.slice(i, i + 500).map((r) => r.id));
+            kit.bulk.clear();
+          },
+        },
+      ],
+    },
   });
 
   return (
@@ -371,6 +384,7 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
           </div>
         )}
 
+        {kit.bulk.bar(rows)}
         <div style={{ overflowX: "auto" }}>
           <table
             className="mt"
@@ -390,7 +404,8 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
                   background: "var(--head)",
                 }}
               >
-                <th style={{ ...th, padding: "10px 18px" }}>{t.columns.driver}</th>
+                {kit.bulk.headCell(kit.visible(pageRows))}
+                <th style={{ ...th, padding: kit.bulk.on ? "10px 8px" : "10px 18px" }}>{t.columns.driver}</th>
                 <th style={th}>{t.columns.document}</th>
                 <th style={th}>{t.columns.number}</th>
                 <th style={th}>{t.columns.expires}</th>
@@ -416,7 +431,8 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
                 const isSent = !!sent[key] && r.k !== "valid";
                 return (
                   <tr key={key} className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(r)}>
-                    <td className="mt-main" style={{ padding: "10px 18px" }}>
+                    {kit.bulk.cell(r)}
+                    <td className="mt-main" style={{ padding: kit.bulk.on ? "10px 8px" : "10px 18px" }}>
                       <div
                         style={{
                           display: "flex",
@@ -533,7 +549,7 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
               })}
               {rows.length === 0 && (
                 <EmptyRow
-                  colSpan={7}
+                  colSpan={7 + kit.bulk.cols}
                   icon={filter === "attention" && typeValue === null ? ICONS.check : ICONS.documents}
                   title={
                     q.trim()

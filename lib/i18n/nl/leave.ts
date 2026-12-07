@@ -32,6 +32,8 @@ const nl: typeof en = {
     over: "Chauffeurs boven hun saldo",
   },
   year: "Jaar",
+  csvHolidayTaken: "Vakantie opgenomen",
+  csvAtvTaken: "ATV opgenomen",
   search: "Verlof zoeken",
   searchPlaceholder: "Chauffeur…",
   show: "Tonen",

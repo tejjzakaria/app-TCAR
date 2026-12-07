@@ -180,6 +180,15 @@ export function SettingsView({
         ? [{ label: t.team.resetMfa, icon: ICONS.qr, onSelect: () => setResetFor(m) }]
         : []),
     ],
+    bulk: {
+      csv: [
+        { label: t.team.columns.name, value: (m) => m.name },
+        { label: t.team.csvEmail, value: (m) => m.email },
+        { label: t.team.columns.access, value: (m) => accessSummary(m, ta) },
+        { label: t.team.columns.signIn, value: (m) => (m.mfa ? t.team.mfaOn : t.team.mfaOff) },
+        { label: t.team.csvActive, value: (m) => m.raw.active ?? null },
+      ],
+    },
   });
   const [memberQ, setMemberQ] = useState("");
   const [accessFilter, setAccessFilter] = useState<"all" | "full" | "custom">("all");
@@ -463,6 +472,7 @@ export function SettingsView({
                     style={{ background: "transparent" }}
                   />
                 </div>
+                {kit.bulk.bar(shownMembers)}
                 <table
                   className="mt"
                   style={{
@@ -480,7 +490,8 @@ export function SettingsView({
                         background: "var(--head)",
                       }}
                     >
-                      <th style={{ ...th, padding: "10px 20px" }}>{t.team.columns.name}</th>
+                      {kit.bulk.headCell(pageMembers)}
+                      <th style={{ ...th, padding: kit.bulk.on ? "10px 8px" : "10px 20px" }}>{t.team.columns.name}</th>
                       <th style={th}>{t.team.columns.access}</th>
                       <th style={th}>{t.team.columns.lastActive}</th>
                       <th style={th}>{t.team.columns.signIn}</th>
@@ -491,13 +502,13 @@ export function SettingsView({
                   </thead>
                   <tbody>
                     {members.length === 0 && (
-                      <EmptyRow colSpan={5} compact icon={ICONS.drivers} title={t.team.emptyTitle}>
+                      <EmptyRow colSpan={5 + kit.bulk.cols} compact icon={ICONS.drivers} title={t.team.emptyTitle}>
                         {t.team.emptyText}
                       </EmptyRow>
                     )}
                     {members.length > 0 && shownMembers.length === 0 && (
                       <EmptyRow
-                        colSpan={5}
+                        colSpan={5 + kit.bulk.cols}
                         compact
                         icon={ICONS.drivers}
                         title={memberQ.trim() ? t.team.noMatch(memberQ.trim()) : t.team.noFilterMatch}
@@ -510,7 +521,8 @@ export function SettingsView({
                       const av = AVATARS[(memberOffset + i) % AVATARS.length];
                       return (
                         <tr key={m.id} style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(m)}>
-                          <td className="mt-main" style={{ padding: "10px 20px" }}>
+                          {kit.bulk.cell(m)}
+                          <td className="mt-main" style={{ padding: kit.bulk.on ? "10px 8px" : "10px 20px" }}>
                             <div
                               style={{
                                 display: "flex",

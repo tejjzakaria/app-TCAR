@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return Response.json({ ok: false }, { status: 415 });
 
   const body: unknown = await request.json().catch(() => null);
-  const jobs = Array.isArray(body) ? body.slice(0, 20) : [];
+  const jobs = Array.isArray(body) ? body.slice(0, 40) : [];
   const { supabase, user } = await requireUser();
   const results = [];
   for (const job of jobs) {
