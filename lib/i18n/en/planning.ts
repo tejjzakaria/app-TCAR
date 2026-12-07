@@ -33,6 +33,7 @@ const en = {
   },
   standardWeek: "Standard week",
   fill: "Fill from usual",
+  copyDay: "Copy a day",
   publish: "Publish week",
   /** "Publish 3 changes" */
   publishChanges: (n: number) => `Publish ${count(n, "change", "changes")}`,
@@ -176,7 +177,13 @@ const en = {
     button: (n: number) => (n === 0 ? "Copy" : `Copy to ${count(n, "day", "days")}`),
     copying: "Copying…",
     pick: "Pick a day to copy to.",
-    past: "Days before today can't be planned.",
+    dialogTitle: "Copy a day",
+    from: "Copy from",
+    depot: "Depot",
+    everyDepot: (n: number) => `Every depot (${n})`,
+    to: "Copy to",
+    wholeWeek: "Whole week",
+    noneOfWeek: "None of this week",
     done: (added: number, alreadyPlanned: number, unavailable: number) =>
       [
         `Day copied: ${count(added, "driver", "drivers")} planned.`,

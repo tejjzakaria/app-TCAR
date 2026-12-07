@@ -338,7 +338,7 @@ export type CopyDayResult = { added: number; alreadyPlanned: number; unavailable
  * note, and the drivers planned with their route, van and times. Drivers
  * already planned that day (anywhere), on leave or who said no are left out.
  * A driver takes the van they have on the new day, else the copied one, unless
- * someone else drives it then. Days before today are refused.
+ * someone else drives it then. Past days can be copied to as well.
  */
 export async function copyDay(from: string, to: string[], depotIds: string[]): Promise<ActionResult<CopyDayResult>> {
   const { supabase, user, t, denied } = await editor();
@@ -347,11 +347,9 @@ export async function copyDay(from: string, to: string[], depotIds: string[]): P
   if (!Array.isArray(depotIds) || depotIds.length === 0 || depotIds.length > 200 || !depotIds.every(isDepot))
     return { ok: false, error: t.errors.unknownDepot };
   if (!depotIds.every((d) => mayPlan(user, d, 2))) return { ok: false, error: t.errors.depotNotAllowed };
-  const today = todayIso();
   const targets = [...new Set(Array.isArray(to) ? to : [])];
   if (targets.length === 0 || targets.length > 31 || !targets.every((d) => isDay(d) && d !== from))
     return { ok: false, error: t.errors.invalidDay };
-  if (targets.some((d) => d < today)) return { ok: false, error: t.copy.past };
   const first = targets.reduce((a, b) => (a < b ? a : b));
   const last = targets.reduce((a, b) => (a > b ? a : b));
   const limit = planningLimit(user);

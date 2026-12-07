@@ -21,6 +21,7 @@ import { toast } from "@/lib/toast";
 import { addShift, fillFromUsual, publishWeek, updateShift, type TextKind } from "./actions";
 import { Board } from "./Board";
 import { ConfirmHoursDialog } from "./ConfirmHoursDialog";
+import { CopyDayDialog } from "./CopyDay";
 import { DayDialog } from "./DayDialog";
 import { DriverPanel } from "./DriverPanel";
 import { DriverWeekDialog } from "./DriverWeekDialog";
@@ -37,6 +38,7 @@ type Open =
   | { kind: "standard" }
   | { kind: "driver"; driverId: string }
   | { kind: "fill" }
+  | { kind: "copy" }
   | { kind: "publish" }
   | { kind: "text"; textKind: TextKind }
   | { kind: "confirm" }
@@ -234,6 +236,11 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
               {t.fill}
             </button>
           )}
+          {canEdit && (
+            <button type="button" className="btn2" onClick={() => setOpen({ kind: "copy" })} style={toolBtn}>
+              {t.copyDay}
+            </button>
+          )}
           {data.canConfirm && week.monday <= week.today && (
             <button
               type="button"
@@ -361,6 +368,15 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
       )}
       {open?.kind === "confirm" && (
         <ConfirmHoursDialog data={data} look={look} days={days} initialDay={null} onClose={() => setOpen(null)} />
+      )}
+      {open?.kind === "copy" && (
+        <CopyDayDialog
+          week={week}
+          depots={all.depots}
+          depotId={depot === ALL_DEPOTS ? null : depot}
+          onClose={() => setOpen(null)}
+          onDone={done}
+        />
       )}
       {open?.kind === "standard" && <StandardWeekDialog depots={depots} canEdit={canEdit} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "driver" && look.drivers.get(open.driverId) && (

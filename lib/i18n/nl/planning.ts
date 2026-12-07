@@ -31,6 +31,7 @@ const nl: typeof en = {
         : `Je plant alleen deze ${n} depots. De week publiceren doet iemand die alle depots plant.`,
   },
   standardWeek: "Standaardweek",
+  copyDay: "Dag kopiëren",
   fill: "Vullen met vaste chauffeurs",
   publish: "Week publiceren",
   publishChanges: (n) => `${count(n, "wijziging", "wijzigingen")} publiceren`,
@@ -163,7 +164,13 @@ const nl: typeof en = {
     button: (n) => (n === 0 ? "Kopiëren" : `Naar ${count(n, "dag", "dagen")} kopiëren`),
     copying: "Bezig met kopiëren…",
     pick: "Kies een dag om naar te kopiëren.",
-    past: "Dagen vóór vandaag kun je niet inplannen.",
+    dialogTitle: "Een dag kopiëren",
+    from: "Kopiëren van",
+    depot: "Depot",
+    everyDepot: (n) => `Alle depots (${n})`,
+    to: "Kopiëren naar",
+    wholeWeek: "Hele week",
+    noneOfWeek: "Niets van deze week",
     done: (added, alreadyPlanned, unavailable) =>
       [
         `Dag gekopieerd: ${count(added, "chauffeur", "chauffeurs")} ingepland.`,
