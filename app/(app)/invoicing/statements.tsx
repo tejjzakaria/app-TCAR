@@ -23,6 +23,7 @@ import { F } from "@/lib/fonts";
 import type { FieldValue } from "@/lib/tables/types";
 import { createClient } from "@/lib/supabase/client";
 import { deleteStatement, importStatement, saveStatement, type DriverAssignment, type ShareSetting } from "./actions";
+import { DriverCostsPanel } from "./DriverCosts";
 import styles from "./styles.module.css";
 import { logEvent } from "@/lib/activity";
 
@@ -91,8 +92,12 @@ export type StatementDetail = {
   rates: { routeId: string | null; description: string; unitPrice: number | null; rate: number }[];
   /** Shares used last time for this partner (routeCode set: that route's own rate), to fill in a new statement. */
   remembered: { routeCode: string | null; description: string; unitPrice: number | null; rate: number }[];
+  /** Taken off each driver's pay before their invoice (saved per driver). */
+  costs: DriverCosts[];
 };
 /** A driver to assign to a route; partnerIds lists every partner they are placed with. */
+/** Van rent (bushuur), fuel (tank), fines (boetes) and advance (voorschot) for one driver on a statement. */
+export type DriverCosts = { driverId: string; vanRent: number; fuel: number; fines: number; advance: number };
 export type StatementDriver = { id: string; name: string; partnerIds: string[]; status: string };
 export type StatementsData = {
   list: StatementSummary[];
@@ -1291,6 +1296,15 @@ function StatementReview({
         </div>
         {shownRows.length > 0 && <Pagination {...bar} noun={{ one: unitWord, many: unitsWord }} />}
       </section>
+
+      <DriverCostsPanel
+        key={JSON.stringify(s.costs)}
+        s={s}
+        drivers={drivers}
+        canEdit={canEdit}
+        unsavedPay={driverChanges.length + shareChanges.length + ownChanges.length > 0}
+        toast={toast}
+      />
 
       {canEdit && dirtyCount > 0 && (
         <div

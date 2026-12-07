@@ -298,9 +298,10 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         })),
         rates: [],
         remembered: [],
+        costs: [],
       };
       // The statement's standard shares and route rates, and the ones used last time for this partner.
-      const [ratesRes, rememberedRes] = await Promise.all([
+      const [ratesRes, rememberedRes, costsRes] = await Promise.all([
         supabase.from("partner_statement_rates").select("route_id, description, unit_price, driver_rate").eq("statement_id", data.id),
         data.partner_id
           ? supabase
@@ -308,8 +309,18 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
               .select("route_code, description, unit_price, driver_rate")
               .eq("partner_id", data.partner_id)
           : Promise.resolve({ data: [], error: null }),
+        // Van rent, fuel, fines and advance per driver, filled in before their invoice.
+        supabase.from("partner_statement_driver_costs").select("driver_id, van_rent, fuel, fines, advance").eq("statement_id", data.id),
       ]);
       if (ratesRes.error) throw new Error(t.couldNotLoadStatement(ratesRes.error.message));
+      if (costsRes.error) throw new Error(t.couldNotLoadStatement(costsRes.error.message));
+      selected.costs = (costsRes.data ?? []).map((c) => ({
+        driverId: c.driver_id as string,
+        vanRent: Number(c.van_rent),
+        fuel: Number(c.fuel),
+        fines: Number(c.fines),
+        advance: Number(c.advance),
+      }));
       selected.rates = (ratesRes.data ?? []).map((r) => ({
         routeId: (r.route_id as string | null) ?? null,
         description: r.description as string,

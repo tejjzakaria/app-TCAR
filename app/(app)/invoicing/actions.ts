@@ -164,6 +164,58 @@ export async function saveStatement(statementId: string, drivers: DriverAssignme
   return { ok: true };
 }
 
+export type CostsInput = { driverId: string; vanRent: number; fuel: number; fines: number; advance: number };
+
+/**
+ * Saves van rent, fuel, fines and advance for drivers on a statement (what
+ * comes off their pay before their invoice). Only drivers with a route on the
+ * statement; amounts in euros, 0 to 100,000, two decimals.
+ */
+export async function saveDriverCosts(statementId: string, rows: CostsInput[]): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  const t = (await getT("invoicing")).actions;
+  if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: t.invalidStatement };
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > 500) return { ok: false, error: t.nothingToSave };
+
+  const amount = (v: unknown) =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100_000 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+  for (const r of rows) {
+    if (!r || typeof r.driverId !== "string" || !UUID.test(r.driverId)) return { ok: false, error: t.invalidDriver };
+    if (![r.vanRent, r.fuel, r.fines, r.advance].every(amount)) return { ok: false, error: t.badCost };
+  }
+
+  // Only drivers who drive a route on this statement.
+  const { data: routes, error: readError } = await supabase
+    .from("partner_statement_routes")
+    .select("driver_id")
+    .eq("statement_id", statementId)
+    .not("driver_id", "is", null);
+  if (readError) return { ok: false, error: t.couldNotSaveCosts };
+  const onStatement = new Set((routes ?? []).map((r) => r.driver_id as string));
+  if (rows.some((r) => !onStatement.has(r.driverId))) return { ok: false, error: t.driverNotOnStatement };
+
+  const { error } = await supabase.from("partner_statement_driver_costs").upsert(
+    rows.map((r) => ({
+      statement_id: statementId,
+      driver_id: r.driverId,
+      van_rent: r.vanRent,
+      fuel: r.fuel,
+      fines: r.fines,
+      advance: r.advance,
+    })),
+    { onConflict: "statement_id,driver_id" },
+  );
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: t.notAllowedCosts };
+    if (error.code === "23503") return { ok: false, error: t.notFound };
+    console.error("Saving driver costs failed", error);
+    return { ok: false, error: t.couldNotSaveCosts };
+  }
+
+  revalidatePath("/invoicing");
+  return { ok: true };
+}
+
 /** Deletes a statement, its routes and lines, and the stored PDF. */
 export async function deleteStatement(statementId: string): Promise<ActionResult> {
   const { supabase } = await requireUser();
