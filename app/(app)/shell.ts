@@ -59,7 +59,7 @@ export async function shellContext(): Promise<ShellData> {
   };
 
   const skip = Promise.resolve({ data: null, error: null, count: null });
-  const [docs, apps, roster, requests, invoices, flags, sick, docSent, vanChecks, leaveAsks, swapAsks, resets] = await Promise.all([
+  const [docs, apps, roster, requests, invoices, flags, sick, leaveAsks, swapAsks, docSent, vanChecks, resets] = await Promise.all([
     wants("doc")
       ? supabase
           .from("driver_documents")
