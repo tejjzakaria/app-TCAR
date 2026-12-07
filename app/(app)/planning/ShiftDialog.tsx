@@ -11,7 +11,7 @@ import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { addShift, removeShift, updateShift, type ShiftInput } from "./actions";
 import { btn1, btn2, btnDanger, label, PlanDialog, WarningList } from "./Dialog";
-import { dayKey, defaultsFor, inputOf, routesAt, run } from "./plan";
+import { dayKey, defaultsFor, freeVanFor, inputOf, routesAt, run, vanOn } from "./plan";
 import type { PlanDay, PlanDriver, PlanShift, PlanningData } from "./types";
 import { depotName, describe, isSerious, plannedOn, shiftWarnings, type Lookup } from "./warnings";
 
@@ -47,7 +47,11 @@ export function ShiftDialog({
   const tc = useT("common");
   const f = useFormat();
   const [form, setForm] = useState<ShiftInput>(() => {
-    if (shift) return inputOf(shift);
+    if (shift) {
+      // A shift planned without a van gets the driver's own van for that day, if it is free.
+      const own = shift.vehicleId ? null : look.drivers.get(shift.driverId);
+      return { ...inputOf(shift), vehicleId: shift.vehicleId ?? (own ? freeVanFor(own, shift.day, data, shift.id) : null) };
+    }
     const preset = driverId ? look.drivers.get(driverId) : undefined;
     if (preset) return defaultsFor(preset, depotId, day, data, days);
     return { day, depotId, driverId: "", route: null, vehicleId: null, startsAt: null, endsAt: null, note: null };
@@ -81,7 +85,7 @@ export function ShiftDialog({
   }, [data.drivers, form.day, form.depotId, look, shift?.id, t]);
 
   const vanOptions = useMemo<SelectOption[]>(() => {
-    const usual = driver?.usualVehicleId;
+    const usual = driver ? vanOn(driver, form.day) : null;
     const list = [...data.vehicles].sort((a, b) => Number(b.id === usual) - Number(a.id === usual));
     return [
       { value: "", label: t.shift.noVan },
@@ -90,7 +94,7 @@ export function ShiftDialog({
         label: `${t.shift.vanLabel(v.plate, v.label)}${v.id === usual ? ` (${t.shift.usual})` : ""}`,
       })),
     ];
-  }, [data.vehicles, driver?.usualVehicleId, t]);
+  }, [data.vehicles, driver, form.day, t]);
 
   const routes = useMemo(() => routesAt(form.depotId, data.drivers), [form.depotId, data.drivers]);
   const warnings = driver
@@ -114,13 +118,18 @@ export function ShiftDialog({
     const d = look.drivers.get(id);
     if (!d) return;
     // New pick: start from their usual route and van here, keep the chosen day and depot.
-    set(defaultsFor(d, form.depotId, form.day, data, days));
+    set(defaultsFor(d, form.depotId, form.day, data, days, shift?.id));
   };
 
   const moveTo = (patch: Partial<Pick<ShiftInput, "day" | "depotId">>) => {
     const next = { ...form, ...patch };
     const d = look.drivers.get(next.driverId);
     const settings = days.get(dayKey(next.depotId, next.day));
+    // Another day brings the van the driver had then, unless a different van was picked by hand.
+    const van =
+      patch.day && d && (!form.vehicleId || form.vehicleId === vanOn(d, form.day))
+        ? { vehicleId: freeVanFor(d, patch.day, data, shift?.id) ?? form.vehicleId }
+        : {};
     // A new depot brings its usual route and times; the van stays.
     if (patch.depotId && d)
       set({
@@ -129,7 +138,7 @@ export function ShiftDialog({
         startsAt: settings?.startsAt ?? null,
         endsAt: settings?.endsAt ?? null,
       });
-    else set(patch);
+    else set({ ...patch, ...van });
   };
 
   const save = async () => {

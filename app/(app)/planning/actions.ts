@@ -234,7 +234,7 @@ export async function fillFromUsual(
     supabase.from("driver_availability").select("driver_id, day, available").gte("day", monday).lte("day", sunday),
     supabase
       .from("vehicle_assignments")
-      .select("vehicle_id, driver_id, starts_on")
+      .select("vehicle_id, driver_id, starts_on, ends_on")
       .not("driver_id", "is", null)
       .lte("starts_on", sunday)
       .or(`ends_on.is.null,ends_on.gte.${monday}`)
@@ -266,8 +266,10 @@ export async function fillFromUsual(
   const answer = new Map<string, boolean>();
   for (const a of (availRes.data ?? []) as { driver_id: string; day: string; available: boolean }[])
     answer.set(`${a.driver_id}|${a.day}`, a.available);
-  const usualVan = new Map<string, string>();
-  for (const a of (vansRes.data ?? []) as { vehicle_id: string; driver_id: string }[]) usualVan.set(a.driver_id, a.vehicle_id);
+  // The van each driver had on a day: the latest one given that covers it.
+  const vans = (vansRes.data ?? []) as { vehicle_id: string; driver_id: string; starts_on: string; ends_on: string | null }[];
+  const vanOn = (driverId: string, day: string) =>
+    vans.filter((a) => a.driver_id === driverId && a.starts_on <= day && (!a.ends_on || a.ends_on >= day)).at(-1)?.vehicle_id;
   const onLeave = new Set(((leaveRes.data ?? []) as { id: string }[]).map((d) => d.id));
   const placements = (placementsRes.data ?? []) as {
     driver_id: string;
@@ -300,7 +302,7 @@ export async function fillFromUsual(
         .sort((a, b) => Number(answer.has(`${b.driver_id}|${day}`)) - Number(answer.has(`${a.driver_id}|${day}`)));
       for (const p of candidates) {
         if (open <= 0) break;
-        const van = usualVan.get(p.driver_id);
+        const van = vanOn(p.driver_id, day);
         const vehicleId = van && !busyVans.has(van) ? van : null;
         rows.push({
           day,

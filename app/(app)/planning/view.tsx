@@ -24,7 +24,7 @@ import { ConfirmHoursDialog } from "./ConfirmHoursDialog";
 import { DayDialog } from "./DayDialog";
 import { DriverPanel } from "./DriverPanel";
 import { DriverWeekDialog } from "./DriverWeekDialog";
-import { ALL_DEPOTS, DEPOT_COOKIE, dayKey, dayMap, defaultsFor, inputOf, run } from "./plan";
+import { ALL_DEPOTS, DEPOT_COOKIE, dayKey, dayMap, defaultsFor, freeVanFor, inputOf, run, vanOn } from "./plan";
 import { ShiftDialog } from "./ShiftDialog";
 import { StandardWeekDialog } from "./StandardWeekDialog";
 import { TextDialog } from "./TextDialog";
@@ -142,6 +142,11 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
       route: sameDepot ? s.route : (driver?.placements.find((p) => p.depotId === depotId)?.route ?? null),
       startsAt: settings?.startsAt ?? s.startsAt,
       endsAt: settings?.endsAt ?? s.endsAt,
+      // Another day brings the van the driver had then, unless a different van was picked by hand.
+      vehicleId:
+        driver && (!s.vehicleId || s.vehicleId === vanOn(driver, s.day))
+          ? (freeVanFor(driver, day, all, s.id) ?? s.vehicleId)
+          : s.vehicleId,
     };
     const res = await run(() => updateShift(s.id, input), t.unreachable);
     if (res.ok) toast({ text: t.shift.saved });

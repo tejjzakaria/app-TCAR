@@ -18,15 +18,38 @@ export function dayMap(days: PlanDay[]) {
   return new Map(days.map((d) => [dayKey(d.depotId, d.day), d]));
 }
 
+/** The van the driver had on a day (the latest one given that covers it). */
+export function vanOn(driver: PlanDriver, day: string): string | null {
+  let van: string | null = null;
+  for (const v of driver.vans) if (v.from <= day && (!v.to || v.to >= day)) van = v.vehicleId;
+  return van;
+}
+
+/**
+ * The driver's own van for a day, if it is on the board and nobody else drives
+ * it that day (another shift than `shiftId`).
+ */
+export function freeVanFor(driver: PlanDriver, day: string, data: PlanningData, shiftId?: string): string | null {
+  const van = vanOn(driver, day);
+  if (!van || !data.vehicles.some((v) => v.id === van)) return null;
+  const taken = data.shifts.some((s) => s.day === day && s.vehicleId === van && s.driverId !== driver.id && s.id !== shiftId);
+  return taken ? null : van;
+}
+
 /**
  * A new shift for a driver at a depot on a day: their usual route there, their
- * usual van unless someone else has it that day, and the day's times.
+ * own van unless someone else has it that day, and the day's times.
  */
-export function defaultsFor(driver: PlanDriver, depotId: string, day: string, data: PlanningData, days: Map<string, PlanDay>): ShiftInput {
+export function defaultsFor(
+  driver: PlanDriver,
+  depotId: string,
+  day: string,
+  data: PlanningData,
+  days: Map<string, PlanDay>,
+  shiftId?: string,
+): ShiftInput {
   const settings = days.get(dayKey(depotId, day));
-  const vanTaken = data.shifts.some((s) => s.day === day && s.vehicleId === driver.usualVehicleId && s.driverId !== driver.id);
-  const van =
-    driver.usualVehicleId && data.vehicles.some((v) => v.id === driver.usualVehicleId) && !vanTaken ? driver.usualVehicleId : null;
+  const van = freeVanFor(driver, day, data, shiftId);
   return {
     day,
     depotId,

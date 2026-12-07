@@ -132,7 +132,7 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
     withoutArchive((cols) => supabase.from("drivers").select(`id, full_name, phone, status${cols}`).order("full_name").limit(5000)),
     supabase
       .from("vehicle_assignments")
-      .select("vehicle_id, driver_id, starts_on")
+      .select("vehicle_id, driver_id, starts_on, ends_on")
       .not("driver_id", "is", null)
       .lte("starts_on", sunday)
       .or(`ends_on.is.null,ends_on.gte.${monday}`)
@@ -266,9 +266,13 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
     if (!list.some((x) => x.depotId === p.depot_id)) list.push({ depotId: p.depot_id, route: p.route });
     placements.set(p.driver_id, list);
   }
-  // The latest assignment wins when a van changed hands during the week.
-  const usualVan = new Map<string, string>();
-  for (const a of (vansRes.data ?? []) as { vehicle_id: string; driver_id: string }[]) usualVan.set(a.driver_id, a.vehicle_id);
+  // Every van a driver had this week, so each day gets the van they had then.
+  const vansOf = new Map<string, PlanDriver["vans"]>();
+  for (const a of (vansRes.data ?? []) as { vehicle_id: string; driver_id: string; starts_on: string; ends_on: string | null }[]) {
+    const list = vansOf.get(a.driver_id) ?? [];
+    list.push({ vehicleId: a.vehicle_id, from: a.starts_on, to: a.ends_on });
+    vansOf.set(a.driver_id, list);
+  }
   const docs = new Map<string, { type: string; expiresOn: string }[]>();
   for (const d of (docsRes.data ?? []) as { driver_id: string; doc_type: string; expires_on: string }[]) {
     const list = docs.get(d.driver_id) ?? [];
@@ -311,7 +315,8 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
       phone: d.phone,
       status: d.status,
       placements: placements.get(d.id) ?? [],
-      usualVehicleId: usualVan.get(d.id) ?? null,
+      usualVehicleId: vansOf.get(d.id)?.at(-1)?.vehicleId ?? null,
+      vans: vansOf.get(d.id) ?? [],
       documents: docs.get(d.id) ?? [],
       availability: avail.get(d.id)?.a ?? {},
       availabilitySource: avail.get(d.id)?.s ?? {},

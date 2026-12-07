@@ -55,8 +55,10 @@ export type PlanDriver = {
   status: string;
   /** Depots the driver is placed at this week, with the usual route there. */
   placements: { depotId: string; route: string | null }[];
-  /** Their current van (from the Fleet page). */
+  /** Their latest van this week (from the Fleet page). */
   usualVehicleId: string | null;
+  /** Vans given to them that overlap this week, with the days they had each one. */
+  vans: { vehicleId: string; from: string; to: string | null }[];
   /** Expired or expiring documents that matter for driving: type and expiry date. */
   documents: { type: string; expiresOn: string }[];
   /** Availability per day of the week: true, false, or missing (no answer). */
