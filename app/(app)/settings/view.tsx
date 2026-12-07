@@ -55,6 +55,15 @@ export type Company = {
   phone: string;
   vat: string;
   paymentTermDays: PaymentTerm;
+  /** Driver app: WhatsApp number (empty: the phone) and the office's deadlines. */
+  whatsapp: string;
+  /** ISO weekday "1"–"7" (1 = Monday). */
+  hoursDay: string;
+  /** "HH:MM" */
+  hoursTime: string;
+  sickBefore: string;
+  swapHours: string;
+  reviewDays: string;
 };
 export type SettingsData = {
   members: Member[];
@@ -218,7 +227,7 @@ export function SettingsView({
     return null;
   };
 
-  const field = (k: keyof Omit<Company, "paymentTermDays">) => ({
+  const field = (k: Exclude<keyof Company, "paymentTermDays">) => ({
     value: form[k],
     disabled: !canEditCompany,
     onChange: (e: { target: { value: string } }) => {
@@ -723,6 +732,63 @@ export function SettingsView({
                     ]}
                   />
                 </div>
+              </div>
+              <div style={{ borderTop: "1px solid var(--row-line)", paddingTop: 16 }}>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{t.company.driverApp}</h3>
+                <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.company.driverAppText}</div>
+              </div>
+              <div
+                className="pair"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  gap: 14,
+                }}
+              >
+                <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6 }}>
+                  <label style={fieldLabel}>
+                    {t.company.whatsapp}
+                    <input
+                      className="fld"
+                      type="tel"
+                      aria-describedby="company-whatsapp-hint"
+                      placeholder={form.phone || "+31 6 12345678"}
+                      {...field("whatsapp")}
+                    />
+                  </label>
+                  <span id="company-whatsapp-hint" style={{ fontSize: 12, color: "var(--muted)" }}>
+                    {t.company.whatsappHint}
+                  </span>
+                </div>
+                <div style={fieldLabel}>
+                  <span>{t.company.hoursDay}</span>
+                  <Select
+                    ariaLabel={t.company.hoursDay}
+                    disabled={!canEditCompany}
+                    value={form.hoursDay}
+                    onChange={(v) => {
+                      setCompanyMsg(null);
+                      setForm((f) => ({ ...f, hoursDay: v }));
+                    }}
+                    options={t.company.weekdays.map((d, i) => ({ value: String(i + 1), label: d }))}
+                  />
+                </div>
+                <label style={fieldLabel}>
+                  {t.company.hoursTime}
+                  <input className="fld" type="time" {...field("hoursTime")} />
+                </label>
+                <label style={fieldLabel}>
+                  {t.company.sickBefore}
+                  <input className="fld" type="time" {...field("sickBefore")} />
+                </label>
+                <label style={fieldLabel}>
+                  {t.company.swapHours}
+                  <input className="fld" type="number" inputMode="numeric" min={0} max={336} {...field("swapHours")} />
+                </label>
+                <label style={fieldLabel}>
+                  {t.company.reviewDays}
+                  <input className="fld" type="number" inputMode="numeric" min={0} max={14} {...field("reviewDays")} />
+                </label>
               </div>
               <div
                 style={{

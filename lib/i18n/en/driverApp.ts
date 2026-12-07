@@ -7,6 +7,8 @@
 /** English: The driver app (/driver). Dutch is in ../nl/driverApp.ts with the same keys. */
 const en = {
   appName: "Team Cargo Driver",
+  /** Monday first, as the office settings count them (1 = Monday). */
+  weekdays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
   tabs: { label: "Main", today: "Today", shifts: "Shifts", hours: "Hours", docs: "Documents", me: "Me" },
 
   signIn: {
@@ -15,10 +17,11 @@ const en = {
     title: "Welcome.\nReady to roll?",
     intro: "Sign in with the email and password you got from the office.",
     emailLabel: "Email",
-    emailPlaceholder: "name@example.com",
+    emailPlaceholder: "name@teamcargo.nl",
     passwordLabel: "Password",
-    show: "Show",
-    hide: "Hide",
+    passwordPlaceholder: "Your password",
+    show: "Show password",
+    hide: "Hide password",
     signIn: "Sign in",
     checking: "Checking…",
     trouble: "Trouble signing in?",
@@ -83,7 +86,7 @@ const en = {
     allShifts: "All shifts",
     off: "Off",
     help: "Need help?",
-    helpBody: "Message or call the Team Cargo office.",
+    helpBody: (office: string) => `Message or call the ${office} office.`,
     whatsapp: "WhatsApp",
     call: "Call",
     beforeTitle: "Before you clock in",
@@ -112,6 +115,9 @@ const en = {
     doneBody: (from: string, to: string, pause: number) => `${from} – ${to}${pause ? ` · ${pause} min break` : ""}`,
     docsNeed: (n: number): string => (n === 1 ? "1 needs a new photo" : `${n} need a new photo`),
     docsOk: "All up to date",
+    /** The card on Today while office messages are unread. */
+    newMessages: (n: number) => (n === 1 ? "New message from the office" : `${n} new messages from the office`),
+    newMessagesBody: "Tap to read.",
   },
 
   shifts: {
@@ -277,7 +283,8 @@ const en = {
     keyWaiting: "Waiting",
     wrong: "Something wrong?",
     contact: "Contact the office",
-    before: "before Tuesday 12:00.",
+    /** "before Tuesday 12:00." */
+    before: (day: string, time: string) => `before ${day} ${time}.`,
     earlier: "Earlier weeks",
     noEarlier: "Your earlier weeks show here once you have worked.",
     /** "Week 48" */
@@ -326,7 +333,7 @@ const en = {
     tipSides: "Photograph both sides on a flat surface, in good light.",
     tipPage: "Lay it flat, in good light, with all four corners in the photo.",
     sentTitle: (doc: string) => `${doc} sent for review`,
-    sentBody: "The office checks it within 1 working day.",
+    sentBody: (days: number) => `The office checks it within ${days} working ${days === 1 ? "day" : "days"}.`,
     undo: "Undo",
     rejectedTitle: (doc: string) => `${doc} was not accepted`,
     /** "The office says: the photo is blurry" */
@@ -382,11 +389,21 @@ const en = {
     },
   },
 
+  messages: {
+    pageTitle: "Messages",
+    back: "Back",
+    title: "Messages from the office",
+    none: "No messages yet. Announcements and messages from the office show here.",
+    isNew: "New",
+    /** Shown under the list: messages are kept for 60 days. */
+    kept: "Messages from the last 60 days.",
+  },
+
   sick: {
     pageTitle: "Call in sick",
     back: "Back",
     title: "Not feeling well?",
-    body: "Your planner is told straight away so your route can be covered. For today, please report before 06:00 if you can.",
+    body: (time: string) => `Your planner is told straight away so your route can be covered. For today, please report before ${time} if you can.`,
     when: "When are you sick?",
     today: "Today",
     tomorrow: "Tomorrow",
@@ -434,7 +451,7 @@ const en = {
     /** "Driver · with Team Cargo since Mar 2024" */
     since: (when: string) => `with Team Cargo since ${when}`,
     help: "Need help?",
-    helpBody: "Message or call the Team Cargo office.",
+    helpBody: (office: string) => `Message or call the ${office} office.`,
     whatsapp: "WhatsApp",
     call: "Call",
     details: "My details",
@@ -446,15 +463,17 @@ const en = {
     bank: "Bank account",
     /** "B · valid until 14 Aug 2031" */
     licenceUntil: (cats: string, date: string) => `${cats} · valid until ${date}`,
+    messages: "Messages from the office",
     faqTitle: "Common questions",
-    faq: [
+    /** `swapHours` of notice to swap; hours approved every `hoursDay` ("Tuesday"). */
+    faq: (swapHours: number, hoursDay: string) => [
       {
         q: "How do I swap a shift?",
-        a: "Message the office on WhatsApp at least 48 hours before the shift. Your planner confirms the swap, and it shows under Shifts.",
+        a: `Message the office on WhatsApp at least ${swapHours} hours before the shift. Your planner confirms the swap, and it shows under Shifts.`,
       },
       {
         q: "When do I get paid?",
-        a: "Hours are approved every Tuesday. Pay arrives at the end of each month, and your payslip appears under Hours.",
+        a: `Hours are approved every ${hoursDay}. Pay arrives at the end of each month, and your payslip appears under Hours.`,
       },
       {
         q: "What if my van is damaged?",

@@ -268,6 +268,15 @@ function compose(item: Item, l: Locale): Message {
         tag,
       };
     }
+    case "message": {
+      const from = String(d.from ?? "Team Cargo");
+      return {
+        title: nl ? `Bericht van ${from}` : `Message from ${from}`,
+        body: String(d.body ?? ""),
+        url: "/driver/messages",
+        tag,
+      };
+    }
     case "welcome":
     default:
       return {

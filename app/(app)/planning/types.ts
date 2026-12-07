@@ -44,6 +44,8 @@ export type PlanShift = {
   worked: { startsAt: string; endsAt: string; breakMinutes: number; hours: number; approved: boolean } | null;
   /** What the driver clocked in the driver app (Dutch local times); end and break once clocked out. */
   clock: { startsAt: string; endsAt: string | null; breakMinutes: number | null } | null;
+  /** The van check in the driver app: done or still going, new damage, and whether it was the planned van. */
+  vanCheck: { done: boolean; damage: boolean | null; matched: boolean } | null;
 };
 
 export type PlanDriver = {

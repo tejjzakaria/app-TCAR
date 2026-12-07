@@ -27,5 +27,5 @@ export default function DriverSickPage() {
 
 async function Sick() {
   const [{ me }, report] = await Promise.all([requireDriver(), loadDriverSick()]);
-  return <SickFlow today={me.today} firstName={me.firstName} officePhone={me.office?.phone ?? null} report={report} />;
+  return <SickFlow today={me.today} firstName={me.firstName} officePhone={me.office?.phone ?? null} sickBefore={me.office?.sickBefore ?? "06:00"} report={report} />;
 }

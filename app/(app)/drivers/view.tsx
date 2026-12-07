@@ -20,9 +20,10 @@ import { matches } from "@/lib/search";
 import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
 import { F } from "@/lib/fonts";
-import { useT } from "@/lib/i18n/client";
+import { useFormat, useT } from "@/lib/i18n/client";
 import type { FieldValue } from "@/lib/tables/types";
 import { resolveFlag } from "./actions";
+import { MessageDriversDialog } from "./message-dialog";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
 
@@ -58,6 +59,8 @@ export type Driver = {
   docs: DriverDoc[];
   /** Open review flags from the spreadsheet import. */
   flags: DriverFlag[];
+  /** Their driver app login: when they last opened it and how many phones get notifications. Null without the app. */
+  app: { lastSeen: string | null; phones: number } | null;
   /** Stored values of the editable columns, for editing. */
   raw: Record<string, FieldValue>;
 };
@@ -69,7 +72,16 @@ export type DriversData = {
   partnerNames: string[];
   /** People who can edit and delete in Drivers can mark review flags as checked. */
   canResolveFlags: boolean;
+  /** Whether they may message drivers through the app (Drivers "edit", or Planning "edit" over every depot). */
+  canMessage: boolean;
+  /** Every depot, for the message dialog. */
+  depots: { id: string; label: string }[];
 };
+
+type AppFilter = "all" | "has" | "none" | "noPush";
+
+const PHONE_ICON = "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2";
+const CHAT_ICON = "M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z";
 
 /** The partner filter's value for "All partners". */
 const ALL_PARTNERS = "*all*";
@@ -159,7 +171,7 @@ const DOC_TONE: Record<DocLevel, { icon: string; bg: string; fg: string; noteFg:
   },
 };
 
-export function DriversView({ drivers, counts, startingTomorrow, partnerNames, canResolveFlags }: DriversData) {
+export function DriversView({ drivers, counts, startingTomorrow, partnerNames, canResolveFlags, canMessage, depots }: DriversData) {
   const t = useT("drivers");
   const tc = useT("common");
   const tp = useT("pages").app.drivers;
@@ -175,6 +187,9 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
   const [review, setReview] = useState(false);
   const [q, setQ] = useState("");
   const [docFilter, setDocFilter] = useState<DocFilter>("all");
+  const [appFilter, setAppFilter] = useState<AppFilter>("all");
+  const [messaging, setMessaging] = useState(false);
+  const f = useFormat();
   // Flags marked as checked here: hidden at once, before the page reloads its data.
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const [busyFlag, setBusyFlag] = useState<string | null>(null);
@@ -248,15 +263,20 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
         (partner === ALL_PARTNERS || d.partners.some((x) => x.partner === partner)) &&
         (!review || openFlags(d).length > 0) &&
         (docFilter === "all" || docGroup(d) === docFilter) &&
+        (appFilter === "all" ||
+          (appFilter === "has" && d.app !== null) ||
+          (appFilter === "none" && d.app === null) ||
+          (appFilter === "noPush" && d.app !== null && d.app.phones === 0)) &&
         matches(q, d.name, d.phone, d.lic, d.status, ...d.partners.flatMap((x) => [x.partner, x.depot, x.route])),
     );
-  const filtering = q.trim() !== "" || docFilter !== "all" || review || partner !== ALL_PARTNERS || tab !== "all";
+  const filtering = q.trim() !== "" || docFilter !== "all" || appFilter !== "all" || review || partner !== ALL_PARTNERS || tab !== "all";
   const clearAll = () => {
     setTab("all");
     setPartner(ALL_PARTNERS);
     setReview(false);
     setQ("");
     setDocFilter("all");
+    setAppFilter("all");
     setSelIdx(0);
   };
   const {
@@ -265,7 +285,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
     bar,
   } = usePagination(list, {
     storageKey: "drivers",
-    resetKey: `${tab}|${partner}|${review}|${docFilter}|${q}`,
+    resetKey: `${tab}|${partner}|${review}|${docFilter}|${appFilter}|${q}`,
     onPageChange: (first) => setSelIdx(first),
   });
   const sel = Math.max(0, Math.min(selIdx, list.length - 1));
@@ -277,6 +297,7 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
   return (
     <>
       <Topbar eyebrow={tp.eyebrow} heading={tp.heading} />
+      {messaging && <MessageDriversDialog depots={depots} onClose={() => setMessaging(false)} />}
 
       <div
         className="tiles"
@@ -420,6 +441,41 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
             }}
             options={[{ value: ALL_PARTNERS, label: t.allPartners }, ...partnerNames.map((p) => ({ value: p, label: p }))]}
           />
+          <Select
+            variant="pill"
+            label={t.app.filter}
+            value={appFilter}
+            onChange={(v) => {
+              setAppFilter(v as AppFilter);
+              setSelIdx(0);
+            }}
+            options={[
+              { value: "all", label: t.app.all },
+              { value: "has", label: t.app.has },
+              { value: "none", label: t.app.none },
+              { value: "noPush", label: t.app.noPush },
+            ]}
+          />
+          {canMessage && (
+            <button
+              type="button"
+              className="btn2"
+              onClick={() => setMessaging(true)}
+              style={{
+                ...btn2,
+                height: 44,
+                padding: "0 16px",
+                borderRadius: 12,
+                font: `600 13px ${F.body}`,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
+              <Icon d={CHAT_ICON} size={16} />
+              {t.message.button}
+            </button>
+          )}
           <button
             type="button"
             className="btn2"
@@ -556,7 +612,19 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                             {initials(r.name)}
                           </span>
                           <span>
-                            <span style={{ display: "block", fontWeight: 600 }}>{r.name}</span>
+                            <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
+                              {r.name}
+                              {r.app && (
+                                <span
+                                  role="img"
+                                  aria-label={t.app.title(r.app.lastSeen ? t.app.opened(f.ago(r.app.lastSeen)) : t.app.neverOpened, r.app.phones > 0)}
+                                  title={t.app.title(r.app.lastSeen ? t.app.opened(f.ago(r.app.lastSeen)) : t.app.neverOpened, r.app.phones > 0)}
+                                  style={{ display: "inline-flex", color: r.app.phones > 0 ? "var(--ok)" : "var(--muted)" }}
+                                >
+                                  <Icon d={PHONE_ICON} size={14} />
+                                </span>
+                              )}
+                            </span>
                             <span
                               style={{
                                 display: "block",

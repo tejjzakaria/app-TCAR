@@ -36,6 +36,20 @@ export async function savePayslip(input: PayslipInput): Promise<{ ok: boolean }>
   return { ok: true };
 }
 
+/** Changes the net pay and paid date of a payslip, keeping its file. */
+export async function updatePayslip(input: { id: string; driverId: string; net: number | null; paidOn: string | null }): Promise<{ ok: boolean }> {
+  const { supabase, allowed } = await requireAccess("payroll", 2);
+  if (!allowed || !input) return { ok: false };
+  const { id, driverId, net, paidOn } = input;
+  if (typeof id !== "string" || !UUID.test(id) || typeof driverId !== "string" || !UUID.test(driverId)) return { ok: false };
+  if (paidOn !== null && (typeof paidOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn))) return { ok: false };
+  if (net !== null && (typeof net !== "number" || !Number.isFinite(net) || net < 0)) return { ok: false };
+  const { data, error } = await supabase.from("payslips").update({ net_amount: net, paid_on: paidOn }).eq("id", id).eq("driver_id", driverId).select("id");
+  if (error || !data?.length) return { ok: false };
+  revalidatePath(`/drivers/${driverId}`);
+  return { ok: true };
+}
+
 /** A short-lived link to open a payslip. */
 export async function payslipLink(id: string): Promise<{ ok: true; url: string } | { ok: false }> {
   const { supabase, allowed } = await requireAccess("payroll", 1);

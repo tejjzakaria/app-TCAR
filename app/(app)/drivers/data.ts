@@ -7,7 +7,7 @@
 import "server-only";
 import { addDays, daysBetween, todayIso } from "@/lib/dates";
 import { docLabel, docOrder } from "@/lib/documents";
-import { may } from "@/lib/access";
+import { may, planningLimit } from "@/lib/access";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
 import { getFormat, getT } from "@/lib/i18n/server";
@@ -83,6 +83,14 @@ export async function loadDrivers(): Promise<DriversData> {
       .order("full_name"),
     supabase.from("partners").select("name").order("sort"),
   ]);
+  // Who has the driver app; nothing when the person may not see it.
+  const [appRes, depotsRes] = await Promise.all([
+    supabase.rpc("driver_app_overview"),
+    supabase.from("depots").select("id, city, sort, partner:partners(name, sort)"),
+  ]);
+  const apps = new Map(
+    ((appRes.data ?? []) as { driver_id: string; last_seen_at: string | null; phones: number }[]).map((a) => [a.driver_id, { lastSeen: a.last_seen_at, phones: a.phones }]),
+  );
   const { data, error } = driversRes;
   if (error) throw new Error(t.loadFailed(error.message));
   if (partnersRes.error) throw new Error(t.loadPartnersFailed(partnersRes.error.message));
@@ -126,6 +134,7 @@ export async function loadDrivers(): Promise<DriversData> {
         .sort((a, b) => a.kind.localeCompare(b.kind) || a.created_at.localeCompare(b.created_at))
         .map(({ id, kind, source, message }) => ({ id, kind, source, message })),
       raw: pickRaw(r, DRIVER_FIELDS),
+      app: apps.get(r.id) ?? null,
     };
     return { driver, urgency };
   });
@@ -141,7 +150,11 @@ export async function loadDrivers(): Promise<DriversData> {
 
   const partnerNames = ((partnersRes.data ?? []) as { name: string }[]).map((p) => p.name);
   const canResolveFlags = may(user, "drivers", 3);
-  return { drivers, counts, startingTomorrow, partnerNames, canResolveFlags };
+  const canMessage = may(user, "drivers", 2) || (may(user, "planning", 2) && planningLimit(user) === null);
+  const depots = ((depotsRes.data ?? []) as unknown as { id: string; city: string; sort: number | null; partner: { name: string; sort: number | null } | null }[])
+    .sort((a, b) => (a.partner?.sort ?? 0) - (b.partner?.sort ?? 0) || (a.sort ?? 0) - (b.sort ?? 0))
+    .map((x) => ({ id: x.id, label: x.partner ? `${x.partner.name} ${x.city}` : x.city }));
+  return { drivers, counts, startingTomorrow, partnerNames, canResolveFlags, canMessage, depots };
 }
 
 /**

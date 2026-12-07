@@ -11,6 +11,7 @@ import { card, h2, muted } from "./styles";
 /** WhatsApp and call the office. Nothing when the company has no phone number on file. */
 export function HelpCard({
   phone,
+  whatsappNumber,
   title,
   body,
   whatsapp,
@@ -18,6 +19,8 @@ export function HelpCard({
   id,
 }: {
   phone: string | null | undefined;
+  /** The office's WhatsApp number, when it differs from the phone. */
+  whatsappNumber?: string | null;
   title: string;
   body: string;
   whatsapp: string;
@@ -27,6 +30,7 @@ export function HelpCard({
 }) {
   const number = e164(phone);
   if (!number) return null;
+  const chat = e164(whatsappNumber) ?? number;
   return (
     <section id={id} className="glass" style={{ ...card, borderRadius: 24, padding: 16, gap: 12, scrollMarginTop: 16 }}>
       <div>
@@ -34,7 +38,7 @@ export function HelpCard({
         <p style={{ ...muted, fontSize: 13, marginTop: 2 }}>{body}</p>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-        <a href={`https://wa.me/${number.slice(1)}`} target="_blank" rel="noopener noreferrer" className="drv-cta press" style={{ height: 52 }}>
+        <a href={`https://wa.me/${chat.slice(1)}`} target="_blank" rel="noopener noreferrer" className="drv-cta press" style={{ height: 52 }}>
           <Ic d={D.whatsapp} size={19} />
           {whatsapp}
         </a>

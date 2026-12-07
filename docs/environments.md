@@ -226,9 +226,21 @@ What the driver app showed that the office could not act on, and what the office
 - **Van checks:** new damage or not the planned van shows in the bell (Fleet "Edit", last two weeks) until someone clicks **Mark handled** on **Fleet → Van checks** (filter "Needs follow-up"). `handled_at` and `handled_by` are the only columns the office may change.
 - **Bank account:** people who may edit private details can add or change a driver's IBAN on the driver page. It is stored encrypted; the audit log records the change without the number.
 
+Part 2 (migration `20261207150000_driver_portal_links_2`):
+- **Office texts:** the office name, WhatsApp number (falls back to the phone), when hours are approved (day and time), the sick-report time, the swap notice and the document check time come from **Settings → Company → Driver app** (`company_settings`), not from the code. The app reads them through `driver_me().office`.
+- **App use:** opening the app writes `driver_app_seen` (at most every five minutes, kept out of the audit log). The driver page shows when they last opened it, how many phones get notifications and the reminder switch. The drivers list has a phone icon and a **Driver app** filter (`driver_app_overview()`).
+- **Notifications for staff:** the driver page lists the last 20 notifications with Sent / Waiting / Retrying / Failed (`driver_push_status()`; Failed means 5 tries).
+- **Messages to drivers:** Drivers "edit" (or Planning "edit" over every depot) can message one driver from the driver page, or everyone / a depot / everyone planned on a day from **Drivers → Message drivers** (`send_driver_message()`). Only drivers with a login who are Onboarding or Active get it. Drivers read it under Messages (a card on Today while unread); phones with notifications get a push (kind `message`). The driver page shows whether each one was read.
+- **Live clock on Planning:** today's chips show clocked in / out, doing the van check, late (5 minutes after the planned start without clocking in), new van damage and another van. The board reloads every 2 minutes while the tab is open. Wrong clock times are still fixed under **Confirm hours**.
+- **Sick reports:** a history on the driver page (12 months) and under **Leave** (60 days), handled or not. Planning "edit" can change the back date.
+- **Documents:** a **Reviewed** tab (60 days) with the photos, who reviewed and the reason. Accepted documents keep every photo (`driver_documents.photos`), not only the first.
+- **Smaller:** payslip amount and paid date can be edited without a new file; overtime in the app only counts against contract hours; the activity log names the driver app tables.
+
 | | Staging | Production |
 | --- | --- | --- |
 | Migration `20261207120000_driver_portal_links` | ✅ 2026-12-07 | ✅ 2026-12-07 |
+| Migration `20261207150000_driver_portal_links_2` | ✅ 2026-12-07 | ✅ 2026-12-07 |
+| Edge Function `push-send` with kind `message` | ✅ 2026-12-07 | ✅ 2026-12-07 |
 
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.

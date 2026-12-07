@@ -9,6 +9,7 @@ import type en from "../en/driverApp";
 /** Dutch: The driver app (/driver). Same keys as ../en/driverApp.ts. */
 const nl: typeof en = {
   appName: "Team Cargo Chauffeur",
+  weekdays: ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"],
   tabs: { label: "Hoofdmenu", today: "Vandaag", shifts: "Diensten", hours: "Uren", docs: "Documenten", me: "Ik" },
 
   signIn: {
@@ -17,10 +18,11 @@ const nl: typeof en = {
     title: "Welkom.\nKlaar om te rijden?",
     intro: "Log in met het e-mailadres en wachtwoord dat je van kantoor hebt gekregen.",
     emailLabel: "E-mail",
-    emailPlaceholder: "naam@voorbeeld.nl",
+    emailPlaceholder: "naam@teamcargo.nl",
     passwordLabel: "Wachtwoord",
-    show: "Tonen",
-    hide: "Verbergen",
+    passwordPlaceholder: "Je wachtwoord",
+    show: "Wachtwoord tonen",
+    hide: "Wachtwoord verbergen",
     signIn: "Inloggen",
     checking: "Controleren…",
     trouble: "Lukt inloggen niet?",
@@ -82,7 +84,7 @@ const nl: typeof en = {
     allShifts: "Alle diensten",
     off: "Vrij",
     help: "Hulp nodig?",
-    helpBody: "Stuur een bericht of bel het kantoor van Team Cargo.",
+    helpBody: (office) => `Stuur een bericht of bel het kantoor van ${office}.`,
     whatsapp: "WhatsApp",
     call: "Bellen",
     beforeTitle: "Voor je inklokt",
@@ -107,6 +109,8 @@ const nl: typeof en = {
     doneBody: (from: string, to: string, pause: number) => `${from} – ${to}${pause ? ` · ${pause} min pauze` : ""}`,
     docsNeed: (n: number): string => (n === 1 ? "1 heeft een nieuwe foto nodig" : `${n} hebben een nieuwe foto nodig`),
     docsOk: "Alles is in orde",
+    newMessages: (n) => (n === 1 ? "Nieuw bericht van kantoor" : `${n} nieuwe berichten van kantoor`),
+    newMessagesBody: "Tik om te lezen.",
   },
 
   shifts: {
@@ -257,7 +261,7 @@ const nl: typeof en = {
     keyWaiting: "Wacht",
     wrong: "Klopt er iets niet?",
     contact: "Neem contact op met kantoor",
-    before: "vóór dinsdag 12:00.",
+    before: (day, time) => `vóór ${day} ${time}.`,
     earlier: "Eerdere weken",
     noEarlier: "Je eerdere weken staan hier zodra je hebt gewerkt.",
     week: (n: number) => `Week ${n}`,
@@ -298,7 +302,7 @@ const nl: typeof en = {
     tipSides: "Fotografeer beide kanten op een vlakke ondergrond, met goed licht.",
     tipPage: "Leg hem plat, met goed licht en alle vier de hoeken in beeld.",
     sentTitle: (doc: string) => `${doc} verstuurd ter controle`,
-    sentBody: "Kantoor controleert hem binnen 1 werkdag.",
+    sentBody: (days) => `Kantoor controleert hem binnen ${days} ${days === 1 ? "werkdag" : "werkdagen"}.`,
     undo: "Ongedaan maken",
     rejectedTitle: (doc: string) => `${doc} is niet goedgekeurd`,
     rejectedBody: (note: string | null) => (note ? `Kantoor zegt: ${note}` : "Maak opnieuw een foto, scherp en met goed licht."),
@@ -351,11 +355,20 @@ const nl: typeof en = {
     },
   },
 
+  messages: {
+    pageTitle: "Berichten",
+    back: "Terug",
+    title: "Berichten van kantoor",
+    none: "Nog geen berichten. Mededelingen en berichten van kantoor staan hier.",
+    isNew: "Nieuw",
+    kept: "Berichten van de afgelopen 60 dagen.",
+  },
+
   sick: {
     pageTitle: "Ziek melden",
     back: "Terug",
     title: "Voel je je niet goed?",
-    body: "Je planner krijgt direct bericht, zodat je route kan worden opgevangen. Meld je voor vandaag als het kan vóór 06:00.",
+    body: (time) => `Je planner krijgt direct bericht, zodat je route kan worden opgevangen. Meld je voor vandaag als het kan vóór ${time}.`,
     when: "Wanneer ben je ziek?",
     today: "Vandaag",
     tomorrow: "Morgen",
@@ -399,7 +412,7 @@ const nl: typeof en = {
     driver: "Chauffeur",
     since: (when) => `bij Team Cargo sinds ${when}`,
     help: "Hulp nodig?",
-    helpBody: "Stuur een bericht of bel het kantoor van Team Cargo.",
+    helpBody: (office) => `Stuur een bericht of bel het kantoor van ${office}.`,
     whatsapp: "WhatsApp",
     call: "Bellen",
     details: "Mijn gegevens",
@@ -410,15 +423,16 @@ const nl: typeof en = {
     email: "E-mail",
     bank: "Bankrekening",
     licenceUntil: (cats: string, date: string) => `${cats} · geldig tot ${date}`,
+    messages: "Berichten van kantoor",
     faqTitle: "Veelgestelde vragen",
-    faq: [
+    faq: (swapHours, hoursDay) => [
       {
         q: "Hoe ruil ik een dienst?",
-        a: "Stuur het kantoor minstens 48 uur voor de dienst een WhatsApp. Je planner bevestigt de ruil en je ziet hem onder Diensten.",
+        a: `Stuur het kantoor minstens ${swapHours} uur voor de dienst een WhatsApp. Je planner bevestigt de ruil en je ziet hem onder Diensten.`,
       },
       {
         q: "Wanneer krijg ik betaald?",
-        a: "Uren worden elke dinsdag goedgekeurd. Het loon komt aan het eind van elke maand, en je loonstrook staat onder Uren.",
+        a: `Uren worden elke ${hoursDay} goedgekeurd. Het loon komt aan het eind van elke maand, en je loonstrook staat onder Uren.`,
       },
       {
         q: "Wat als mijn bus schade heeft?",

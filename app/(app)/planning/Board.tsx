@@ -5,7 +5,9 @@
  * Phone: +31682057991
  */
 
-import { useState, type CSSProperties, type DragEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type CSSProperties, type DragEvent } from "react";
+import { nlClock } from "@/lib/van-check";
 import { Icon, ICONS } from "@/components/Icon";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
@@ -48,6 +50,26 @@ export function Board({
   // Phones show one day at a time: today in this week, otherwise Monday.
   const [picked, setPicked] = useState<string | null>(null);
   const phoneDay = week.days.find((d) => d.iso === picked) ?? week.days.find((d) => d.iso === week.today) ?? week.days[0];
+
+  // Live status for today's shifts: the clock ticks every 30 seconds and the
+  // board reloads every 2 minutes (while the tab is visible) to pick up clock-ins.
+  const router = useRouter();
+  const showsToday = week.days.some((d) => d.iso === week.today);
+  const [now, setNow] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showsToday) return;
+    const tick = () => setNow(nlClock(new Date()));
+    const first = setTimeout(tick, 0);
+    const clock = setInterval(tick, 30_000);
+    const reload = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 120_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(clock);
+      clearInterval(reload);
+    };
+  }, [showsToday, router]);
   const byCell = new Map<string, PlanShift[]>();
   for (const s of data.shifts) {
     const k = dayKey(s.depotId, s.day);
@@ -123,7 +145,7 @@ export function Board({
           )}
         </button>
         {shifts.map((s) => (
-          <Chip key={s.id} shift={s} look={look} canEdit={canEdit} onOpen={() => onShift(s)} />
+          <Chip key={s.id} shift={s} look={look} canEdit={canEdit} now={s.day === week.today ? now : null} onOpen={() => onShift(s)} />
         ))}
         {canEdit && (
           <button
@@ -248,13 +270,51 @@ export function Board({
             <span aria-hidden="true" style={{ ...dot, background: "var(--info)" }} /> {t.legend.changed}
           </span>
         )}
+        {showsToday && (
+          <>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span aria-hidden="true" style={{ ...dot, background: "var(--ok)" }} /> {t.legend.clockedIn}
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span aria-hidden="true" style={{ ...dot, background: "var(--crit)" }} /> {t.legend.late}
+            </span>
+          </>
+        )}
       </div>
     </section>
   );
 }
 
+type Live = { tone: "ok" | "info" | "warn" | "crit"; text: string };
+
+/** Minutes after the planned start before a driver counts as late. */
+const LATE_AFTER = 5;
+const minutes = (hhmm: string) => +hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5);
+
+/**
+ * What the driver app says about a shift: clocked in or out, van check, late.
+ * `now` ("HH:MM", Dutch time) only for today's shifts; damage and another van
+ * show on any day.
+ */
+function liveStatus(shift: PlanShift, now: string | null, t: ReturnType<typeof useT<"planning">>["cell"]["live"]): Live[] {
+  const out: Live[] = [];
+  const c = shift.clock;
+  const v = shift.vanCheck;
+  if (c?.endsAt) out.push({ tone: "ok", text: t.out(c.endsAt) });
+  else if (c) out.push({ tone: "ok", text: t.in(c.startsAt) });
+  else if (now && shift.status === "planned") {
+    const late = shift.startsAt !== null && minutes(now) > minutes(shift.startsAt) + LATE_AFTER;
+    if (v?.done) out.push(late ? { tone: "crit", text: t.lateChecked } : { tone: "info", text: t.checked });
+    else if (v) out.push(late ? { tone: "crit", text: t.lateChecking } : { tone: "info", text: t.checking });
+    else if (late) out.push({ tone: "crit", text: t.late });
+  }
+  if (v?.damage) out.push({ tone: "crit", text: t.damage });
+  if (v && !v.matched) out.push({ tone: "warn", text: t.otherVan });
+  return out;
+}
+
 /** A planned driver in a cell: short name, route and van. Drag it to move them. */
-function Chip({ shift, look, canEdit, onOpen }: { shift: PlanShift; look: Lookup; canEdit: boolean; onOpen: () => void }) {
+function Chip({ shift, look, canEdit, now, onOpen }: { shift: PlanShift; look: Lookup; canEdit: boolean; now: string | null; onOpen: () => void }) {
   const t = useT("planning");
   const f = useFormat();
   const driver = look.drivers.get(shift.driverId);
@@ -266,6 +326,7 @@ function Chip({ shift, look, canEdit, onOpen }: { shift: PlanShift; look: Lookup
   const worked = shift.status === "confirmed" ? t.cell.worked(shift.worked ? f.num(shift.worked.hours, 2) : "?") : null;
   const noShow = shift.status === "no_show";
   const movable = canEdit && !settled;
+  const live = liveStatus(shift, now, t.cell.live);
   return (
     <button
       type="button"
@@ -281,6 +342,7 @@ function Chip({ shift, look, canEdit, onOpen }: { shift: PlanShift; look: Lookup
         shift.changedSincePublish ? t.cell.changedSince : null,
         worked,
         noShow ? t.cell.noShow : null,
+        ...live.map((l) => l.text),
       ]
         .filter(Boolean)
         .join(" · ")}
@@ -310,6 +372,15 @@ function Chip({ shift, look, canEdit, onOpen }: { shift: PlanShift; look: Lookup
           {shift.worked ? `${f.num(shift.worked.hours, 2)}h` : noShow ? t.cell.noShow : (van?.plate ?? t.cell.noVan)}
         </span>
       </span>
+      {live.map((l) => (
+        <span
+          key={l.text}
+          style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 600, color: `var(--${l.tone})`, minWidth: 0 }}
+        >
+          <span aria-hidden="true" style={{ ...dot, width: 6, height: 6, background: "currentColor" }} />
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.text}</span>
+        </span>
+      ))}
     </button>
   );
 }

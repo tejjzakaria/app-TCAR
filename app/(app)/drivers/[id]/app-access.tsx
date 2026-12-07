@@ -13,6 +13,7 @@ import { toast } from "@/lib/toast";
 import { driverAppAccess } from "../actions";
 
 /** The driver's app access: null when they have no login yet. */
+/** `lastSignInAt` is when they last opened the app (else last signed in). */
 export type AppAccessState = { invitedAt: string; email: string | null; lastSignInAt: string | null } | null;
 
 const PHONE_ICON = "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2";

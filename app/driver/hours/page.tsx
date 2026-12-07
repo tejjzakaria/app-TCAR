@@ -13,6 +13,7 @@ import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
+import { requireDriver } from "@/lib/supabase/driver";
 import { loadDriverHours, type WeekStatus } from "@/lib/supabase/driver-screens";
 import { D, Ic } from "../_ui/icons";
 import { DriverSkeleton } from "../_ui/skeleton";
@@ -52,12 +53,13 @@ function range(monday: string, f: Formatters) {
 }
 
 async function Hours({ searchParams }: Pick<PageProps<"/driver/hours">, "searchParams">) {
-  const [h, sp, tAll, f] = await Promise.all([loadDriverHours(), searchParams, getT("driverApp"), getFormat()]);
+  const [h, sp, tAll, f, { me }] = await Promise.all([loadDriverHours(), searchParams, getT("driverApp"), getFormat(), requireDriver()]);
   const t = tAll.hours;
   const thisWeek = h.weeks.find((w) => w.weekStart === h.weekStart);
   const earlier = h.weeks.filter((w) => w.weekStart !== h.weekStart);
   const total = thisWeek?.hours ?? 0;
-  const over = Math.max(0, total - (h.contractHours ?? 40));
+  // Overtime only against a contract: without contract hours there is no overtime.
+  const over = h.contractHours == null ? 0 : Math.max(0, total - h.contractHours);
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = addDays(h.weekStart, i);
     const got = h.days.find((d) => d.day === day);
@@ -149,7 +151,7 @@ async function Hours({ searchParams }: Pick<PageProps<"/driver/hours">, "searchP
         </div>
 
         <p style={{ ...muted, fontSize: 13, padding: "10px 12px", borderRadius: 14, background: "var(--field)" }}>
-          {t.wrong} <Link href="/driver/me#drv-help">{t.contact}</Link> {t.before}
+          {t.wrong} <Link href="/driver/me#drv-help">{t.contact}</Link> {t.before(tAll.weekdays[(me.office?.hoursDay ?? 2) - 1], me.office?.hoursTime ?? "12:00")}
         </p>
       </section>
 

@@ -172,6 +172,17 @@ export async function saveCompany(input: Company): Promise<Result> {
   if (kvk && !/^\d{8}$/.test(kvk)) return { ok: false, error: t.kvk };
   if (email && !EMAIL.test(email)) return { ok: false, error: t.invalidEmail };
   if (!(PAYMENT_TERMS as readonly number[]).includes(term)) return { ok: false, error: t.term };
+  const whatsapp = text(input?.whatsapp, 40);
+  if (whatsapp && !/^\+?[\d\s().-]{8,20}$/.test(whatsapp)) return { ok: false, error: t.whatsapp };
+  const hoursDay = Number(input?.hoursDay);
+  const hoursTime = text(input?.hoursTime, 5);
+  const sickBefore = text(input?.sickBefore, 5);
+  const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!Number.isInteger(hoursDay) || hoursDay < 1 || hoursDay > 7 || !HHMM.test(hoursTime) || !HHMM.test(sickBefore)) return { ok: false, error: t.deadlineTime };
+  const swapHours = Number(input?.swapHours);
+  if (!Number.isInteger(swapHours) || swapHours < 0 || swapHours > 336) return { ok: false, error: t.swapHours };
+  const reviewDays = Number(input?.reviewDays);
+  if (!Number.isInteger(reviewDays) || reviewDays < 0 || reviewDays > 14) return { ok: false, error: t.reviewDays };
 
   const row = {
     id: 1,
@@ -182,6 +193,12 @@ export async function saveCompany(input: Company): Promise<Result> {
     phone: text(input?.phone, 40) || null,
     vat: text(input?.vat, 40) || null,
     payment_term_days: term,
+    whatsapp: whatsapp || null,
+    hours_deadline_day: hoursDay,
+    hours_deadline_time: hoursTime,
+    sick_report_before: sickBefore,
+    swap_notice_hours: swapHours,
+    doc_review_days: reviewDays,
   };
   const { error } = await supabase.from("company_settings").upsert(row, { onConflict: "id" });
   if (error)

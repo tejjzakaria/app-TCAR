@@ -5,7 +5,7 @@
  * Phone: +31682057991
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { EmptyAction } from "@/components/EmptyState";
 import { ICONS } from "@/components/Icon";
 import { ClearButton, DataTable, DriverLink, NoAccess, StatTiles, Toolbar, type Column } from "@/components/ListKit";
@@ -89,7 +89,8 @@ function Left({ p }: { p: LeavePart | null }) {
 
 // ── View ──────────────────────────────────────────────────────────────────
 
-export function LeaveView({ allowed, balances, thisYear }: LeaveData) {
+/** `extra` shows under the table: the sick reports from the driver app. */
+export function LeaveView({ allowed, balances, thisYear, extra }: LeaveData & { extra?: ReactNode }) {
   const t = useT("leave");
   const tp = useT("pages").app.leave;
   if (!allowed) {
@@ -99,10 +100,10 @@ export function LeaveView({ allowed, balances, thisYear }: LeaveData) {
       </NoAccess>
     );
   }
-  return <LeaveBody balances={balances} thisYear={thisYear} />;
+  return <LeaveBody balances={balances} thisYear={thisYear} extra={extra} />;
 }
 
-function LeaveBody({ balances, thisYear }: { balances: Balance[]; thisYear: number }) {
+function LeaveBody({ balances, thisYear, extra }: { balances: Balance[]; thisYear: number; extra?: ReactNode }) {
   const t = useT("leave");
   const tp = useT("pages").app.leave;
   const years = [...new Set(balances.map((b) => b.year))].sort((a, b) => b - a);
@@ -218,6 +219,7 @@ function LeaveBody({ balances, thisYear }: { balances: Balance[]; thisYear: numb
         }}
         footer={<Pagination {...bar} noun={t.pager} note={t.footerNote} />}
       />
+      {extra}
     </>
   );
 }

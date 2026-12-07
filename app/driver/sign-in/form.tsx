@@ -124,6 +124,7 @@ export function SignInForm({ help }: { help: ReactNode }) {
               <input
                 type={show ? "text" : "password"}
                 autoComplete="current-password"
+                placeholder={t.passwordPlaceholder}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -136,8 +137,15 @@ export function SignInForm({ help }: { help: ReactNode }) {
                 aria-describedby={error ? "drv-signin-error" : undefined}
                 style={inputStyle}
               />
-              <button type="button" onClick={() => setShow((v) => !v)} aria-pressed={show} style={linkBtn}>
-                {show ? t.hide : t.show}
+              <button
+                type="button"
+                onClick={() => setShow((v) => !v)}
+                aria-pressed={show}
+                aria-label={show ? t.hide : t.show}
+                title={show ? t.hide : t.show}
+                style={eyeBtn}
+              >
+                <Ic d={show ? D.eyeOff : D.eye} size={22} />
               </button>
             </span>
           </label>
@@ -184,13 +192,16 @@ const inputStyle: CSSProperties = {
   outline: "none",
 };
 
-const linkBtn: CSSProperties = {
+const eyeBtn: CSSProperties = {
   border: 0,
   background: "transparent",
-  color: "var(--green)",
-  font: `600 14px ${F.body}`,
+  color: "var(--muted)",
   cursor: "pointer",
-  minHeight: 44,
+  width: 44,
+  height: 44,
+  marginRight: -10,
   padding: 0,
   flex: "none",
+  display: "grid",
+  placeItems: "center",
 };

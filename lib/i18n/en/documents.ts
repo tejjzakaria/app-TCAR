@@ -100,6 +100,18 @@ const en = {
     accept: "Accept and put on file",
     accepted: (doc: string, driver: string) => `${doc} of ${driver} is on file`,
     rejected: (doc: string, driver: string) => `${doc} sent back to ${driver}`,
+    /** The tabs of the panel: waiting for review, and reviewed in the last 60 days. */
+    tabWaiting: (n: number) => `Waiting · ${n}`,
+    tabReviewed: (n: number) => `Reviewed · ${n}`,
+    reviewedHint: "Reviewed in the last 60 days",
+    noneWaiting: "Nothing waiting for review.",
+    noneReviewed: "Nothing reviewed in the last 60 days.",
+    statusAccepted: "Accepted",
+    statusRejected: "Sent back",
+    /** "by anna@teamcargo.nl, 2 hours ago" */
+    reviewedBy: (who: string, ago: string) => `by ${who}, ${ago}`,
+    view: "View photos",
+    close: "Close",
   },
   errors: {
     invalid: "Invalid documents.",

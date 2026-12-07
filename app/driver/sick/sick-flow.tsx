@@ -50,11 +50,14 @@ export function SickFlow({
   today,
   firstName,
   officePhone,
+  sickBefore,
   report: initial,
 }: {
   today: string;
   firstName: string;
   officePhone: string | null;
+  /** "06:00": report before this for today. */
+  sickBefore: string;
   report: DriverSick | null;
 }) {
   const t = useT("driverApp").sick;
@@ -128,7 +131,7 @@ export function SickFlow({
             </span>
             <div>
               <h1 style={{ margin: 0, font: `700 21px ${F.display}`, letterSpacing: "-.02em" }}>{t.title}</h1>
-              <p style={{ ...muted, fontSize: 14, marginTop: 4 }}>{t.body}</p>
+              <p style={{ ...muted, fontSize: 14, marginTop: 4 }}>{t.body(sickBefore)}</p>
             </div>
           </section>
 

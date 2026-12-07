@@ -104,6 +104,7 @@ export function ShiftDialog({
           changedSincePublish: false,
           worked: null,
           clock: null,
+          vanCheck: null,
         },
         look,
       ).map((w) => ({ text: describe(w, t, f, depots), serious: isSerious(w) }))

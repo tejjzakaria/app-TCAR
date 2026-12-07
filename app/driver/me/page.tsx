@@ -5,6 +5,7 @@
  */
 
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { initials } from "@/lib/dates";
 import { F } from "@/lib/fonts";
@@ -14,7 +15,7 @@ import { requireDriver } from "@/lib/supabase/driver";
 import { HelpCard } from "../_ui/help-card";
 import { LanguageSwitch } from "../_ui/language";
 import { DriverSkeleton } from "../_ui/skeleton";
-import { avatar, card, listCard, muted, row } from "../_ui/styles";
+import { avatar, badge, card, listCard, muted, row } from "../_ui/styles";
 import { TabBar } from "../_ui/tabs";
 import { NotificationsSwitch } from "./notifications";
 import { RemindersSwitch } from "./reminders";
@@ -42,6 +43,7 @@ async function Me() {
   const t = tAll.me;
   const works = me.placements.map((p) => (p.depot.toLowerCase().startsWith(p.partner.toLowerCase()) ? p.depot : `${p.partner} ${p.depot}`));
   const phone = e164(me.phone);
+  const faq = t.faq(me.office?.swapHours ?? 48, tAll.weekdays[(me.office?.hoursDay ?? 2) - 1]);
   const details: [string, string][] = [
     [t.phone, phone ? prettyPhone(phone) : (me.phone ?? "–")],
     ...(me.email ? ([[t.email, me.email]] as [string, string][]) : []),
@@ -66,14 +68,33 @@ async function Me() {
         </div>
       </section>
 
-      <HelpCard id="drv-help" phone={me.office?.phone} title={t.help} body={t.helpBody} whatsapp={t.whatsapp} call={t.call} />
+      <HelpCard
+        id="drv-help"
+        phone={me.office?.phone}
+        whatsappNumber={me.office?.whatsapp}
+        title={t.help}
+        body={t.helpBody(me.office?.name ?? "Team Cargo")}
+        whatsapp={t.whatsapp}
+        call={t.call}
+      />
+
+      <Link href="/driver/messages" className="glass press" style={{ ...listCard, ...row(true), padding: 16, alignItems: "center", color: "var(--text)", fontSize: 15, fontWeight: 600 }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Ic d={D.chat} size={20} />
+          {t.messages}
+        </span>
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {me.unreadMessages > 0 && <span style={{ ...badge, background: "var(--ok-bg)", color: "var(--ok)" }}>{me.unreadMessages}</span>}
+          <Ic d={D.right} size={18} />
+        </span>
+      </Link>
 
       <section className="glass" aria-labelledby="drv-faq" style={listCard}>
         <h2 id="drv-faq" style={{ margin: "10px 12px 4px", fontSize: 15, fontWeight: 700 }}>
           {t.faqTitle}
         </h2>
-        {t.faq.map((q, i) => (
-          <details key={q.q} className="drv-faq" open={i === 0} style={{ borderBottom: i === t.faq.length - 1 ? "none" : "1px solid var(--row-line)" }}>
+        {faq.map((q, i) => (
+          <details key={q.q} className="drv-faq" open={i === 0} style={{ borderBottom: i === faq.length - 1 ? "none" : "1px solid var(--row-line)" }}>
             <summary className="press">
               <span>{q.q}</span>
               <Ic d={D.down} size={18} />

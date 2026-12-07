@@ -9,6 +9,7 @@ import { createServerClient } from "@supabase/ssr";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { cache } from "react";
 import { DRIVER_COOKIE, SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "./env";
 
@@ -37,6 +38,36 @@ export async function createDriverClient() {
   });
 }
 
+/** The office's contact details and the deadlines it sets, from Settings → Company. */
+export type DriverOffice = {
+  name: string;
+  phone: string | null;
+  /** The WhatsApp number; the phone number when none is set. */
+  whatsapp: string | null;
+  email: string | null;
+  /** ISO weekday (1 = Monday) and "HH:MM" by which hours are approved. */
+  hoursDay: number;
+  hoursTime: string;
+  /** "HH:MM" before which drivers report sick. */
+  sickBefore: string;
+  /** Hours of notice to swap a shift. */
+  swapHours: number;
+  /** Working days the office takes to check a document. */
+  reviewDays: number;
+};
+
+type RawOffice = {
+  name: string;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  hours_day: number | null;
+  hours_time: string | null;
+  sick_before: string | null;
+  swap_hours: number | null;
+  review_days: number | null;
+};
+
 export type DriverMe = {
   id: string;
   fullName: string;
@@ -46,7 +77,9 @@ export type DriverMe = {
   startedOn: string | null;
   today: string;
   placements: { partner: string; depot: string }[];
-  office: { name: string; phone: string | null; email: string | null } | null;
+  office: DriverOffice | null;
+  /** Office messages they have not opened yet. */
+  unreadMessages: number;
   /** The email they sign in with. */
   email: string | null;
   ibanLast4: string | null;
@@ -65,7 +98,8 @@ type RawMe = {
   started_on: string | null;
   today: string;
   placements: { partner: string; depot: string }[] | null;
-  office: { name: string; phone: string | null; email: string | null } | null;
+  office: RawOffice | null;
+  unread_messages: number | null;
   email: string | null;
   iban_last4: string | null;
   licence_expires: string | null;
@@ -91,6 +125,12 @@ export const requireDriver = cache(async () => {
   if (error) throw new Error(error.message);
   const r = data as RawMe | null;
   if (!r) redirect("/driver/sign-in?gone=1");
+  // Note that the app was opened, for the office's overview. Written at most
+  // every five minutes; a failure here never blocks the app.
+  after(async () => {
+    await supabase.rpc("driver_seen");
+  });
+  const o = r.office;
 
   const me: DriverMe = {
     id: r.id,
@@ -101,7 +141,20 @@ export const requireDriver = cache(async () => {
     startedOn: r.started_on,
     today: r.today,
     placements: r.placements ?? [],
-    office: r.office,
+    office: o
+      ? {
+          name: o.name,
+          phone: o.phone,
+          whatsapp: o.whatsapp ?? o.phone,
+          email: o.email,
+          hoursDay: o.hours_day ?? 2,
+          hoursTime: o.hours_time ?? "12:00",
+          sickBefore: o.sick_before ?? "06:00",
+          swapHours: o.swap_hours ?? 48,
+          reviewDays: o.review_days ?? 1,
+        }
+      : null,
+    unreadMessages: r.unread_messages ?? 0,
     email: r.email ?? null,
     ibanLast4: r.iban_last4 ?? null,
     licenceExpires: r.licence_expires ?? null,

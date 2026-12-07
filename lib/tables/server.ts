@@ -171,8 +171,10 @@ async function filesOf(supabase: Supabase, table: string, ids: string[]): Promis
     return [{ bucket: "partner-statements", paths: (data ?? []).map((r) => r.file_path as string).filter(Boolean) }];
   }
   if (table === "driver_documents") {
-    const { data } = await supabase.from("driver_documents").select("file_path").in("id", ids);
-    return [{ bucket: "driver-documents", paths: (data ?? []).map((r) => r.file_path as string).filter(Boolean) }];
+    // The file on record and every photo the driver sent for it (front and back).
+    const { data } = await supabase.from("driver_documents").select("file_path, photos").in("id", ids);
+    const rows = (data ?? []) as { file_path: string | null; photos: string[] | null }[];
+    return [{ bucket: "driver-documents", paths: [...new Set(rows.flatMap((r) => [r.file_path, ...(r.photos ?? [])]).filter((p): p is string => Boolean(p)))] }];
   }
   if (table === "drivers") {
     // Everything in each driver's folder: document scans and the scans read when they were added.

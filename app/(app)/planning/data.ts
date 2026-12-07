@@ -59,7 +59,16 @@ type ShiftRow = {
   /** Hidden by Row Level Security from people who may not see Hours. */
   worked: WorkedRow;
   clock: ClockRow | ClockRow[] | null;
+  /** Hidden by Row Level Security from people without Planning or Fleet. */
+  van_check: VanCheckRow | VanCheckRow[] | null;
 };
+
+type VanCheckRow = { completed_at: string | null; damage: boolean | null; matched: boolean };
+
+function vanCheckOf(c: VanCheckRow | VanCheckRow[] | null): PlanShift["vanCheck"] {
+  const row = Array.isArray(c) ? c[0] : c;
+  return row ? { done: row.completed_at !== null, damage: row.damage, matched: row.matched } : null;
+}
 
 type ClockRow = { clock_in_at: string; clock_out_at: string | null; break_minutes: number | null };
 
@@ -101,7 +110,7 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
     supabase
       .from("plan_shifts")
       .select(
-        "id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at, worked:shifts(starts_at, ends_at, break_minutes, hours, approved), clock:shift_clocks(clock_in_at, clock_out_at, break_minutes)",
+        "id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at, worked:shifts(starts_at, ends_at, break_minutes, hours, approved), clock:shift_clocks(clock_in_at, clock_out_at, break_minutes), van_check:van_checks(completed_at, damage, matched)",
       )
       .gte("day", monday)
       .lte("day", sunday),
@@ -231,6 +240,7 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
             }
           : null,
       clock: clockOf(r.clock),
+      vanCheck: vanCheckOf(r.van_check),
     }));
 
   // ── Drivers ──

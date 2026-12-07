@@ -353,7 +353,7 @@ const cardName = (c: FuelCardRow, t: T) => `${c.provider ?? t.vehicles.fuelCard}
 const itemName = (i: Item) => `${i.quantity > 1 ? `${i.quantity} × ` : ""}${i.item}${i.size ? ` · ${i.size}` : ""}`;
 const dash = <span style={{ color: "var(--muted)", fontWeight: 400 }}>—</span>;
 
-/** `extra` shows under the cards: the payslips (Payroll). */
+/** `extra` shows under the cards: the driver app panel, sick reports and payslips. */
 export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEditDrivers, app, today, extra }: ProfileData & { extra?: ReactNode }) {
   const t = useT("driver");
   const f = useFormat();

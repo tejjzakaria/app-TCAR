@@ -82,6 +82,19 @@ async function Today() {
       <InstallCard />
       <NotifyCard />
 
+      {me.unreadMessages > 0 && (
+        <Link href="/driver/messages" className="glass press" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12, color: "var(--text)", border: "1px solid var(--ok-line)" }}>
+          <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 13, flex: "none", display: "grid", placeItems: "center", background: "var(--ok-bg)", color: "var(--ok)" }}>
+            <Ic d={D.chat} size={20} />
+          </span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{t.newMessages(me.unreadMessages)}</span>
+            <span style={{ display: "block", fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.newMessagesBody}</span>
+          </span>
+          <Ic d={D.right} size={18} />
+        </Link>
+      )}
+
       {sick && <SickCard r={sick} t={tAll.sick} f={f} />}
 
       {/* Still clocked in on a shift from yesterday (past midnight). */}
@@ -167,7 +180,14 @@ async function Today() {
         />
       </div>
 
-      <HelpCard phone={me.office?.phone} title={t.help} body={t.helpBody} whatsapp={t.whatsapp} call={t.call} />
+      <HelpCard
+        phone={me.office?.phone}
+        whatsappNumber={me.office?.whatsapp}
+        title={t.help}
+        body={t.helpBody(me.office?.name ?? "Team Cargo")}
+        whatsapp={t.whatsapp}
+        call={t.call}
+      />
     </main>
   );
 }

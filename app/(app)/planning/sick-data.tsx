@@ -20,23 +20,36 @@ type Row = {
   callback: boolean;
   released: string[] | null;
   created_at: string;
+  handled_at: string | null;
+  handled_by: string | null;
   driver: { full_name: string; phone: string | null } | null;
 };
 
-/** Sick reports from the driver app that nobody handled yet (the last two weeks). */
-export async function loadSickReports(): Promise<{ reports: SickReport[]; canHandle: boolean }> {
-  const [{ supabase, allowed }, edit] = await Promise.all([requireAccess("planning", 1), requireAccess("planning", 2)]);
-  if (!allowed) return { reports: [], canHandle: false };
-  const { data, error } = await supabase
+/**
+ * Sick reports from the driver app. By default the ones nobody handled yet
+ * (the last two weeks), for Planning. With `history`, handled ones too, over
+ * `days` (Leave, the driver page); with `driverId`, one driver's only.
+ * Withdrawn reports (the driver undid them) never show.
+ */
+export async function loadSickReports(
+  opts: { history?: boolean; days?: number; driverId?: string } = {},
+): Promise<{ reports: SickReport[]; canHandle: boolean; days: number }> {
+  const days = opts.days ?? 14;
+  const [{ supabase, allowed }, edit, leave] = await Promise.all([requireAccess("planning", 1), requireAccess("planning", 2), requireAccess("leave", 1)]);
+  // Leave people read them too (the history), but only Planning handles them.
+  if (!allowed && !(opts.history && leave.allowed)) return { reports: [], canHandle: false, days };
+  let q = supabase
     .from("sick_reports")
-    .select("id, driver_id, starts_on, back, back_on, note, callback, released, created_at, driver:drivers(full_name, phone)")
+    .select("id, driver_id, starts_on, back, back_on, note, callback, released, created_at, handled_at, handled_by, driver:drivers(full_name, phone)")
     .is("withdrawn_at", null)
-    .is("handled_at", null)
-    .gte("created_at", `${addDays(todayIso(), -14)}T00:00:00Z`)
+    .gte("created_at", `${addDays(todayIso(), -days)}T00:00:00Z`)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(opts.history ? 200 : 50);
+  if (!opts.history) q = q.is("handled_at", null);
+  if (opts.driverId) q = q.eq("driver_id", opts.driverId);
+  const { data, error } = await q;
   // Before the migration the table is not there: show nothing rather than break Planning.
-  if (error) return { reports: [], canHandle: false };
+  if (error) return { reports: [], canHandle: false, days };
   const rows = (data ?? []) as unknown as Row[];
 
   const ids = rows.flatMap((r) => r.released ?? []);
@@ -57,6 +70,7 @@ export async function loadSickReports(): Promise<{ reports: SickReport[]; canHan
   }
 
   return {
+    days,
     canHandle: edit.allowed,
     reports: rows.map((r) => ({
       id: r.id,
@@ -69,6 +83,8 @@ export async function loadSickReports(): Promise<{ reports: SickReport[]; canHan
       note: r.note,
       callback: r.callback,
       createdAt: r.created_at,
+      handledAt: r.handled_at,
+      handledBy: r.handled_by,
       released: (r.released ?? [])
         .map((id) => shifts.get(id))
         .filter((s): s is NonNullable<typeof s> => Boolean(s))
@@ -79,7 +95,23 @@ export async function loadSickReports(): Promise<{ reports: SickReport[]; canHan
 
 async function SickReportsLoader() {
   const data = await loadSickReports();
-  return data.reports.length ? <SickReports {...data} /> : null;
+  return data.reports.length ? <SickReports reports={data.reports} canHandle={data.canHandle} /> : null;
+}
+
+async function SickHistoryLoader({ driverId, days }: { driverId?: string; days: number }) {
+  const data = await loadSickReports({ history: true, days, driverId });
+  // On the driver page, nothing when they never reported sick; under Leave, an empty note.
+  if (driverId && !data.reports.length) return null;
+  return <SickReports reports={data.reports} canHandle={data.canHandle} history={{ days, driverId }} />;
+}
+
+/** Every sick report of the last `days` days, handled or not: under Leave and on the driver page. */
+export function SickHistorySlot({ driverId, days }: { driverId?: string; days: number }) {
+  return (
+    <Suspense fallback={null}>
+      <SickHistoryLoader driverId={driverId} days={days} />
+    </Suspense>
+  );
 }
 
 /** The sick reports panel on Planning, loading on its own so the board does not wait. */

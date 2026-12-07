@@ -33,6 +33,12 @@ type CompanyRow = {
   phone: string | null;
   vat: string | null;
   payment_term_days: number;
+  whatsapp: string | null;
+  hours_deadline_day: number;
+  hours_deadline_time: string;
+  sick_report_before: string;
+  swap_notice_hours: number;
+  doc_review_days: number;
 };
 
 /** Everything the Settings page shows, read as the signed-in user. */
@@ -47,7 +53,7 @@ export async function loadSettings(): Promise<SettingsData> {
       .select("id, full_name, email, full_access, access, planning_depots, active, mfa, last_active_at")
       .order("sort")
       .order("full_name"),
-    supabase.from("company_settings").select("name, kvk, address, email, phone, vat, payment_term_days").eq("id", 1).maybeSingle(),
+    supabase.from("company_settings").select("name, kvk, address, email, phone, vat, payment_term_days, whatsapp, hours_deadline_day, hours_deadline_time, sick_report_before, swap_notice_hours, doc_review_days").eq("id", 1).maybeSingle(),
     supabase.from("notification_prefs").select("key, enabled").eq("user_id", user.id),
     // Live from Supabase Auth: who has an authenticator app set up.
     supabase.rpc("team_mfa_status"),
@@ -85,6 +91,12 @@ export async function loadSettings(): Promise<SettingsData> {
     phone: c?.phone ?? "",
     vat: c?.vat ?? "",
     paymentTermDays: (c?.payment_term_days === 30 ? 30 : 14) as PaymentTerm,
+    whatsapp: c?.whatsapp ?? "",
+    hoursDay: String(c?.hours_deadline_day ?? 2),
+    hoursTime: (c?.hours_deadline_time ?? "12:00").slice(0, 5),
+    sickBefore: (c?.sick_report_before ?? "06:00").slice(0, 5),
+    swapHours: String(c?.swap_notice_hours ?? 48),
+    reviewDays: String(c?.doc_review_days ?? 1),
   };
 
   const stored = new Map((prefsRes.data ?? []).map((p) => [p.key as string, Boolean(p.enabled)]));

@@ -16,7 +16,7 @@ import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
-import { deletePayslip, payslipLink, savePayslip } from "./payslip-actions";
+import { deletePayslip, payslipLink, savePayslip, updatePayslip } from "./payslip-actions";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const EXT: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
@@ -38,11 +38,45 @@ export function Payslips({ driverId, list, canAdd, canDelete }: { driverId: stri
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const [removing, setRemoving] = useState<Slip | null>(null);
+  /** The payslip being edited; null while adding a new one. */
+  const [editing, setEditing] = useState<Slip | null>(null);
+
+  function startAdd() {
+    setEditing(null);
+    setMonth(lastMonth);
+    setNet("");
+    setPaidOn("");
+    setFile(null);
+    setError(null);
+    setAdding(true);
+  }
+
+  function startEdit(p: Slip) {
+    setEditing(p);
+    setMonth(p.month);
+    setNet(p.net === null ? "" : f.num(p.net, 2, 2));
+    setPaidOn(p.paidOn ?? "");
+    setFile(null);
+    setError(null);
+    setAdding(true);
+  }
 
   async function save() {
     const amount = net.trim() ? parseNum(net) : null;
     if (!/^\d{4}-\d{2}$/.test(month)) return setError(t.needMonth);
     if (net.trim() && (amount === null || amount < 0)) return setError(t.badAmount);
+    if (editing && !file) {
+      setBusy(true);
+      setError(null);
+      const r = await updatePayslip({ id: editing.id, driverId, net: amount, paidOn: paidOn || null }).catch(() => ({ ok: false }));
+      setBusy(false);
+      if (!r.ok) return setError(t.failed);
+      toast({ text: t.saved(f.month(month)) });
+      setAdding(false);
+      setEditing(null);
+      router.refresh();
+      return;
+    }
     if (!file) return setError(t.needFile);
     if (!EXT[file.type]) return setError(t.badType);
     if (file.size > MAX_BYTES) return setError(t.tooBig);
@@ -63,6 +97,7 @@ export function Payslips({ driverId, list, canAdd, canDelete }: { driverId: stri
     }
     toast({ text: t.saved(f.month(month)) });
     setAdding(false);
+    setEditing(null);
     setFile(null);
     setNet("");
     setPaidOn("");
@@ -77,7 +112,7 @@ export function Payslips({ driverId, list, canAdd, canDelete }: { driverId: stri
           {list.length ? ` · ${list.length}` : ""}
         </h2>
         {canAdd && !adding && (
-          <button type="button" style={{ ...secondaryBtn, height: 32, fontSize: 13 }} onClick={() => setAdding(true)}>
+          <button type="button" style={{ ...secondaryBtn, height: 32, fontSize: 13 }} onClick={startAdd}>
             {t.add}
           </button>
         )}
@@ -87,7 +122,7 @@ export function Payslips({ driverId, list, canAdd, canDelete }: { driverId: stri
         <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 12, borderRadius: 12, background: "var(--head)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
             <Field label={t.month}>
-              <TextInput value={month} onChange={setMonth} type="month" disabled={busy} />
+              <TextInput value={month} onChange={setMonth} type="month" disabled={busy || editing !== null} />
             </Field>
             <Field label={t.net}>
               <TextInput value={net} onChange={setNet} placeholder="2.384,10" disabled={busy} />
@@ -97,7 +132,7 @@ export function Payslips({ driverId, list, canAdd, canDelete }: { driverId: stri
             </Field>
             <Field label={t.file} as="div">
               <button type="button" style={{ ...secondaryBtn, width: "100%", justifyContent: "center" }} disabled={busy} onClick={() => input.current?.click()}>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : t.choose}</span>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file ? file.name : editing ? t.keepFile : t.choose}</span>
               </button>
               <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </Field>
@@ -108,7 +143,15 @@ export function Payslips({ driverId, list, canAdd, canDelete }: { driverId: stri
             </p>
           )}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-            <button type="button" style={secondaryBtn} disabled={busy} onClick={() => setAdding(false)}>
+            <button
+              type="button"
+              style={secondaryBtn}
+              disabled={busy}
+              onClick={() => {
+                setAdding(false);
+                setEditing(null);
+              }}
+            >
               {t.cancel}
             </button>
             <button type="button" style={primaryBtn} disabled={busy} onClick={save}>
@@ -140,6 +183,11 @@ export function Payslips({ driverId, list, canAdd, canDelete }: { driverId: stri
             >
               {t.open}
             </button>
+            {canAdd && (
+              <button type="button" style={{ ...secondaryBtn, height: 32, fontSize: 13 }} onClick={() => startEdit(p)}>
+                {t.edit}
+              </button>
+            )}
             {canDelete && (
               <button
                 type="button"

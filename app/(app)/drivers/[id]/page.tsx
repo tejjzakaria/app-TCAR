@@ -11,6 +11,7 @@ import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { getT } from "@/lib/i18n/server";
 import { loadDriverProfile } from "./data";
+import { DriverAppSlot } from "./driver-app-data";
 import { PayslipsSlot } from "./payslips-data";
 import { ProfileView } from "./view";
 
@@ -30,5 +31,16 @@ export default function DriverProfilePage({ params }: PageProps<"/drivers/[id]">
 
 async function ProfileLoader({ params }: Pick<PageProps<"/drivers/[id]">, "params">) {
   const { id } = await params;
-  return <ProfileView {...await loadDriverProfile(id)} extra={<PayslipsSlot driverId={id} />} />;
+  const data = await loadDriverProfile(id);
+  return (
+    <ProfileView
+      {...data}
+      extra={
+        <>
+          <DriverAppSlot driverId={id} driverName={data.profile.name} />
+          <PayslipsSlot driverId={id} />
+        </>
+      }
+    />
+  );
 }

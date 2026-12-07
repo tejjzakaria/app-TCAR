@@ -60,12 +60,26 @@ const en = {
     /** "Worked 8,5 h" (the number comes formatted) */
     worked: (h: string) => `Worked ${h} h`,
     noShow: "No-show",
+    /** Live status of today's shifts, from the driver app. */
+    live: {
+      in: (time: string) => `Clocked in ${time}`,
+      out: (time: string) => `Clocked out ${time}`,
+      checking: "Doing the van check",
+      checked: "Van checked, not clocked in",
+      late: "Late: no van check",
+      lateChecking: "Late: van check not finished",
+      lateChecked: "Late: not clocked in",
+      damage: "New van damage",
+      otherVan: "Other van than planned",
+    },
   },
   legend: {
     full: "Full",
     open: "Drivers missing",
     warning: "Warning on a driver",
     changed: "Changed since publishing",
+    clockedIn: "Clocked in (driver app)",
+    late: "Late or van damage",
   },
   noStandard: "No depot has a standard week yet, so the board does not know how many drivers you need.",
   setStandard: "Set the standard week",
@@ -219,6 +233,20 @@ const en = {
     handle: "Mark handled",
     done: (driver: string) => `${driver}'s sick report is handled`,
     failed: "Could not mark it handled. Refresh and try again.",
+    /** History on the driver page and under Leave. */
+    historyTitle: (n: number): string => (n === 1 ? "1 sick report" : `${n} sick reports`),
+    historyHint: (days: number) => `From the driver app, the last ${days} days`,
+    historyEmpty: "No sick reports from the driver app.",
+    open: "Open",
+    /** "Handled by anna@teamcargo.nl, Mon 7 Dec 09:12" */
+    handledBy: (who: string, when: string) => `Handled by ${who}, ${when}`,
+    changeBack: "Change back date",
+    backOn: "Back on",
+    backOnHint: "The first day they work again. Leave empty when not sure.",
+    save: "Save",
+    cancel: "Cancel",
+    backSaved: "Back date saved",
+    backFailed: "Could not save the back date. It must be after the first sick day.",
   },
   confirm: {
     button: "Confirm hours",

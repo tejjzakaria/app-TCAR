@@ -115,7 +115,7 @@ async function Documents() {
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ ...h2, fontSize: 15 }}>{t.sentTitle(name(p))}</h2>
-            <p style={{ ...muted, fontSize: 13, marginTop: 2 }}>{t.sentBody}</p>
+            <p style={{ ...muted, fontSize: 13, marginTop: 2 }}>{t.sentBody(me.office?.reviewDays ?? 1)}</p>
           </div>
           <UndoSubmission id={p.id} label={t.undo} />
         </section>
