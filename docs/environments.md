@@ -258,7 +258,7 @@ Part 2 (migration `20261207150000_driver_portal_links_2`):
 | | Staging | Production |
 | --- | --- | --- |
 | Migration `20261207220000_driver_leave_swaps` | ✅ 2026-12-07 | ✅ 2026-12-07 |
-| Edge Function `push-send` with `leave_decided`, `swap_request`, `swap_update` | not yet | not yet |
+| Edge Function `push-send` with `leave_decided`, `swap_request`, `swap_update` | ✅ 2026-12-07 | ✅ 2026-12-07 |
 
 **Why a driver's email may never be a team member's email.** Staff rights come from the email in the session (`team_members.email`). Two guards keep the two apart:
 - `driver_login_link` refuses an account whose email is on the team list.
