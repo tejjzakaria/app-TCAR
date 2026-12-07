@@ -14,8 +14,8 @@ import { loadCoverage } from "@/lib/planning/coverage";
 import { requireUser } from "@/lib/supabase/server";
 import { showPlate } from "@/lib/van-check";
 
-/** Who gets which kind: people who can act on it (full access gets all). */
-const FOR: Record<NotificationKind, [AreaKey, Level]> = {
+/** Who gets which kind: people who can act on it (full access gets all). Two-step resets: full access only. */
+const FOR: Record<Exclude<NotificationKind, "mfaReset">, [AreaKey, Level]> = {
   doc: ["documents", 2],
   application: ["applications", 2],
   shift: ["planning", 2],
@@ -52,13 +52,14 @@ export async function shellContext(): Promise<ShellData> {
   const { data: prefRows } = await supabase.from("notification_prefs").select("key, enabled").eq("user_id", user.id);
   const prefs = new Map((prefRows ?? []).map((r) => [r.key as string, r.enabled as boolean]));
   const wants = (k: NotificationKind) => {
+    if (k === "mfaReset") return user.fullAccess;
     if (!may(user, ...FOR[k])) return false;
     const p = PREF[k];
     return !p || (prefs.get(p) ?? NOTIFS.find((n) => n.key === p)?.def ?? true);
   };
 
   const skip = Promise.resolve({ data: null, error: null, count: null });
-  const [docs, apps, roster, requests, invoices, flags, sick, docSent, vanChecks, leaveAsks, swapAsks] = await Promise.all([
+  const [docs, apps, roster, requests, invoices, flags, sick, docSent, vanChecks, leaveAsks, swapAsks, resets] = await Promise.all([
     wants("doc")
       ? supabase
           .from("driver_documents")
@@ -159,6 +160,15 @@ export async function shellContext(): Promise<ShellData> {
           .gte("day", addDays(today, -14))
           .order("started_at", { ascending: false })
           .limit(30)
+      : skip,
+    wants("mfaReset")
+      ? supabase
+          .from("team_members")
+          .select("id, full_name, mfa_reset_requested_at")
+          .eq("active", true)
+          .not("mfa_reset_requested_at", "is", null)
+          .order("mfa_reset_requested_at", { ascending: false })
+          .limit(20)
       : skip,
   ]);
 
@@ -306,6 +316,19 @@ export async function shellContext(): Promise<ShellData> {
       href: `/planning?week=${mondayOf(r.starts_on)}`,
       at: r.created_at,
       tone: "info",
+    });
+  }
+
+  // Team members who can no longer get codes and asked for a reset.
+  for (const r of (resets.data ?? []) as { id: string; full_name: string; mfa_reset_requested_at: string }[]) {
+    list.push({
+      key: `mfaReset:${r.id}:${r.mfa_reset_requested_at}`,
+      kind: "mfaReset",
+      title: t.mfaReset,
+      body: t.mfaResetBody(r.full_name),
+      href: "/settings",
+      at: r.mfa_reset_requested_at,
+      tone: "warn",
     });
   }
 

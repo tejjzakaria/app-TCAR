@@ -6,6 +6,7 @@
  */
 
 import { useState, useTransition, type CSSProperties } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Icon, ICONS } from "@/components/Icon";
 import { CountUp } from "@/components/CountUp";
 import { Topbar } from "@/components/Topbar";
@@ -19,7 +20,8 @@ import { useRowKit } from "@/components/table/useRowKit";
 import type { FieldValue } from "@/lib/tables/types";
 import { accessSummary, TEMPLATES, type Access, type Permissions } from "@/lib/access";
 import { useT } from "@/lib/i18n/client";
-import { addMember, inviteMember, saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
+import { toast } from "@/lib/toast";
+import { addMember, inviteMember, resetMemberMfa, saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
 import { AccessDialog, type NewPerson } from "./AccessDialog";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
 
@@ -42,6 +44,8 @@ export type Member = {
   me: boolean;
   last: string;
   mfa: boolean;
+  /** Asked on the two-step sign-in page for their authenticator to be reset. */
+  resetAsked: boolean;
   /** Can sign in to the portal. */
   active: boolean;
   /** Stored values of the editable fields (registry "team_members"). */
@@ -157,6 +161,8 @@ export function SettingsView({
   }
   const [accessFor, setAccessFor] = useState<Member | null>(null);
   const [adding, setAdding] = useState(false);
+  const [resetFor, setResetFor] = useState<Member | null>(null);
+  const [resetting, setResetting] = useState(false);
   // Full access only (registry); the server refuses changing yourself or the last active member with full access.
   const kit = useRowKit<Member>({
     table: "team_members",
@@ -169,6 +175,10 @@ export function SettingsView({
     canDelete: (m) => !m.me,
     actions: (m) => [
       { label: canManageTeam && !m.me ? t.team.editAccess : t.team.viewAccess, icon: ICONS.lock, onSelect: () => setAccessFor(m) },
+      // Only with an authenticator (or a request): someone without one sets it up at sign-in anyway.
+      ...(canManageTeam && !m.me && (m.mfa || m.resetAsked)
+        ? [{ label: t.team.resetMfa, icon: ICONS.qr, onSelect: () => setResetFor(m) }]
+        : []),
     ],
   });
   const [memberQ, setMemberQ] = useState("");
@@ -218,6 +228,17 @@ export function SettingsView({
   const invitePerson = async (email: string): Promise<string | null> => {
     const res = await call(() => inviteMember(email), t.unreachable);
     return res.ok ? null : res.error;
+  };
+
+  const resetMfa = async () => {
+    if (!resetFor) return;
+    setResetting(true);
+    const res = await call(() => resetMemberMfa(resetFor.id), t.unreachable);
+    setResetting(false);
+    if (!res.ok) return toast({ text: res.error, tone: "crit" });
+    setMembers((list) => list.map((x) => (x.id === resetFor.id ? { ...x, mfa: false, resetAsked: false } : x)));
+    toast({ text: t.team.resetDone(resetFor.name) });
+    setResetFor(null);
   };
 
   const saveAccess = async (m: Member, next: Permissions): Promise<string | null> => {
@@ -592,6 +613,22 @@ export function SettingsView({
                               <span aria-hidden="true">{st.icon}</span>
                               {m.mfa ? t.mfaOn : t.mfaOff}
                             </span>
+                            {m.resetAsked && (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  marginLeft: 6,
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  padding: "4px 10px",
+                                  borderRadius: 99,
+                                  background: "var(--crit-bg)",
+                                  color: "var(--crit)",
+                                }}
+                              >
+                                {t.team.resetAsked}
+                              </span>
+                            )}
                           </td>
                           <td className="mt-act" style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>
                             {kit.menu(m)}
@@ -603,6 +640,19 @@ export function SettingsView({
                 </table>
                 {shownMembers.length > 0 && <Pagination {...memberBar} noun={t.team.pager} />}
                 {kit.dialogs}
+                <ConfirmDialog
+                  open={resetFor !== null}
+                  title={resetFor ? t.team.resetTitle(resetFor.name) : ""}
+                  icon={ICONS.qr}
+                  danger
+                  confirmLabel={t.team.resetConfirm}
+                  cancelLabel={tc.cancel}
+                  confirmDisabled={resetting}
+                  onConfirm={() => void resetMfa()}
+                  onCancel={() => setResetFor(null)}
+                >
+                  {resetFor ? t.team.resetBody(resetFor.name) : null}
+                </ConfirmDialog>
                 {accessFor && (
                   <AccessDialog
                     key={accessFor.id}

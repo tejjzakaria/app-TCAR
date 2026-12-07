@@ -20,6 +20,7 @@ type MemberRow = {
   full_access: boolean;
   access: unknown;
   planning_depots: string[] | null;
+  mfa_reset_requested_at: string | null;
   active: boolean;
   mfa: boolean;
   last_active_at: string | null;
@@ -50,7 +51,7 @@ export async function loadSettings(): Promise<SettingsData> {
   const [membersRes, companyRes, prefsRes, mfaRes, depotsRes] = await Promise.all([
     supabase
       .from("team_members")
-      .select("id, full_name, email, full_access, access, planning_depots, active, mfa, last_active_at")
+      .select("id, full_name, email, full_access, access, planning_depots, mfa_reset_requested_at, active, mfa, last_active_at")
       .order("sort")
       .order("full_name"),
     supabase.from("company_settings").select("name, kvk, address, email, phone, vat, payment_term_days, whatsapp, hours_deadline_day, hours_deadline_time, sick_report_before, swap_notice_hours, doc_review_days").eq("id", 1).maybeSingle(),
@@ -78,6 +79,7 @@ export async function loadSettings(): Promise<SettingsData> {
     me: m.email.toLowerCase() === user.email.toLowerCase(),
     last: m.last_active_at ? f.ago(m.last_active_at, now) : tc.never,
     mfa: enrolled.has(m.email.toLowerCase()),
+    resetAsked: Boolean(m.mfa_reset_requested_at),
     active: m.active,
     raw: pickRaw(m, ["full_name", "active"]),
   }));

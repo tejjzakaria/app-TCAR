@@ -15,6 +15,8 @@ const en = {
   /** "Daan de Vries · valid until 10 Dec 2026" */
   docBody: (driver: string, expired: boolean, date: string) => `${driver} · ${expired ? "expired" : "valid until"} ${date}`,
   newApplication: "New application",
+  mfaReset: "Two-step sign-in reset asked",
+  mfaResetBody: (name: string) => `${name} can't use their authenticator. Reset it in Settings → Team.`,
   via: (name: string, source: string) => `${name} · via ${source}`,
   aDepot: "a depot",
   shiftsOpen: (open: number, where: string) => `${count(open, "shift", "shifts")} still open at ${where}`,

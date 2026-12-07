@@ -31,7 +31,17 @@ const en = {
     continue: "Continue",
     clockHint: "Codes are based on your phone’s clock: make sure it sets the time automatically.",
     startOver: "Start over with a new QR code",
-    lostPhone: "Lost your phone? Ask someone with full access to reset your two-step sign-in.",
+    lostButton: "Lost your authenticator?",
+    lostTitle: "Reset your authenticator",
+    lostBody:
+      "Removed the code from your authenticator app, or lost your phone? Ask for a reset. Someone with full access removes your old authenticator; then sign in again and scan a new QR code.",
+    askReset: "Ask for a reset",
+    cancel: "Cancel",
+    asking: "Asking…",
+    askedTitle: "Reset asked",
+    askedBody:
+      "Everyone with full access sees your request. Once they reset it, sign in again and you can link a new authenticator. To speed it up, let one of them know.",
+    errAsk: "Could not send the request. Try again.",
     signOut: "Sign out",
     errCheck: "Could not check your account. Try again in a moment.",
     errSetup: "Could not start the setup.",

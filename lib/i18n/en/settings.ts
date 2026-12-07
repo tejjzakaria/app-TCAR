@@ -41,6 +41,13 @@ const en = {
     editNameStatus: "Edit name and status",
     editAccess: "Edit access",
     viewAccess: "View access",
+    resetMfa: "Reset two-step sign-in",
+    resetAsked: "Asked for a reset",
+    resetTitle: (name: string) => `Reset two-step sign-in for ${name}?`,
+    resetBody: (name: string) =>
+      `This removes ${name}'s authenticator and signs them out everywhere. At their next sign-in they scan a new QR code. Only do this when you know it is really them asking.`,
+    resetConfirm: "Reset",
+    resetDone: (name: string) => `Two-step sign-in reset for ${name}. They set it up again at their next sign-in.`,
     ownAccess: "You cannot change your own access. Ask someone else with full access.",
     onlyFull: "Only people with full access can change what others may do.",
     /** Pagination: "Showing 1–25 of 30 team members". */
@@ -140,6 +147,9 @@ const en = {
     invalidEmail: "Enter a valid email address.",
     onlyFullChange: "Only people with full access can change what others may do.",
     unknownMember: "Unknown team member.",
+    onlyFullReset: "Only someone with full access can reset two-step sign-in.",
+    resetOwn: "You cannot reset your own two-step sign-in. Ask someone else with full access.",
+    resetFailed: (msg: string) => `Could not reset two-step sign-in: ${msg}`,
     invalidValue: "Invalid value.",
     badPermissions: "Some of the permissions are not valid. Reload the page and try again.",
     pickDepot: "Tick at least one depot to plan, or choose Every depot.",

@@ -72,6 +72,8 @@ type Step =
  * email link. The first time, the user links an authenticator app (scan the QR
  * code, enter a code); after that, they enter the app's current 6-digit code.
  * Accounts that are not on the team list get a "no access" message instead.
+ * Someone who can no longer get codes asks for a reset, which a person with
+ * full access carries out (Settings → Team): a password alone never resets it.
  */
 export function TwoStep() {
   const router = useRouter();
@@ -81,6 +83,9 @@ export function TwoStep() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Asking for a reset of the authenticator: the panel, then the request.
+  const [lost, setLost] = useState<"closed" | "open" | "asking" | "asked">("closed");
+  const [lostError, setLostError] = useState<string | null>(null);
   const started = useRef(false);
   const checkId = useRef(0);
 
@@ -201,6 +206,19 @@ export function TwoStep() {
     setCode("");
     setError(null);
     void check();
+  };
+
+  const askReset = async () => {
+    setLost("asking");
+    setLostError(null);
+    const { error } = await createClient().rpc("request_mfa_reset");
+    if (sessionGone(error)) return endSession(router);
+    if (error) {
+      setLost("open");
+      setLostError(t.errAsk);
+      return;
+    }
+    setLost("asked");
   };
 
   // Only this browser: other devices stay signed in.
@@ -349,10 +367,49 @@ export function TwoStep() {
               <button type="button" onClick={startOver} disabled={busy} style={{ ...ghost, alignSelf: "flex-start" }}>
                 {t.startOver}
               </button>
+            ) : lost === "closed" ? (
+              <button
+                type="button"
+                onClick={() => setLost("open")}
+                style={{ ...ghost, alignSelf: "flex-start" }}
+              >
+                {t.lostButton}
+              </button>
             ) : (
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "var(--muted)" }}>
-                {t.lostPhone}
-              </p>
+              <section aria-label={t.lostTitle} role={lost === "asked" ? "status" : undefined} style={lostPanel}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{lost === "asked" ? t.askedTitle : t.lostTitle}</div>
+                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "var(--muted)" }}>
+                  {lost === "asked" ? t.askedBody : t.lostBody}
+                </p>
+                {lostError && (
+                  <div role="alert" style={{ fontSize: 13, color: "var(--err)", fontWeight: 500 }}>
+                    {lostError}
+                  </div>
+                )}
+                {lost !== "asked" && (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => void askReset()}
+                      disabled={lost === "asking"}
+                      style={{ ...ghost, background: "var(--primary)", color: "var(--on-primary)", border: 0 }}
+                    >
+                      {lost === "asking" ? t.asking : t.askReset}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLost("closed");
+                        setLostError(null);
+                      }}
+                      disabled={lost === "asking"}
+                      style={ghost}
+                    >
+                      {t.cancel}
+                    </button>
+                  </div>
+                )}
+              </section>
             )}
           </form>
         )}
@@ -378,6 +435,16 @@ const card: CSSProperties = {
   background: "var(--glass)",
   border: "1px solid var(--glass-line)",
   boxShadow: "var(--glass-sh)",
+};
+
+const lostPanel: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 10,
+  padding: "14px 16px",
+  borderRadius: 16,
+  border: "1px solid var(--line)",
+  background: "var(--field)",
 };
 
 const h1: CSSProperties = { margin: 0, fontFamily: F.display, fontWeight: 700, fontSize: 26, letterSpacing: "-.025em" };

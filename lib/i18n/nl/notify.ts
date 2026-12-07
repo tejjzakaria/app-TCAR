@@ -15,6 +15,8 @@ const nl: typeof en = {
   docExpiresIn: (type, days) => `${type} verloopt over ${count(days, "dag", "dagen")}`,
   docBody: (driver, expired, date) => `${driver} · ${expired ? "verlopen op" : "geldig tot"} ${date}`,
   newApplication: "Nieuwe sollicitatie",
+  mfaReset: "Reset van tweestapsverificatie gevraagd",
+  mfaResetBody: (name) => `${name} kan de authenticator niet gebruiken. Reset hem in Instellingen → Team.`,
   via: (name, source) => `${name} · via ${source}`,
   aDepot: "een depot",
   shiftsOpen: (open, where) => `${count(open, "dienst", "diensten")} nog open bij ${where}`,

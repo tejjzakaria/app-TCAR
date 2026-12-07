@@ -33,7 +33,17 @@ const nl: typeof en = {
     continue: "Doorgaan",
     clockHint: "Codes zijn gebaseerd op de klok van je telefoon: zorg dat die de tijd automatisch instelt.",
     startOver: "Opnieuw beginnen met een nieuwe QR-code",
-    lostPhone: "Telefoon kwijt? Vraag iemand met volledige toegang om je tweestapsverificatie te resetten.",
+    lostButton: "Authenticator kwijt?",
+    lostTitle: "Je authenticator resetten",
+    lostBody:
+      "De code uit je authenticator-app verwijderd, of je telefoon kwijt? Vraag een reset aan. Iemand met volledige toegang verwijdert je oude authenticator; log daarna opnieuw in en scan een nieuwe QR-code.",
+    askReset: "Reset aanvragen",
+    cancel: "Annuleren",
+    asking: "Bezig…",
+    askedTitle: "Reset aangevraagd",
+    askedBody:
+      "Iedereen met volledige toegang ziet je aanvraag. Zodra zij hem resetten, log je opnieuw in en koppel je een nieuwe authenticator. Laat het een van hen weten, dan gaat het sneller.",
+    errAsk: "De aanvraag kon niet worden verstuurd. Probeer het opnieuw.",
     signOut: "Uitloggen",
     errCheck: "Je account kon niet worden gecontroleerd. Probeer het zo opnieuw.",
     errSetup: "De installatie kon niet worden gestart.",

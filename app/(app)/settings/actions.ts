@@ -110,6 +110,27 @@ export async function addMember(input: {
   return { ok: true };
 }
 
+/**
+ * Reset a team member's two-step sign-in (full access only, never your own):
+ * their authenticator is removed and every session of theirs ends, so they
+ * link a new authenticator at their next sign-in. The database checks it again.
+ */
+export async function resetMemberMfa(id: string): Promise<Result> {
+  const { supabase, user } = await requireUser();
+  const t = (await getT("settings")).errors;
+  if (!user.fullAccess) return { ok: false, error: t.onlyFullReset };
+  if (typeof id !== "string" || !UUID.test(id)) return { ok: false, error: t.unknownMember };
+  const { error } = await supabase.rpc("reset_member_mfa", { member: id });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: t.onlyFullReset };
+    if (error.code === "P0002") return { ok: false, error: t.memberGone };
+    if (error.code === "22023") return { ok: false, error: t.resetOwn };
+    return { ok: false, error: t.resetFailed(error.message) };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 /** This site's address, for links in emails (the invite opens /auth/invite here). */
 async function siteOrigin(): Promise<string | null> {
   const h = await headers();
