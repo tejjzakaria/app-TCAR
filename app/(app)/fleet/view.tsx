@@ -30,8 +30,11 @@ import { eur } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
+import { useShell } from "@/lib/shell-store";
+import { TABLES } from "@/lib/tables/registry";
 import { toast } from "@/lib/toast";
-import type { FieldValue } from "@/lib/tables/types";
+import { canEdit, type FieldValue } from "@/lib/tables/types";
+import { AssignCardDialog } from "./AssignCardDialog";
 import { VanChecksTable, type Focus as CheckFocus, type VanCheck } from "./van-checks";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
@@ -87,7 +90,14 @@ export type FuelCard = {
   notes: string | null;
   raw: Record<string, FieldValue>;
 };
-export type FleetData = { vehicles: Vehicle[]; assignments: Assignment[]; fuelCards: FuelCard[]; vanChecks: VanCheck[] };
+export type FleetData = {
+  vehicles: Vehicle[];
+  assignments: Assignment[];
+  fuelCards: FuelCard[];
+  vanChecks: VanCheck[];
+  /** Everyone a fuel card can be given to. */
+  drivers: { id: string; name: string }[];
+};
 
 type TabId = "vehicles" | "assignments" | "cards" | "checks";
 const ALL = "all";
@@ -118,6 +128,7 @@ export function FleetView({
   assignments,
   fuelCards,
   vanChecks,
+  drivers,
   initialTab = "vehicles",
   initialFocus,
 }: FleetData & { initialTab?: TabId; initialFocus?: CheckFocus }) {
@@ -171,7 +182,7 @@ export function FleetView({
       />
       {tab === "vehicles" && <VehiclesTable vehicles={vehicles} focus={vehicleFocus} setFocus={setVehicleFocus} />}
       {tab === "assignments" && <AssignmentsTable assignments={assignments} />}
-      {tab === "cards" && <CardsTable cards={fuelCards} />}
+      {tab === "cards" && <CardsTable cards={fuelCards} drivers={drivers} />}
       {tab === "checks" && <VanChecksTable checks={vanChecks} initialFocus={initialFocus} />}
     </>
   );
@@ -446,7 +457,7 @@ function AssignmentsTable({ assignments }: { assignments: Assignment[] }) {
   );
 }
 
-function CardsTable({ cards }: { cards: FuelCard[] }) {
+function CardsTable({ cards, drivers }: { cards: FuelCard[]; drivers: FleetData["drivers"] }) {
   const t = useT("fleet");
   const tc = useT("common");
   const tk = t.cards;
@@ -466,11 +477,18 @@ function CardsTable({ cards }: { cards: FuelCard[] }) {
     setProvider(ALL);
   };
   const { rows: pageRows, bar } = usePagination(rows, { storageKey: "fleet-cards", resetKey: `${q}|${status}|${provider}` });
+  const cardName = (c: FuelCard) => `${c.provider ?? tk.fuelCard}${c.last4 ? ` ···· ${c.last4}` : ""}`;
+  const [assigning, setAssigning] = useState<{ id: string; name: string; driverId: string | null } | null>(null);
+  const assign = (c: FuelCard) => setAssigning({ id: c.id, name: cardName(c), driverId: c.driverId });
+  // Fleet "Edit" may give cards out, as the database allows (fuel_cards and fuel_transactions, fleet level 2).
+  const mayAssign = canEdit(useShell()?.user, TABLES.fuel_cards);
   const kit = useRowKit<FuelCard>({
     table: "fuel_cards",
     id: (c) => c.id,
-    name: (c) => `${c.provider ?? tk.fuelCard}${c.last4 ? ` ···· ${c.last4}` : ""}`,
+    name: cardName,
     values: (c) => c.raw,
+    actions: (c) =>
+      mayAssign ? [{ label: c.driverId ? tk.assign.change : tk.assign.action, icon: ICONS.user, onSelect: () => assign(c) }] : [],
   });
 
   return (
@@ -512,7 +530,29 @@ function CardsTable({ cards }: { cards: FuelCard[] }) {
             field: "provider",
             render: (c) => <span style={{ fontWeight: 600 }}>{`${c.provider ?? tk.fuelCard}${c.last4 ? ` ···· ${c.last4}` : ""}`}</span>,
           },
-          { label: tk.cols.driver, render: (c) => <DriverLink id={c.driverId} name={c.driver} /> },
+          {
+            label: tk.cols.driver,
+            render: (c) =>
+              c.driver || !mayAssign ? (
+                <DriverLink id={c.driverId} name={c.driver} />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => assign(c)}
+                  aria-label={`${tk.assign.action}: ${cardName(c)}`}
+                  style={{
+                    padding: 0,
+                    border: 0,
+                    background: "none",
+                    color: "var(--green)",
+                    font: `600 13px ${F.body}`,
+                    cursor: "pointer",
+                  }}
+                >
+                  + {tk.assign.short}
+                </button>
+              ),
+          },
           { label: tk.cols.vehicle, render: (c) => (c.plate ? <Mono>{c.plate}</Mono> : "—") },
           { label: tk.cols.issued, field: "issued_on", nowrap: true, muted: true, render: (c) => dateCell(c.issuedOn) },
           {
@@ -533,6 +573,7 @@ function CardsTable({ cards }: { cards: FuelCard[] }) {
         }}
         footer={<Pagination {...bar} noun={t.nouns.cards} />}
       />
+      <AssignCardDialog card={assigning} drivers={drivers} onClose={() => setAssigning(null)} />
     </>
   );
 }

@@ -108,6 +108,38 @@ const en = {
     noMatchTitle: "No fuel cards match",
     emptyText: "Fuel cards show up here with the last four digits only.",
     tryAnother: "Try another search, or clear the filters.",
+    assign: {
+      action: "Assign driver",
+      change: "Change driver",
+      /** In the Driver column of a card nobody has. */
+      short: "Assign",
+      title: (card: string) => `Who has ${card}?`,
+      intro: "Fill-ups on a card come off the pay of the driver who has it, when they pay their own fuel.",
+      driver: "Driver",
+      noOne: "No one",
+      fillUps: "Fill-ups already on this card",
+      leave: "Leave them as they are",
+      /** "From November 2026: 12 fill-ups, € 1.411,69" */
+      from: (month: string, n: number, total: string) => `From ${month}: ${n} ${n === 1 ? "fill-up" : "fill-ups"}, ${total}`,
+      fromNote: "Those fill-ups move to the driver you choose.",
+      loading: "Looking up fill-ups…",
+      none: "No fill-ups on this card in the last 12 months.",
+      couldNotLoad: "Could not look up the fill-ups on this card.",
+      /** "Now: Jan de Vries and 5 with no driver." */
+      now: (who: string[], unlinked: number) => {
+        const parts = [...who, ...(unlinked ? [`${unlinked} with no driver`] : [])];
+        return `Now: ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}.`;
+      },
+      cancel: "Cancel",
+      save: "Save",
+      saved: (card: string, driver: string | null, moved: number) =>
+        `${card} ${driver ? `given to ${driver}` : "taken back"}${moved ? `, ${moved} ${moved === 1 ? "fill-up" : "fill-ups"} moved` : ""}.`,
+      noAccess: "You cannot change fuel cards.",
+      invalid: "That is not a valid choice.",
+      noDriver: "That driver no longer exists.",
+      couldNotSave: "The card could not be saved. Try again.",
+      couldNotMove: "The card was saved, but its fill-ups could not be moved. Try again.",
+    },
   },
   checks: {
     searchLabel: "Search van checks",

@@ -7,6 +7,8 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { todayIso } from "@/lib/dates";
+import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/supabase/server";
 import { PHOTO_KINDS } from "@/lib/van-check";
 
@@ -54,4 +56,98 @@ export async function markVanCheckHandled(checkId: string, handled = true): Prom
   if (error || !data?.length) return { ok: false };
   revalidatePath("/fleet");
   return { ok: true };
+}
+
+const UUID = /^[0-9a-f-]{36}$/i;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])-01$/;
+
+/** A month of fill-ups on one fuel card, and who they are charged to now. */
+export type CardMonth = { month: string; count: number; total: number; drivers: string[]; unlinked: number };
+
+/** The last twelve months of fill-ups on a fuel card, newest first, for the Assign driver dialog. */
+export async function fuelCardMonths(cardId: string): Promise<{ ok: true; months: CardMonth[] } | { ok: false }> {
+  const { supabase, allowed } = await requireAccess("fleet", 1);
+  if (!allowed || typeof cardId !== "string" || !UUID.test(cardId)) return { ok: false };
+  const today = todayIso();
+  const since = new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 12, 1)).toISOString().slice(0, 10);
+  const { data, error } = await supabase
+    .from("fuel_transactions")
+    .select("occurred_on, amount_excl, driver:drivers(full_name)")
+    .eq("card_id", cardId)
+    .gte("occurred_on", since);
+  if (error) return { ok: false };
+  type Row = { occurred_on: string; amount_excl: number | string; driver: { full_name: string } | { full_name: string }[] | null };
+  const by = new Map<string, { count: number; total: number; drivers: Set<string>; unlinked: number }>();
+  for (const r of (data ?? []) as Row[]) {
+    const month = `${r.occurred_on.slice(0, 7)}-01`;
+    const m = by.get(month) ?? { count: 0, total: 0, drivers: new Set<string>(), unlinked: 0 };
+    const driver = Array.isArray(r.driver) ? r.driver[0] : r.driver;
+    m.count++;
+    m.total += Number(r.amount_excl);
+    if (driver) m.drivers.add(driver.full_name);
+    else m.unlinked++;
+    by.set(month, m);
+  }
+  return {
+    ok: true,
+    months: [...by]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([month, m]) => ({
+        month,
+        count: m.count,
+        total: Math.round(m.total * 100) / 100,
+        drivers: [...m.drivers].sort(),
+        unlinked: m.unlinked,
+      })),
+  };
+}
+
+export type AssignCardInput = {
+  cardId: string;
+  /** Null takes the card off whoever has it. */
+  driverId: string | null;
+  /** The first day of a month: the card's fill-ups from then on are charged to the new driver too. Null leaves them. */
+  movesFrom: string | null;
+};
+
+/**
+ * Gives a fuel card to a driver (or to no one). Fill-ups from movesFrom on go
+ * with it, so the fuel comes off the new driver's pay. Fleet "Edit" only.
+ */
+export async function assignFuelCard(input: AssignCardInput): Promise<{ ok: true; moved: number } | { ok: false; error: string }> {
+  const t = (await getT("fleet")).cards.assign;
+  const { supabase, allowed } = await requireAccess("fleet", 2);
+  if (!allowed) return { ok: false, error: t.noAccess };
+  if (
+    !input ||
+    typeof input.cardId !== "string" ||
+    !UUID.test(input.cardId) ||
+    (input.driverId !== null && (typeof input.driverId !== "string" || !UUID.test(input.driverId))) ||
+    (input.movesFrom !== null && (typeof input.movesFrom !== "string" || !MONTH.test(input.movesFrom)))
+  )
+    return { ok: false, error: t.invalid };
+
+  if (input.driverId) {
+    const { data, error } = await supabase.from("drivers").select("id").eq("id", input.driverId).maybeSingle();
+    if (error || !data) return { ok: false, error: t.noDriver };
+  }
+  const card = await supabase.from("fuel_cards").update({ driver_id: input.driverId }).eq("id", input.cardId).select("id");
+  if (card.error || !card.data?.length) return { ok: false, error: t.couldNotSave };
+
+  let moved = 0;
+  if (input.movesFrom) {
+    const fills = await supabase
+      .from("fuel_transactions")
+      .update({ driver_id: input.driverId })
+      .eq("card_id", input.cardId)
+      .gte("occurred_on", input.movesFrom)
+      .select("id");
+    if (fills.error) return { ok: false, error: t.couldNotMove };
+    moved = fills.data?.length ?? 0;
+  }
+
+  revalidatePath("/fleet");
+  revalidatePath("/drivers", "layout");
+  revalidatePath("/invoicing");
+  return { ok: true, moved };
 }

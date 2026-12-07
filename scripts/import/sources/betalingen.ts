@@ -101,6 +101,12 @@ export type Plan = {
 export type Corrections = Map<string, string>;
 /** Card corrections: card label ("TANKCARD 12") or last 4 digits → a driver id, or "none". */
 export type CardFixes = Map<string, string>;
+/** How a card label is written as a key in CardFixes: "TANKCARD 12" → "tankcard 12". */
+export const cardKey = (label: string) =>
+  label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 
 const SOURCE = "Betalingen";
 const YEAR = "2026";
@@ -197,6 +203,31 @@ const tokens = (s: string) =>
       .split(" ")
       .filter((t) => t.length > 1),
   );
+
+/**
+ * A driver for a short name on a card or fill-up ("Hani", "Borislav transmission"),
+ * only when exactly one fits. Contractors win a tie.
+ */
+export function nameMatcher(drivers: { id: string; full_name: string }[], contractorIds: Set<string>) {
+  const people = drivers.map((d) => ({ id: d.id, t: tokens(d.full_name) }));
+  const cache = new Map<string, string | null>();
+  return (short: string | null): string | null => {
+    if (!short) return null;
+    const key = normName(short);
+    if (cache.has(key)) return cache.get(key)!;
+    // Nicknames carry the client, place or a route number: "Nicolay DPD", "Plamen utrecht", "Abdenasir 305".
+    const t = [...tokens(short)].filter((x) => !NOISE.has(x));
+    let hits = people.filter((p) => t.length > 0 && t.every((x) => p.t.has(x)));
+    if (hits.length > 1) hits = hits.filter((p) => contractorIds.has(p.id));
+    if (hits.length !== 1 && t.length > 1) {
+      hits = people.filter((p) => p.t.has(t[0]));
+      if (hits.length > 1) hits = hits.filter((p) => contractorIds.has(p.id));
+    }
+    const id = hits.length === 1 ? hits[0].id : null;
+    cache.set(key, id);
+    return id;
+  };
+}
 
 /** "Gls Amsterdam" → gls; "Allround", "0" → null (kept as client text). */
 function partnerFor(client: string | null, partners: Snapshot["partners"]): string | null {
@@ -814,33 +845,18 @@ export function buildPlan(
   }
 
   // ── Fuel cards ───────────────────────────────────────────────────────────
-  /** A driver for a short name on a card or fill-up ("Hani", "Borislav transmission"), only when exactly one fits. */
   const contractorIds = new Set(businessRows.map((b) => b.driver_id as string));
-  const people = [
-    ...db.drivers.map((d) => ({ id: d.id, t: tokens(d.full_name) })),
-    ...driverRows.map((d) => ({ id: d.id as string, t: tokens(d.full_name as string) })),
-  ];
-  const nameCache = new Map<string, string | null>();
+  const personFor = nameMatcher(
+    [
+      ...db.drivers.map((d) => ({ id: d.id, full_name: d.full_name })),
+      ...driverRows.map((d) => ({ id: d.id as string, full_name: d.full_name as string })),
+    ],
+    contractorIds,
+  );
   const nameOf = new Map<string, string>([
     ...db.drivers.map((d) => [d.id, d.full_name] as [string, string]),
     ...driverRows.map((d) => [d.id as string, d.full_name as string] as [string, string]),
   ]);
-  function personFor(short: string | null): string | null {
-    if (!short) return null;
-    const key = normName(short);
-    if (nameCache.has(key)) return nameCache.get(key)!;
-    // Nicknames carry the client, place or a route number: "Nicolay DPD", "Plamen utrecht", "Abdenasir 305".
-    const t = [...tokens(short)].filter((x) => !NOISE.has(x));
-    let hits = people.filter((p) => t.length > 0 && t.every((x) => p.t.has(x)));
-    if (hits.length > 1) hits = hits.filter((p) => contractorIds.has(p.id));
-    if (hits.length !== 1 && t.length > 1) {
-      hits = people.filter((p) => p.t.has(t[0]));
-      if (hits.length > 1) hits = hits.filter((p) => contractorIds.has(p.id));
-    }
-    const id = hits.length === 1 ? hits[0].id : null;
-    nameCache.set(key, id);
-    return id;
-  }
 
   const cardRows: Row[] = [];
   const cardInfo: CardResult[] = [];
@@ -854,8 +870,8 @@ export function buildPlan(
     const last4 = digits.slice(-4);
     const label = text(r[1]);
     const holder = text(r[2]);
-    const fix = (label && cardFixes.get(normName(label))) ?? cardFixes.get(last4);
-    const known = fix && fix !== "none" && people.some((p) => p.id === fix) ? fix : null;
+    const fix = (label && cardFixes.get(cardKey(label))) ?? cardFixes.get(last4);
+    const known = fix && fix !== "none" && nameOf.has(fix) ? fix : null;
     if (fix && fix !== "none" && !known)
       issue("unmatched", "zzp-cards.csv", null, label ?? last4, `Driver id ${fix} is not a driver; the card is linked by name instead.`);
     const driverId = fix === "none" ? null : (known ?? personFor(holder));

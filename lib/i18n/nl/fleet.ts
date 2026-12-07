@@ -101,6 +101,35 @@ const nl: typeof en = {
     noMatchTitle: "Geen tankpassen gevonden",
     emptyText: "Tankpassen verschijnen hier met alleen de laatste vier cijfers.",
     tryAnother: "Probeer een andere zoekopdracht of wis de filters.",
+    assign: {
+      action: "Chauffeur toewijzen",
+      change: "Andere chauffeur",
+      short: "Toewijzen",
+      title: (card: string) => `Wie heeft ${card}?`,
+      intro: "Tankbeurten op een pas gaan van het loon af van de chauffeur die hem heeft, als die zijn eigen brandstof betaalt.",
+      driver: "Chauffeur",
+      noOne: "Niemand",
+      fillUps: "Tankbeurten die al op deze pas staan",
+      leave: "Laten zoals ze zijn",
+      from: (month: string, n: number, total: string) => `Vanaf ${month}: ${n} ${n === 1 ? "tankbeurt" : "tankbeurten"}, ${total}`,
+      fromNote: "Die tankbeurten gaan naar de chauffeur die je kiest.",
+      loading: "Tankbeurten opzoeken…",
+      none: "Geen tankbeurten op deze pas in de afgelopen 12 maanden.",
+      couldNotLoad: "De tankbeurten op deze pas konden niet worden opgezocht.",
+      now: (who: string[], unlinked: number) => {
+        const parts = [...who, ...(unlinked ? [`${unlinked} zonder chauffeur`] : [])];
+        return `Nu: ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} en ${parts[parts.length - 1]}` : parts[0]}.`;
+      },
+      cancel: "Annuleren",
+      save: "Opslaan",
+      saved: (card: string, driver: string | null, moved: number) =>
+        `${card} ${driver ? `gegeven aan ${driver}` : "teruggenomen"}${moved ? `, ${moved} ${moved === 1 ? "tankbeurt" : "tankbeurten"} verplaatst` : ""}.`,
+      noAccess: "Je mag tankpassen niet wijzigen.",
+      invalid: "Dat is geen geldige keuze.",
+      noDriver: "Die chauffeur bestaat niet meer.",
+      couldNotSave: "De pas kon niet worden opgeslagen. Probeer het opnieuw.",
+      couldNotMove: "De pas is opgeslagen, maar de tankbeurten konden niet worden verplaatst. Probeer het opnieuw.",
+    },
   },
   checks: {
     searchLabel: "Zoek buschecks",

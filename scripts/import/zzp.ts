@@ -4,12 +4,12 @@
  * Phone: +31682057991
  */
 
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { encryptPii } from "../../lib/crypto/pii-core.ts";
-import { buildPlan, type CardFixes, type Corrections, type Plan, type Snapshot } from "./sources/betalingen.ts";
+import { csv, DATA, eur, loadEnvFor, option, OUT, PRODUCTION, query, readCardFixes } from "./project.ts";
+import { buildPlan, type Corrections, type Plan, type Snapshot } from "./sources/betalingen.ts";
 import { askSecret, confirm } from "./write.ts";
 import { Workbook } from "./xlsx.ts";
 
@@ -34,62 +34,8 @@ import { Workbook } from "./xlsx.ts";
  * links a sheet driver number to a portal driver id, or "new", or "skip".
  */
 
-const ROOT = resolve(import.meta.dirname, "../..");
-const DATA = join(ROOT, "private-data");
-const OUT = join(DATA, "import");
 const WORKBOOK = "Team Cargo Betalingen 8-2026.xlsm";
-const PRODUCTION = "yvfuiebivlmnlaupfgyj";
 const CHUNK = 500;
-
-function option(name: string): string | null {
-  const arg = process.argv.find((a) => a.startsWith(`--${name}=`));
-  return arg ? arg.slice(name.length + 3) : null;
-}
-
-/** Loads the env file that belongs to the project, so its own encryption key is used. */
-function loadEnvFor(ref: string): string {
-  for (const f of [".env.local", ".env.staging.local", ".env.prod.local"]) {
-    const path = join(ROOT, f);
-    if (!existsSync(path)) continue;
-    const url = /^NEXT_PUBLIC_SUPABASE_URL=(.*)$/m
-      .exec(readFileSync(path, "utf8"))?.[1]
-      ?.trim()
-      .replace(/^["']|["']$/g, "");
-    if (url?.includes(ref)) {
-      process.loadEnvFile(path);
-      return url;
-    }
-  }
-  throw new Error(`No env file has the Supabase URL of project ${ref}.`);
-}
-
-/**
- * A read-only query through the Supabase CLI (signed in as the project owner).
- * The CLI prints either the rows as a plain JSON array or, when it runs under an
- * agent, an object with the rows under "rows". Both are read.
- */
-function query<T>(ref: string, sql: string): T[] {
-  const out = execFileSync(
-    "npx",
-    ["-y", "supabase@3.5.0", "db", "query", `--remote=${ref}`, "--read-only", "--output-format", "json", sql],
-    {
-      cwd: ROOT,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  const starts = [out.indexOf("["), out.indexOf("{")].filter((i) => i >= 0);
-  try {
-    const parsed: unknown = JSON.parse(out.slice(Math.min(...starts)));
-    if (Array.isArray(parsed)) return parsed as T[];
-    const rows = (parsed as { rows?: unknown }).rows;
-    if (Array.isArray(rows)) return rows as T[];
-    throw new Error("no rows in the output");
-  } catch (e) {
-    throw new Error(`Could not read the CLI output for: ${sql.slice(0, 80)}…\n${out.slice(0, 300)}`, { cause: e });
-  }
-}
 
 function snapshot(ref: string): Snapshot {
   // A project without the ZZP migration yet (production before it is applied) can still be matched against.
@@ -129,33 +75,6 @@ function readCorrections(): Corrections {
   }
   return out;
 }
-
-/** private-data/import/zzp-cards.csv (columns card,holder,driver): a card label or last 4 digits → a driver id, or "none". */
-function readCardFixes(): CardFixes {
-  const path = join(OUT, "zzp-cards.csv");
-  const out: CardFixes = new Map();
-  if (!existsSync(path)) return out;
-  for (const line of readFileSync(path, "utf8").split(/\r?\n/).slice(1)) {
-    const [card, , driver] = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
-    if (card && driver)
-      out.set(
-        /^\d{4}$/.test(card)
-          ? card
-          : card
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, " ")
-              .trim(),
-        driver,
-      );
-  }
-  return out;
-}
-
-const csv = (v: unknown) => {
-  const s = v === null || v === undefined ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-const eur = (v: number) => `€ ${v.toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function writeReport(plan: Plan, ref: string): string[] {
   mkdirSync(OUT, { recursive: true });

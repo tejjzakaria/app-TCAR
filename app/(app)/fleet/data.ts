@@ -87,7 +87,7 @@ export async function loadFleet(): Promise<FleetData> {
   };
   const since = addDays(today, -60);
 
-  const [vehicleRows, assignmentRows, cardRows, checkRows] = await Promise.all([
+  const [vehicleRows, assignmentRows, cardRows, checkRows, driverRows] = await Promise.all([
     fetchAll<VehicleRow>(
       (from, to) =>
         supabase
@@ -130,6 +130,10 @@ export async function loadFleet(): Promise<FleetData> {
           .order("started_at", { ascending: false })
           .range(from, to),
       "van checks",
+    ),
+    fetchAll<{ id: string; full_name: string }>(
+      (from, to) => supabase.from("drivers").select("id, full_name").order("full_name").order("id").range(from, to),
+      "drivers",
     ),
   ]);
 
@@ -232,5 +236,7 @@ export async function loadFleet(): Promise<FleetData> {
     };
   });
 
-  return { vehicles, assignments, fuelCards, vanChecks };
+  const drivers = driverRows.map((d) => ({ id: d.id, name: d.full_name }));
+
+  return { vehicles, assignments, fuelCards, vanChecks, drivers };
 }
