@@ -71,5 +71,7 @@ export const ICONS = {
   monitor: "M3 4h18v12H3zM8 20h8M12 16v4",
   checkAll: "M2 12.5l4.5 4.5L16 7.5M12 15.5l1.5 1.5L23 7.5",
   download: "M12 4v11M7 10l5 5 5-5M5 20h14",
+  edit: "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4",
+  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h1.5M20 14v1.5",
 } as const;

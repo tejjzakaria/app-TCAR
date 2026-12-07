@@ -20,6 +20,8 @@ import { eur } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
 import type { FieldValue } from "@/lib/tables/types";
+import { DriverPay } from "./_pay/DriverPay";
+import type { DriverPayData } from "./_pay/types";
 import { StatementsTab, type StatementsData } from "./statements";
 import styles from "./styles.module.css";
 
@@ -85,14 +87,20 @@ const td: CSSProperties = { padding: "12px 8px" };
 
 // ── View ──────────────────────────────────────────────────────────────────
 
-type Section = "invoices" | "statements";
-const SECTIONS: Section[] = ["invoices", "statements"];
+export type Section = "invoices" | "statements" | "drivers";
+const SECTIONS: Section[] = ["invoices", "statements", "drivers"];
+const SECTION_URL: Record<Section, string> = {
+  invoices: "/invoicing",
+  statements: "/invoicing?tab=statements",
+  drivers: "/invoicing?tab=drivers",
+};
 
 export function InvoicingView({
   statements,
+  driverPay,
   initialTab,
   ...invoicing
-}: InvoicingData & { statements: StatementsData; initialTab: Section }) {
+}: InvoicingData & { statements: StatementsData; driverPay: DriverPayData; initialTab: Section }) {
   const t = useT("invoicing");
   const pages = useT("pages");
   const [section, setSection] = useState<Section>(initialTab);
@@ -106,7 +114,7 @@ export function InvoicingView({
   const pick = (id: Section) => {
     setSection(id);
     // Keep the choice in the address bar without a server round trip.
-    window.history.replaceState(null, "", id === "statements" ? "/invoicing?tab=statements" : "/invoicing");
+    window.history.replaceState(null, "", id === "drivers" ? `${SECTION_URL.drivers}&month=${driverPay.month}` : SECTION_URL[id]);
   };
 
   return (
@@ -143,7 +151,7 @@ export function InvoicingView({
                 transition: "background-color .2s, color .2s",
               }}
             >
-              {id === "statements" ? t.partnerStatements : t.issuedInvoices}
+              {id === "statements" ? t.partnerStatements : id === "drivers" ? t.driverPay : t.issuedInvoices}
               {id === "statements" && statements.list.length > 0 && (
                 <span
                   style={{
@@ -163,7 +171,13 @@ export function InvoicingView({
         })}
       </div>
 
-      {section === "statements" ? <StatementsTab {...statements} /> : <IssuedInvoices {...invoicing} />}
+      {section === "statements" ? (
+        <StatementsTab {...statements} />
+      ) : section === "drivers" ? (
+        <DriverPay data={driverPay} />
+      ) : (
+        <IssuedInvoices {...invoicing} />
+      )}
     </>
   );
 }
