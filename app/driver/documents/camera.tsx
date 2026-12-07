@@ -5,7 +5,7 @@
  * Phone: +31682057991
  */
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { useT } from "@/lib/i18n/client";
 import { D, Ic } from "../_ui/icons";
 
@@ -29,7 +29,7 @@ const RATIO: Record<Guide, number> = { cardFront: 85.6 / 54, cardBack: 85.6 / 54
 
 /**
  * A line drawing of the document (or a head and shoulders for a selfie):
- * in the empty photo slot, and over the camera inside the frame.
+ * in the empty photo slot, and in the guide shown before the camera opens.
  */
 export function GuideArt({ guide, style }: { guide: Guide; style?: CSSProperties }) {
   const line = {
@@ -108,11 +108,14 @@ export function GuideArt({ guide, style }: { guide: Guide; style?: CSSProperties
 }
 
 /**
- * The app's own camera, full screen, with a frame and a drawing of how the
- * document should sit in the picture. When the camera cannot start (no
- * permission, an old phone) it offers the phone's own camera instead.
+ * How to take the photo, full screen, right before the camera opens: the
+ * frame with a drawing of the document (or a face) and a tip. "Open camera"
+ * opens the phone's own camera. Not the app's live camera: on an iPhone the
+ * Home Screen app asks for camera permission at every start and can reload
+ * on the shutter; the phone's camera needs no permission and stays out of
+ * the app's memory.
  */
-export function GuidedCamera({
+export function PhotoGuide({
   guide,
   title,
   onShot,
@@ -120,16 +123,12 @@ export function GuidedCamera({
 }: {
   guide: Guide;
   title: string;
-  onShot: (photo: Blob) => void;
+  onShot: (photo: File) => void;
   onClose: () => void;
 }) {
   const t = useT("driverApp").docs.capture;
   const ref = useRef<HTMLDialogElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const fallback = useRef<HTMLInputElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [state, setState] = useState<"starting" | "on" | "off">("starting");
-  const [taking, setTaking] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const face = guide === "face";
 
   useEffect(() => {
@@ -137,88 +136,26 @@ export function GuidedCamera({
     if (d && !d.open) d.showModal();
   }, []);
 
-  useEffect(() => {
-    let stream: MediaStream | null = null;
-    let stopped = false;
-    (async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: face
-            ? { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } }
-            : { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        });
-        if (stopped) return stream.getTracks().forEach((tr) => tr.stop());
-        streamRef.current = stream;
-        const video = videoRef.current;
-        if (!video) return;
-        video.srcObject = stream;
-        await video.play().catch(() => {});
-        setState("on");
-      } catch {
-        if (!stopped) setState("off");
-      }
-    })();
-    return () => {
-      stopped = true;
-      stream?.getTracks().forEach((tr) => tr.stop());
-      streamRef.current = null;
-    };
-  }, [face]);
-
-  const finish = (photo: Blob | null) => {
+  const finish = (photo: File | null) => {
     ref.current?.close();
     if (photo) onShot(photo);
     onClose();
   };
 
-  /**
-   * Takes the frame at upload size (1600 px on the long side, as compressPhoto
-   * keeps it), then stops the camera before encoding. Phones (iPhones from
-   * the Home Screen above all) reload the page when a full-size frame, the
-   * running camera and the encoding are in memory at once.
-   */
-  const take = () => {
-    const video = videoRef.current;
-    if (!video || state !== "on" || taking || video.readyState < 2 || !video.videoWidth) return;
-    setTaking(true);
-    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
-    streamRef.current?.getTracks().forEach((tr) => tr.stop());
-    streamRef.current = null;
-    video.srcObject = null;
-    canvas.toBlob(
-      (b) => {
-        // Free the canvas now: Safari keeps its memory until the next clean-up otherwise.
-        canvas.width = 0;
-        canvas.height = 0;
-        setTaking(false);
-        if (b) finish(b);
-        else setState("off");
-      },
-      "image/jpeg",
-      0.9,
-    );
-  };
-
-  const hint = t.guide[guide];
   // The frame: as wide as fits, leaving room for the bars above and below.
   const frame: CSSProperties = {
     position: "relative",
     aspectRatio: String(RATIO[guide]),
-    width: `min(${face ? 72 : 88}vw, calc((100dvh - 300px) * ${RATIO[guide]}))`,
+    width: `min(${face ? 64 : 84}vw, calc((100dvh - 340px) * ${RATIO[guide]}))`,
     borderRadius: face ? 36 : guide === "page" ? 10 : 18,
+    background: "rgba(255,255,255,.06)",
   };
 
   return (
     <dialog
       ref={ref}
       className="drv-cam"
-      aria-label={title}
+      aria-labelledby="drv-guide-title"
       // These events must not reach the photo sheet behind (React passes them up the tree).
       onClose={(e) => {
         e.stopPropagation();
@@ -230,32 +167,18 @@ export function GuidedCamera({
         finish(null);
       }}
     >
-      <video
-        ref={videoRef}
-        playsInline
-        muted
-        autoPlay
-        style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          opacity: state === "on" ? 1 : 0,
-          transform: face ? "scaleX(-1)" : undefined,
-        }}
-      />
-
       <header className="drv-cam-top">
         <button type="button" className="press drv-cam-round" aria-label={t.close} onClick={() => finish(null)}>
           <Ic d={D.close} size={20} />
         </button>
-        <h2 style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700, textAlign: "center" }}>{title}</h2>
+        <h2 id="drv-guide-title" style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700, textAlign: "center" }}>
+          {title}
+        </h2>
         <span style={{ width: 44 }} aria-hidden="true" />
       </header>
 
       <div className="drv-cam-mid">
-        <div style={{ ...frame, boxShadow: state === "off" ? "none" : "0 0 0 100vmax rgba(0,0,0,.55)" }}>
+        <div style={frame}>
           {!face && (["tl", "tr", "bl", "br"] as const).map((c) => <span key={c} aria-hidden="true" className={`drv-cam-corner ${c}`} />)}
           <GuideArt
             guide={guide}
@@ -265,47 +188,31 @@ export function GuidedCamera({
               width: face ? "92%" : "90%",
               height: face ? "94%" : "90%",
               color: "#fff",
-              opacity: state === "off" ? 0.9 : 0.55,
+              opacity: 0.9,
             }}
           />
         </div>
-        <p
-          role="status"
-          style={{
-            margin: 0,
-            maxWidth: 340,
-            textAlign: "center",
-            fontSize: 14,
-            lineHeight: 1.45,
-            fontWeight: 600,
-            color: "rgba(255,255,255,.92)",
-          }}
-        >
-          {state === "starting" ? t.starting : state === "off" ? t.noCamera : hint}
-        </p>
+        <div style={{ maxWidth: 340, textAlign: "center", display: "flex", flexDirection: "column", gap: 8 }}>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.45, fontWeight: 700, color: "#fff" }}>{t.guide[guide]}</p>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: "rgba(255,255,255,.7)" }}>{t.guideNext}</p>
+        </div>
       </div>
 
       <footer className="drv-cam-bottom">
-        {state === "off" ? (
-          <button
-            type="button"
-            className="drv-cta press"
-            style={{ height: 54, width: "min(100%, 360px)" }}
-            onClick={() => fallback.current?.click()}
-          >
-            <Ic d={D.camera} size={20} />
-            {t.phoneCamera}
-          </button>
-        ) : (
-          <button type="button" className="press drv-cam-shutter" aria-label={t.shutter} disabled={state !== "on" || taking} onClick={take}>
-            <span aria-hidden="true" />
-          </button>
-        )}
+        <button
+          type="button"
+          className="drv-cta press"
+          style={{ height: 56, width: "min(100%, 360px)" }}
+          onClick={() => input.current?.click()}
+        >
+          <Ic d={D.camera} size={20} />
+          {t.openCamera}
+        </button>
       </footer>
 
-      {/* When the app's camera cannot start: the phone's camera (still a new photo, not a file). */}
+      {/* The phone's own camera: a new photo, not one from the files. */}
       <input
-        ref={fallback}
+        ref={input}
         type="file"
         accept="image/*"
         capture={face ? "user" : "environment"}

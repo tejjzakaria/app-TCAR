@@ -11,7 +11,7 @@ import { useT } from "@/lib/i18n/client";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import { compressPhoto } from "../check/image";
 import { D, Ic } from "../_ui/icons";
-import { GuideArt, GuidedCamera, guideFor, type Guide } from "./camera";
+import { GuideArt, PhotoGuide, guideFor, type Guide } from "./camera";
 
 /** Documents with a front and a back: both sides are asked for. */
 const TWO_SIDED = new Set(["ID card", "Driving licence", "Residence permit"]);
@@ -98,7 +98,7 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const filesFor = useContext(FilesAllowed);
-  // The slot whose photo the camera is taking.
+  // The slot whose photo is being taken (its guide is open).
   const [camera, setCamera] = useState<Slot | null>(null);
 
   useEffect(() => {
@@ -263,7 +263,7 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
       )}
 
       {camera && type && (
-        <GuidedCamera
+        <PhotoGuide
           guide={guideFor(type, camera)}
           title={selfie ? t.selfie : `${name(type, partner)} · ${t[camera]}`}
           onShot={(photo) => pick(camera, photo)}

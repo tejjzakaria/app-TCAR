@@ -1805,7 +1805,7 @@ article[data-sel] {
   }
 }
 
-/* The app's own camera for document photos: full screen, a frame and a guide drawing. */
+/* Before a document photo: full screen, a frame with a drawing of how to take it. */
 .drv-cam {
   position: fixed;
   inset: 0;
@@ -1829,7 +1829,6 @@ article[data-sel] {
 .drv-cam::backdrop {
   background: #000;
 }
-/* The bars sit above the darkened area around the frame. */
 .drv-cam-top,
 .drv-cam-bottom {
   position: relative;
@@ -1873,29 +1872,6 @@ article[data-sel] {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.16);
   color: #fff;
-}
-.drv-cam-shutter {
-  width: 76px;
-  height: 76px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 4px solid #fff;
-  border-radius: 50%;
-  background: transparent;
-}
-.drv-cam-shutter span {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform 0.12s;
-}
-.drv-cam-shutter:active span {
-  transform: scale(0.88);
-}
-.drv-cam-shutter:disabled {
-  opacity: 0.45;
 }
 .drv-cam-corner {
   position: absolute;
