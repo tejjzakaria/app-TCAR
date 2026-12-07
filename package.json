@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "import": "node --experimental-strip-types --no-warnings scripts/import/run.ts",
+    "import:zzp": "node --experimental-strip-types --no-warnings scripts/import/zzp.ts",
     "db:migrate": "node --experimental-strip-types --no-warnings scripts/db/migrate.ts",
     "db:seed-staging": "node --experimental-strip-types --no-warnings scripts/db/seed-staging.ts"
   },
