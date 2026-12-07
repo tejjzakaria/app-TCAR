@@ -28,6 +28,7 @@ const en = {
     couldNotSaveDrivers: "Could not save the drivers. Try again.",
     couldNotDelete: "Could not delete the statement. Try again.",
     notFound: "Statement not found.",
+    unknownExport: "This spreadsheet is not an export we can read. For now that is FedEx's package export (Excel).",
   },
 
   partner: "Partner",
@@ -43,21 +44,23 @@ const en = {
     unitPlural: (w: string) => (/[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|ch|sh)$/.test(w) ? `${w}es` : `${w}s`),
 
     // Upload
-    onlyPdf: "Only PDF files can be imported.",
-    tooLarge: "The PDF is larger than 20 MB.",
+    onlyPdf: "Only PDF files and Excel exports (.xlsx) can be imported.",
+    tooLarge: "The file is larger than 20 MB.",
     uploadFailed: "The upload failed. Check your connection and try again.",
     connectionLost: "The connection was lost. Try again.",
     imported: "Statement imported. Set who drove each route.",
     importTitle: "Import a partner statement",
-    importIntro: "Upload an invoice from DPD, GLS, FedEx or another partner. Every route and service line is read into a table.",
-    chooseLabel: "Choose a PDF to import",
+    importIntro:
+      "Upload an invoice from DPD, GLS, FedEx or another partner, or FedEx's package export (Excel). Every route and service line is read into a table.",
+    chooseLabel: "Choose a PDF or Excel file to import",
     uploading: (name: string) => `Uploading ${name}…`,
     storing: "Storing the PDF securely.",
     reading: (name: string, secs: number) => `Reading ${name}… ${secs}s`,
     readingNote: "Reading every route and line. This usually takes under a minute.",
-    dropOr: "Drop a PDF here or",
+    readingExport: "Counting stops per route and day.",
+    dropOr: "Drop a PDF or Excel file here or",
     chooseFile: "choose a file",
-    dropHint: "PDF, up to 20 MB. The file is kept with the statement.",
+    dropHint: "PDF or .xlsx, up to 20 MB. The file is kept with the statement.",
 
     // History
     openStatement: "Open statement",
@@ -97,6 +100,31 @@ const en = {
     checkedShort: "✓ Checked",
     viewDetails: "View details",
     viewDetailsFor: (name: string, code: string) => `View details of ${name} on ${code}`,
+    viewDetailsOf: (unit: string, code: string) => `View details of a driver on ${unit} ${code}`,
+    downloadExcel: "Download Excel",
+    // Excel exports: stops instead of amounts
+    payableStops: "Payable stops",
+    nonPayableStops: "Non-payable stops",
+    ofStops: (n: string) => `of ${n} stops`,
+    notDelivered: "Nothing delivered",
+    nonPayableRule: "Not paid: stops where every package was scanned DEX08, DEX03 or DEX01.",
+    exportSummary: (days: number, stops: string, nonPayable: string) =>
+      `${count(days, "day", "days")} · ${stops} stops · ${nonPayable} not payable`,
+    scanCodes: "Scan codes:",
+    // Drivers per day
+    daysByOthers: (n: number, of: number) => `${n} of ${of} days by someone else`,
+    daysIntro: "Who drove each day. A day follows the route's driver unless you pick someone else.",
+    allDaysRouteDriver: "All days: route's driver",
+    sameAsRoute: (name: string) => `Route's driver (${name})`,
+    sameAsRouteNone: "Route's driver (not set yet)",
+    payableTotal: (n: string) => `${n} payable stops`,
+    dayDriverFor: (code: string, day: string) => `Driver of ${code} on ${day}`,
+    colDay: "Day",
+    colPackages: "Packages",
+    colStops: "Stops",
+    colPayable: "Payable",
+    colNonPayable: "Not payable",
+    colLines: "Lines",
     statementsNoun: { one: "statement", many: "statements" },
 
     // Review
@@ -188,6 +216,8 @@ const en = {
     clientName: "Client name on invoice",
     route: "Route",
     allRoutes: (n: number) => `All routes (${n})`,
+    /** A route this driver drove some days of. */
+    daysOf: (n: number, of: number) => `${n} of ${of} days`,
     allRoutesShort: (n: number) => `${n} routes`,
     toCheck: (n: number) => (n === 1 ? "1 item to check" : `${n} items to check`),
     showAll: "Show all",
@@ -208,6 +238,16 @@ const en = {
     colImport: "Route import",
     colDiff: "Difference",
     pickRoute: "Pick one route above to change its counts.",
+    // Paid per payable stop or per hour (statements from a partner's export)
+    paid: "Paid",
+    perStop: "Per payable stop",
+    perHour: "Per hour",
+    hoursLabel: "Hours",
+    perStopNote: (month: string) => `Paid per payable stop. A change here applies from ${month} on.`,
+    hoursFromPage: (hours: string, withHours: number, days: number) =>
+      `Hours page: ${hours} hours on ${withHours} of ${days} days driven. Type other hours to use those instead.`,
+    hoursOnRoute: (hours: string, code: string) => `${hours} of them on ${code}.`,
+    hoursMissing: (n: number, of: number) => `No hours on the Hours page for ${n} of the ${of} days driven.`,
     ratesTitle: "Rates and deductions",
     rates: "Rates",
     ratesNote: (partner: string, month: string) =>

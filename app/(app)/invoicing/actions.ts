@@ -8,15 +8,19 @@
 import { revalidatePath } from "next/cache";
 import { getT } from "@/lib/i18n/server";
 import { ExtractionError, extractStatement, type ExtractedStatement } from "@/lib/statements/extract";
+import { readFedexExport } from "@/lib/statements/fedex";
+import { readFirstSheet, XlsxError } from "@/lib/statements/xlsx";
 import { requireUser } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ImportResult = { ok: true; id: string } | { ok: false; error: string };
 export type DriverAssignment = { routeId: string; driverId: string | null };
+/** Who drove one day of a route, where not the route's driver (null: the route's driver). */
+export type DayAssignment = { routeId: string; date: string; driverId: string | null };
 
 const BUCKET = "partner-statements";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PATH = /^\d{4}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/i;
+const PATH = /^\d{4}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|xlsx)$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -46,21 +50,71 @@ function mergeRoutes(routes: ExtractedStatement["routes"]) {
   return Array.from(byCode.values());
 }
 
+/** A partner's Excel export as a statement to save; null when it is no export we know. */
+function fromExcel(file: Buffer, partners: { id: string; name: string }[]) {
+  const fedex = readFedexExport(readFirstSheet(file));
+  if (!fedex) return null;
+  return {
+    partner_id: matchPartner("FedEx", partners),
+    partner_name: "FedEx",
+    invoice_number: null,
+    invoice_date: null,
+    period_start: fedex.periodStart,
+    period_end: fedex.periodEnd,
+    currency: "EUR",
+    group_label: "Route",
+    total_excl_vat: null,
+    vat_rate: null,
+    vat_amount: null,
+    total_incl_vat: null,
+    notes: null,
+    model: "fedex-export",
+    routes: fedex.routes,
+  };
+}
+
 /**
- * Reads an uploaded partner statement PDF with OpenAI and saves the routes and
- * lines. The browser uploads the file to Storage first and passes its path.
+ * Reads an uploaded partner statement and saves the routes and lines: a PDF
+ * with OpenAI, a partner's Excel export (FedEx's package list) as it is. The
+ * browser uploads the file to Storage first and passes its path.
  */
 export async function importStatement(path: string, fileName: string): Promise<ImportResult> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).actions;
   if (typeof path !== "string" || !PATH.test(path)) return { ok: false, error: t.invalidUpload };
-  const name = typeof fileName === "string" && fileName.trim() ? fileName.trim().slice(0, 200) : "statement.pdf";
+  const excel = path.toLowerCase().endsWith(".xlsx");
+  const name = typeof fileName === "string" && fileName.trim() ? fileName.trim().slice(0, 200) : excel ? "statement.xlsx" : "statement.pdf";
 
   const storage = supabase.storage.from(BUCKET);
   const discard = () => storage.remove([path]);
 
   const { data: file, error: dlError } = await storage.download(path);
   if (dlError || !file) return { ok: false, error: t.fileNotFound };
+
+  if (excel) {
+    const { data: partners } = await supabase.from("partners").select("id, name");
+    let read: ReturnType<typeof fromExcel>;
+    try {
+      read = fromExcel(Buffer.from(await file.arrayBuffer()), partners ?? []);
+    } catch (error) {
+      if (!(error instanceof XlsxError)) console.error("Reading statement export failed", error);
+      read = null;
+    }
+    if (!read) {
+      await discard();
+      return { ok: false, error: t.unknownExport };
+    }
+    const { data: id, error } = await supabase.rpc("import_partner_statement", {
+      payload: { ...read, file_path: path, file_name: name },
+    });
+    if (error || typeof id !== "string") {
+      await discard();
+      console.error("Saving statement failed", error);
+      return { ok: false, error: t.notSaved };
+    }
+    revalidatePath("/invoicing");
+    return { ok: true, id };
+  }
 
   let extracted: ExtractedStatement;
   let model: string;
@@ -111,12 +165,13 @@ export async function importStatement(path: string, fileName: string): Promise<I
   return { ok: true, id };
 }
 
-/** Saves who drove each route. Driver pay is worked out per month on the Driver pay tab. */
-export async function saveStatement(statementId: string, drivers: DriverAssignment[]): Promise<ActionResult> {
+/** Saves who drove each route, and who drove the days someone else drove. */
+export async function saveStatement(statementId: string, drivers: DriverAssignment[], days: DayAssignment[] = []): Promise<ActionResult> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).actions;
   if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: t.invalidStatement };
-  if (!Array.isArray(drivers) || drivers.length === 0 || drivers.length > 1000) return { ok: false, error: t.nothingToSave };
+  if (!Array.isArray(drivers) || !Array.isArray(days) || drivers.length + days.length === 0 || drivers.length + days.length > 5000)
+    return { ok: false, error: t.nothingToSave };
 
   const driverRows = [];
   for (const a of drivers) {
@@ -124,8 +179,18 @@ export async function saveStatement(statementId: string, drivers: DriverAssignme
     if (a.driverId !== null && (typeof a.driverId !== "string" || !UUID.test(a.driverId))) return { ok: false, error: t.invalidDriver };
     driverRows.push({ route_id: a.routeId, driver_id: a.driverId });
   }
+  const dayRows = [];
+  for (const a of days) {
+    if (!a || typeof a.routeId !== "string" || !UUID.test(a.routeId)) return { ok: false, error: t.invalidRoute };
+    if (typeof a.date !== "string" || !DATE.test(a.date)) return { ok: false, error: t.invalidRoute };
+    if (a.driverId !== null && (typeof a.driverId !== "string" || !UUID.test(a.driverId))) return { ok: false, error: t.invalidDriver };
+    dayRows.push({ route_id: a.routeId, date: a.date, driver_id: a.driverId });
+  }
 
-  const { error } = await supabase.rpc("save_partner_statement", { statement: statementId, drivers: driverRows, rates: [] });
+  let { error } = await supabase.rpc("save_statement_drivers", { statement: statementId, drivers: driverRows, days: dayRows });
+  // A database without drivers per day yet: route drivers only.
+  if (error && (error.code === "PGRST202" || error.code === "42883") && dayRows.length === 0)
+    ({ error } = await supabase.rpc("save_partner_statement", { statement: statementId, drivers: driverRows, rates: [] }));
   if (error) {
     if (error.code === "42501") return { ok: false, error: t.notAllowedDrivers };
     if (error.code === "P0002") return { ok: false, error: t.notFound };

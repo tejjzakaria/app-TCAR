@@ -13,8 +13,10 @@ import type { Formatters } from "@/lib/i18n/format";
 import {
   countsOf,
   generalRateKey,
+  HOURS_LINE,
   lineKey,
   OFF,
+  paidCounts,
   RATE_COLUMN,
   statementPay,
   withEntered,
@@ -22,7 +24,9 @@ import {
   type LineRates,
   type OffKey,
 } from "@/lib/statement-pay";
+import { PAYABLE_LINE } from "@/lib/statements/fedex";
 import { requireUser } from "@/lib/supabase/server";
+import { hoursByRoute, hoursOnDays, payMethodsFor } from "./hours";
 import type { CheckRoute, DriverCheckData, LineRate } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -119,7 +123,16 @@ export async function lineRatesFor(
 
 const ratesOnly = (r: Record<string, LineRate>): LineRates => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.rate]));
 
-type LineRow = { position: number; description: string; quantity: unknown; unit_price: unknown; amount: unknown };
+type LineRow = {
+  position: number;
+  description: string;
+  quantity: unknown;
+  unit_price: unknown;
+  amount: unknown;
+  line_date?: string | null;
+  /** Who drove the line's day, where not the route's driver. */
+  driver_id?: string | null;
+};
 export type RouteRow = {
   id: string;
   position: number;
@@ -132,35 +145,63 @@ export type RouteRow = {
 
 const STATEMENT =
   "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, created_at, partner:partners(name)";
-const ROUTE = "id, position, code, label, driver_id, lines:partner_statement_lines(position, description, quantity, unit_price, amount)";
+const LINE = "position, description, quantity, unit_price, amount";
+const ROUTE = `id, position, code, label, driver_id, lines:partner_statement_lines(${LINE})`;
+const ROUTE_DAYS = `id, position, code, label, driver_id, entered, lines:partner_statement_lines(${LINE}, line_date, driver_id)`;
 
-/** A statement with its routes and lines; `entered` only once the database has it. */
+/** A statement with its routes and lines; `entered` and drivers per day only once the database has them. */
 async function readStatement(supabase: SupabaseClient, id: string) {
-  const first = await supabase
-    .from("partner_statements")
-    .select(`${STATEMENT}, routes:partner_statement_routes(${ROUTE}, entered)`)
-    .eq("id", id)
-    .maybeSingle();
-  if (!first.error) return { data: first.data, ready: true };
-  if (!missing(first.error.code)) throw new Error(first.error.message);
-  const second = await supabase
-    .from("partner_statements")
-    .select(`${STATEMENT}, routes:partner_statement_routes(${ROUTE})`)
-    .eq("id", id)
-    .maybeSingle();
-  if (second.error) throw new Error(second.error.message);
-  return { data: second.data, ready: false };
+  const tries = [ROUTE_DAYS, `${ROUTE}, entered`, ROUTE] as const;
+  for (const [i, route] of tries.entries()) {
+    const res = await supabase
+      .from("partner_statements")
+      .select(`${STATEMENT}, routes:partner_statement_routes(${route})`)
+      .eq("id", id)
+      .maybeSingle();
+    if (!res.error) return { data: res.data, ready: i < 2 };
+    if (!missing(res.error.code) || i === tries.length - 1) throw new Error(res.error.message);
+  }
+  throw new Error("unreachable");
 }
 
 const sortedLines = (r: RouteRow) => r.lines.slice().sort((a, b) => a.position - b.position);
 
-function toRoute(r: RouteRow): CheckRoute {
+/**
+ * A route's lines by who drove them, the route's driver first: a line's own
+ * driver, else the route's. A route without lines is its driver's alone.
+ */
+export function partsOf(r: RouteRow): Map<string, LineRow[]> {
+  const out = new Map<string, LineRow[]>();
+  if (r.driver_id) out.set(r.driver_id, []);
+  for (const l of sortedLines(r)) {
+    const who = l.driver_id ?? r.driver_id;
+    if (!who) continue;
+    if (!out.has(who)) out.set(who, []);
+    out.get(who)!.push(l);
+  }
+  if (r.driver_id && r.lines.length && !out.get(r.driver_id)!.length) out.delete(r.driver_id);
+  return out;
+}
+
+const dayCount = (lines: LineRow[]) => new Set(lines.map((l) => l.line_date ?? "")).size;
+
+/** The part of a route one driver drove: their lines, and their days of all when they did not drive it all. */
+function partOf(r: RouteRow, driverId: string): (RouteRow & { share: CheckRoute["share"] }) | null {
+  const lines = partsOf(r).get(driverId);
+  if (!lines) return null;
+  const shared = lines.length < r.lines.length;
+  return { ...r, lines, share: shared ? { days: dayCount(lines), of: dayCount(r.lines) } : null };
+}
+
+function toRoute(r: RouteRow & { share?: CheckRoute["share"] }): CheckRoute {
   return {
     id: r.id,
     code: r.code,
     label: r.label,
     counts: countsOf(sortedLines(r).map((l) => ({ description: l.description, quantity: num(l.quantity) }))),
-    entered: (r.entered ?? null) as Counts | null,
+    // Counts entered for a whole route do not apply to part of it.
+    entered: r.share ? null : ((r.entered ?? null) as Counts | null),
+    share: r.share ?? null,
   };
 }
 
@@ -175,11 +216,11 @@ function linesOf(routes: RouteRow[]) {
   return out;
 }
 
-/** The drivers set on a statement, in the order of their first route. */
+/** The drivers set on a statement (for a route or some of its days), in the order of their first route. */
 function driversInOrder(routes: RouteRow[]) {
   const ids: string[] = [];
   for (const r of routes.slice().sort((a, b) => a.position - b.position))
-    if (r.driver_id && !ids.includes(r.driver_id)) ids.push(r.driver_id);
+    for (const id of partsOf(r).keys()) if (!ids.includes(id)) ids.push(id);
   return ids;
 }
 
@@ -200,15 +241,22 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
   const { data, ready } = await readStatement(supabase, statementId);
   if (!data) return null;
   const allRoutes = (data.routes ?? []) as unknown as RouteRow[];
-  const mine = allRoutes.filter((r) => r.driver_id === driverId).sort((a, b) => a.position - b.position);
+  // The routes this driver drove, each with only the lines of their days.
+  const mine = allRoutes
+    .map((r) => partOf(r, driverId))
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+    .sort((a, b) => a.position - b.position);
   if (!mine.length) return null;
 
   const order = driversInOrder(allRoutes);
   const { start, end, monthStart } = periodOf(data);
   const partner = data.partner as unknown as { name: string } | null;
 
-  const lines = linesOf(mine);
-  const [driversRes, rateRes, savedRes, vanRes, fuelRes, finesRes, clientsRes] = await Promise.all([
+  // A statement from a partner's export: paid per payable stop or per hour, with an hourly rate to set.
+  const exported = linesOf(mine).includes(PAYABLE_LINE);
+  const lines = exported ? [...linesOf(mine), HOURS_LINE] : linesOf(mine);
+  const myDays = new Set(mine.flatMap((r) => r.lines.map((l) => l.line_date).filter((d): d is string => !!d)));
+  const [driversRes, rateRes, savedRes, vanRes, fuelRes, finesRes, clientsRes, methodRes, hoursRes] = await Promise.all([
     supabase.from("drivers").select("id, full_name, engagement, business:driver_business(company_name, pays_own_fuel)").in("id", order),
     lineRatesFor(supabase, data.partner_id, [driverId], lines, end),
     supabase.from("partner_statement_drivers").select("*").eq("statement_id", statementId).eq("driver_id", driverId).maybeSingle(),
@@ -229,6 +277,8 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
     data.partner_id
       ? supabase.from("driver_months").select("client").eq("partner_id", data.partner_id).not("client", "is", null).limit(2000)
       : Promise.resolve({ data: [], error: null }),
+    exported ? payMethodsFor(supabase, data.partner_id, [driverId], end) : Promise.resolve(null),
+    exported ? hoursOnDays(supabase, data.partner_id, new Map([[driverId, myDays]])) : Promise.resolve(null),
   ]);
   if (driversRes.error) throw new Error(t.couldNotLoadDrivers(driversRes.error.message));
 
@@ -313,11 +363,37 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
       charges: charges.length,
     },
     clientOptions,
+    hourly:
+      exported && hoursRes
+        ? (() => {
+            const byDay = hoursRes.get(driverId);
+            return {
+              method: methodRes?.methods.get(driverId) ?? "stop",
+              auto: Math.round([...(byDay?.values() ?? [])].reduce((t, h) => t + h, 0) * 100) / 100,
+              saved: s ? num(s.hours) : null,
+              byRoute: hoursByRoute(
+                mine.map((r) => ({ routeId: r.id, days: r.lines.map((l) => l.line_date).filter((d): d is string => !!d) })),
+                byDay,
+              ),
+              days: myDays.size,
+              daysWithHours: byDay?.size ?? 0,
+            };
+          })()
+        : null,
     checked: typeof s?.checked_at === "string" ? `${f.date(amsterdamDay(s.checked_at))}, ${time(s.checked_at)}` : null,
     // Own rates are saved per partner: a statement without one cannot hold them.
-    ready: ready && savedOk && rateRes.ready && data.partner_id !== null,
+    ready: ready && savedOk && rateRes.ready && data.partner_id !== null && (methodRes?.ready ?? true),
     canEdit: may(user, "invoicing", 2),
   };
+}
+
+/** The statement's driver rows: checked and, once the database has them, entered hours. */
+async function readDrivers(supabase: SupabaseClient, statementId: string, hours: boolean) {
+  if (hours) {
+    const res = await supabase.from("partner_statement_drivers").select("driver_id, checked_at, hours").eq("statement_id", statementId);
+    if (!res.error || !missing(res.error.code)) return res;
+  }
+  return supabase.from("partner_statement_drivers").select("driver_id, checked_at").eq("statement_id", statementId);
 }
 
 /**
@@ -339,21 +415,58 @@ export async function statementPays(
 ): Promise<{ pay: Map<string, number | null>; checked: Set<string> }> {
   const ids = driversInOrder(routes);
   const { end } = periodOf(statement);
-  const [rateRes, checkedRes] = await Promise.all([
-    lineRatesFor(supabase, statement.partner_id, ids, linesOf(routes), end),
-    ids.length
-      ? supabase.from("partner_statement_drivers").select("driver_id").eq("statement_id", statement.id).not("checked_at", "is", null)
-      : Promise.resolve({ data: [], error: null }),
+  const exported = linesOf(routes).includes(PAYABLE_LINE);
+  // Each driver's days on the statement, for their hours when they are paid per hour.
+  const daysOf = new Map<string, Set<string>>(ids.map((id) => [id, new Set()]));
+  if (exported)
+    for (const r of routes) for (const [id, lines] of partsOf(r)) for (const l of lines) if (l.line_date) daysOf.get(id)!.add(l.line_date);
+  const [rateRes, checkedRes, methodRes, hoursRes] = await Promise.all([
+    lineRatesFor(supabase, statement.partner_id, ids, exported ? [...linesOf(routes), HOURS_LINE] : linesOf(routes), end),
+    ids.length ? readDrivers(supabase, statement.id, exported) : Promise.resolve({ data: [], error: null }),
+    exported ? payMethodsFor(supabase, statement.partner_id, ids, end) : Promise.resolve(null),
+    exported ? hoursOnDays(supabase, statement.partner_id, daysOf) : Promise.resolve(null),
   ]);
+  const savedHours = new Map(
+    (checkedRes.error ? [] : ((checkedRes.data ?? []) as { driver_id: string; hours?: unknown }[]))
+      .filter((x) => x.hours !== null && x.hours !== undefined)
+      .map((x) => [x.driver_id, Number(x.hours)]),
+  );
+  // Per driver paid per hour: their Hours page hours per route, scaled to the hours entered on their check.
+  const hourShare = new Map<string, Record<string, number>>();
+  for (const id of ids) {
+    if (methodRes?.methods.get(id) !== "hour") continue;
+    const parts = routes.flatMap((r) => {
+      const lines = partsOf(r).get(id);
+      return lines ? [{ routeId: r.id, days: lines.map((l) => l.line_date).filter((d): d is string => !!d) }] : [];
+    });
+    const auto = hoursByRoute(parts, hoursRes?.get(id));
+    const autoTotal = Object.values(auto).reduce((t, h) => t + h, 0);
+    const total = savedHours.get(id) ?? autoTotal;
+    hourShare.set(
+      id,
+      Object.fromEntries(parts.map((p) => [p.routeId, autoTotal > 0 ? (auto[p.routeId] * total) / autoTotal : total / parts.length])),
+    );
+  }
   const zero = Object.fromEntries(OFF.map((k) => [k, 0])) as Record<OffKey, number>;
   const pay = new Map<string, number | null>();
   for (const r of routes) {
-    if (!r.driver_id) continue;
-    const route = toRoute(r);
-    const rates = ratesOnly(rateRes.rates.get(r.driver_id) ?? {});
-    const result = statementPay(withEntered(route.counts, route.entered), rates, zero);
-    pay.set(r.id, result.rows.some((x) => x.rate !== null) ? result.pay : null);
+    // Each driver's days at their own rates (or their hours, per hour); null while no line of any has a rate.
+    let total: number | null = null;
+    for (const id of partsOf(r).keys()) {
+      const route = toRoute(partOf(r, id)!);
+      const share = hourShare.get(id);
+      const counts = share
+        ? paidCounts(route.counts, "hour", share[r.id] ?? 0)
+        : paidCounts(withEntered(route.counts, route.entered), "stop", 0);
+      const result = statementPay(counts, ratesOnly(rateRes.rates.get(id) ?? {}), zero);
+      if (result.rows.some((x) => x.rate !== null)) total = Math.round(((total ?? 0) + result.pay) * 100) / 100;
+    }
+    if (partsOf(r).size) pay.set(r.id, total);
   }
-  const checked = new Set(checkedRes.error ? [] : ((checkedRes.data ?? []) as { driver_id: string }[]).map((x) => x.driver_id));
+  const checked = new Set(
+    checkedRes.error
+      ? []
+      : ((checkedRes.data ?? []) as { driver_id: string; checked_at: string | null }[]).filter((x) => x.checked_at).map((x) => x.driver_id),
+  );
   return { pay, checked };
 }

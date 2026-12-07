@@ -22,7 +22,8 @@ import { useRowKit } from "@/components/table/useRowKit";
 import { F } from "@/lib/fonts";
 import type { FieldValue } from "@/lib/tables/types";
 import { createClient } from "@/lib/supabase/client";
-import { deleteStatement, importStatement, saveStatement, type DriverAssignment } from "./actions";
+import type { RouteDetails } from "@/lib/statements/fedex";
+import { deleteStatement, importStatement, saveStatement, type DayAssignment, type DriverAssignment } from "./actions";
 import styles from "./styles.module.css";
 import { logEvent } from "@/lib/activity";
 
@@ -52,6 +53,16 @@ export type StatementLine = {
   amount: number;
   remark: string | null;
 };
+/** One day of a route whose lines are dated. */
+export type StatementDay = {
+  date: string;
+  /** "Mon 9 Nov" */
+  label: string;
+  /** Who drove this day, where not the route's driver. */
+  driverId: string | null;
+  amount: number;
+  lines: number;
+};
 export type StatementRoute = {
   id: string;
   code: string;
@@ -60,6 +71,11 @@ export type StatementRoute = {
   amount: number;
   printedSubtotal: number | null;
   driverId: string | null;
+  /** Everyone who drove it (the route's driver and anyone set for some of its days), as saved. */
+  drivers: string[];
+  days: StatementDay[];
+  /** Stops and packages per day, from a partner's Excel export. */
+  details: RouteDetails | null;
   /** What the route earns its driver at their own rates (before deductions); null without a driver or rates. */
   pay: number | null;
   lines: StatementLine[];
@@ -101,6 +117,11 @@ export type StatementsData = {
 
 const BUCKET = "partner-statements";
 const MAX_BYTES = 20 * 1024 * 1024;
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+/** A day of a route driven by the route's own driver. */
+const SAME = "route";
+/** Scan codes of packages not delivered: a stop where every package has one is not paid (see lib/statements/fedex.ts). */
+const NOT_PAID = ["DEX08", "DEX03", "DEX01"];
 
 const money = (v: number) => eur(v, 2);
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
@@ -254,7 +275,7 @@ export function StatementsTab({ list, selected, drivers, canEdit }: StatementsDa
 type Phase =
   | { kind: "idle" }
   | { kind: "uploading"; name: string }
-  | { kind: "reading"; name: string; started: number }
+  | { kind: "reading"; name: string; started: number; excel: boolean }
   | { kind: "error"; msg: string };
 
 function Uploader({ onImported, toast }: { onImported: (id: string) => void; toast: (m: string, e?: boolean) => void }) {
@@ -273,7 +294,8 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
 
   async function handle(file: File | undefined) {
     if (!file || busy) return;
-    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+    const excel = file.type === XLSX || file.name.toLowerCase().endsWith(".xlsx");
+    if (!excel && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       setPhase({ kind: "error", msg: t.onlyPdf });
       return;
     }
@@ -283,8 +305,10 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
     }
 
     setPhase({ kind: "uploading", name: file.name });
-    const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.pdf`;
-    const { error: upError } = await createClient().storage.from(BUCKET).upload(path, file, { contentType: "application/pdf" });
+    const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.${excel ? "xlsx" : "pdf"}`;
+    const { error: upError } = await createClient()
+      .storage.from(BUCKET)
+      .upload(path, file, { contentType: excel ? XLSX : "application/pdf" });
     if (upError) {
       setPhase({ kind: "error", msg: t.uploadFailed });
       return;
@@ -292,7 +316,7 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
 
     const started = Date.now();
     setNow(started);
-    setPhase({ kind: "reading", name: file.name, started });
+    setPhase({ kind: "reading", name: file.name, started, excel });
     const res = await importStatement(path, file.name).catch(() => ({ ok: false as const, error: t.connectionLost }));
     if (!res.ok) {
       setPhase({ kind: "error", msg: res.error });
@@ -352,7 +376,7 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
         <input
           ref={input}
           type="file"
-          accept="application/pdf,.pdf"
+          accept={`application/pdf,.pdf,${XLSX},.xlsx`}
           hidden
           onChange={(e) => {
             void handle(e.target.files?.[0]);
@@ -388,7 +412,7 @@ function Uploader({ onImported, toast }: { onImported: (id: string) => void; toa
           {phase.kind === "reading" && (
             <>
               <div style={{ fontWeight: 600 }}>{t.reading(phase.name, secs)}</div>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.readingNote}</div>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{phase.excel ? t.readingExport : t.readingNote}</div>
             </>
           )}
           {(phase.kind === "idle" || phase.kind === "error") && (
@@ -449,6 +473,16 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
     values: (s) => s.raw,
     dialogFields: ["invoice_number", "invoice_date", "period_start", "period_end", "notes"],
     actions: (s) => [{ label: t.openStatement, icon: ICONS.invoicing, onSelect: () => onOpen(s.id) }],
+    bulk: {
+      csv: [
+        { label: ti.partner, value: (s) => s.partner },
+        { label: ti.colInvoice, value: (s) => (s.number === "—" ? null : s.number) },
+        { label: ti.colPeriod, value: (s) => s.period },
+        { label: t.colTotalExcl, value: (s) => s.total },
+        { label: t.colDrivers, value: (s) => t.routesAssigned(s.assigned, s.routes) },
+        { label: t.colImported, value: (s) => s.imported },
+      ],
+    },
   });
   const partnerNames = [...new Set(list.map((s) => s.partner))].sort((a, b) => a.localeCompare(b));
   const shown = kit
@@ -488,11 +522,13 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
           </div>
         )}
       </div>
+      {kit.bulk.bar(shown)}
       <div style={{ overflowX: "auto" }}>
         <table className="mt" style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
             <tr style={{ textAlign: "left", fontSize: 12, color: "var(--muted)", background: "var(--head)" }}>
-              <th style={{ ...th, padding: "10px 16px" }}>{ti.partner}</th>
+              {kit.bulk.headCell(pageList)}
+              <th style={{ ...th, padding: kit.bulk.on ? "10px 8px" : "10px 16px" }}>{ti.partner}</th>
               <th style={th}>{ti.colInvoice}</th>
               <th style={th}>{ti.colPeriod}</th>
               <th style={{ ...th, textAlign: "right" }}>{t.colTotalExcl}</th>
@@ -505,12 +541,16 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
           </thead>
           <tbody>
             {list.length === 0 && (
-              <EmptyRow colSpan={7} icon={ICONS.invoicing} title={t.noneImported}>
+              <EmptyRow colSpan={7 + kit.bulk.cols} icon={ICONS.invoicing} title={t.noneImported}>
                 {t.noneImportedText}
               </EmptyRow>
             )}
             {list.length > 0 && shown.length === 0 && (
-              <EmptyRow colSpan={7} icon={ICONS.invoicing} title={q.trim() ? t.noStatementsMatch(q.trim()) : t.noStatementsForPartner}>
+              <EmptyRow
+                colSpan={7 + kit.bulk.cols}
+                icon={ICONS.invoicing}
+                title={q.trim() ? t.noStatementsMatch(q.trim()) : t.noStatementsForPartner}
+              >
                 {t.tryAnotherStatement}
               </EmptyRow>
             )}
@@ -527,7 +567,8 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
                   aria-label={t.openLabel(s.partner, s.number)}
                   {...kit.rowProps(s)}
                 >
-                  <td className="mt-main" style={{ padding: "12px 16px", fontWeight: 600 }}>
+                  {kit.bulk.cell(s)}
+                  <td className="mt-main" style={{ padding: kit.bulk.on ? "12px 8px" : "12px 16px", fontWeight: 600 }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
                       <PartnerLogo id={s.partnerId} name={s.partner} size={28} />
                       {s.partner}
@@ -579,7 +620,17 @@ function History({ list, onOpen, pending }: { list: StatementSummary[]; onOpen: 
 
 // ── Review one statement ──────────────────────────────────────────────────
 
-type Edit = { driverId: string };
+/** The route's driver ("" for none) and, per day, who drove it (SAME: the route's driver). */
+type Edit = { driverId: string; days: Record<string, string> };
+
+/** A day's driver as stored: the route's own driver is SAME. */
+const dayValue = (e: Edit, date: string) => (e.days[date] === e.driverId ? SAME : (e.days[date] ?? SAME));
+/** Who drove a day ("" for no one). */
+const dayDriver = (e: Edit, date: string) => (dayValue(e, date) === SAME ? e.driverId : e.days[date]);
+const editOf = (r: StatementRoute): Edit => ({
+  driverId: r.driverId ?? "",
+  days: Object.fromEntries(r.days.map((d) => [d.date, d.driverId ?? SAME])),
+});
 
 /**
  * One statement: check it against the printed totals and set who drove each
@@ -604,7 +655,7 @@ function StatementReview({
   const router = useRouter();
   const t = useT("invoicing").statements;
   const tc = useT("common");
-  const saved = useMemo(() => Object.fromEntries(s.routes.map((r) => [r.id, { driverId: r.driverId ?? "" }])), [s.routes]);
+  const saved = useMemo(() => Object.fromEntries(s.routes.map((r) => [r.id, editOf(r)])), [s.routes]);
   const [edits, setEdits] = useState<Record<string, Edit>>(saved);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [saving, startSave] = useTransition();
@@ -624,12 +675,24 @@ function StatementReview({
 
   const worksHere = (d: StatementDriver) => !!s.partnerId && d.partnerIds.includes(s.partnerId);
   const own = drivers.filter(worksHere);
-  const others = drivers.filter((d) => !worksHere(d));
+  const otherDrivers = drivers.filter((d) => !worksHere(d));
+  const driverOptions = [
+    { value: "", label: t.noDriver },
+    ...own.map((d) => ({ value: d.id, label: d.name, group: t.partnerDrivers(s.partner) })),
+    ...otherDrivers.map((d) => ({ value: d.id, label: d.name, group: own.length ? t.otherDrivers : t.drivers })),
+  ];
 
   const rows = s.routes.map((r) => {
     const e = edits[r.id];
-    return { r, e, changed: e.driverId !== saved[r.id].driverId };
+    const daysChanged = r.days.filter((d) => dayValue(e, d.date) !== dayValue(saved[r.id], d.date));
+    // Days someone other than the route's driver drove.
+    const others = r.days.filter((d) => dayValue(e, d.date) !== SAME);
+    // Every day has a driver: the route's, or one of its own.
+    const set = !!e.driverId || (r.days.length > 0 && r.days.every((d) => !!dayDriver(e, d.date)));
+    return { r, e, set, others, daysChanged, changed: e.driverId !== saved[r.id].driverId || daysChanged.length > 0 };
   });
+  // Statements read from a partner's Excel export count stops; they carry no amounts.
+  const fromExport = s.routes.some((r) => r.details);
 
   // Search and filter. Rows with unsaved changes stay visible, so a route does not vanish while you edit it.
   const [routeQ, setRouteQ] = useState("");
@@ -638,11 +701,18 @@ function StatementReview({
   const shownRows = rows.filter(
     (x) =>
       (routeFilter === "all" ||
-        (routeFilter === "unassigned" && (!x.e.driverId || x.changed)) ||
-        (routeFilter === "assigned" && (!!x.e.driverId || x.changed)) ||
+        (routeFilter === "unassigned" && (!x.set || x.changed)) ||
+        (routeFilter === "assigned" && (x.set || x.changed)) ||
         (routeFilter === "changed" && x.changed) ||
         (routeFilter === "mismatch" && x.r.printedSubtotal !== null && !near(x.r.printedSubtotal, x.r.amount))) &&
-      matches(routeQ, x.r.code, x.r.label, x.e.driverId ? driverName.get(x.e.driverId) : null, ...x.r.lines.map((l) => l.description)),
+      matches(
+        routeQ,
+        x.r.code,
+        x.r.label,
+        x.e.driverId ? driverName.get(x.e.driverId) : null,
+        ...x.others.map((d) => driverName.get(dayDriver(x.e, d.date)) ?? null),
+        ...x.r.lines.map((l) => l.description),
+      ),
   );
   // Totals below the table cover the whole statement; the table shows one page of the routes that match.
   const { rows: pageRows, bar } = usePagination(shownRows, {
@@ -650,13 +720,22 @@ function StatementReview({
     resetKey: `${s.id}|${routeFilter}|${routeQ}`,
   });
   const billed = s.routes.reduce((t, r) => t + r.amount, 0);
-  const assigned = rows.filter((x) => x.e.driverId).length;
+  const assigned = rows.filter((x) => x.set).length;
+  const stopTotals = s.routes.reduce(
+    (t, r) => ({ stops: t.stops + (r.details?.stops ?? 0), payable: t.payable + (r.details?.payable ?? 0) }),
+    { stops: 0, payable: 0 },
+  );
   const changes = rows.filter((x) => x.changed);
   const subtotalIssues = rows.filter((x) => x.r.printedSubtotal !== null && !near(x.r.printedSubtotal, x.r.amount));
   const totalOk = s.totalExcl === null ? null : near(s.totalExcl, billed);
   const vatOk = s.totalExcl === null || s.vat === null || s.totalIncl === null ? null : near(s.totalExcl + s.vat, s.totalIncl);
 
   const set = (id: string, patch: Partial<Edit>) => setEdits((m) => ({ ...m, [id]: { ...m[id], ...patch } }));
+  const setDay = (id: string, date: string, v: string) =>
+    setEdits((m) => ({ ...m, [id]: { ...m[id], days: { ...m[id].days, [date]: v } } }));
+  /** Every day back to the route's driver. */
+  const resetDays = (id: string) =>
+    setEdits((m) => ({ ...m, [id]: { ...m[id], days: Object.fromEntries(Object.keys(m[id].days).map((d) => [d, SAME])) } }));
   const toggle = (id: string) =>
     setOpen((o) => {
       const n = new Set(o);
@@ -667,10 +746,18 @@ function StatementReview({
 
   function save() {
     if (!canEdit || changes.length === 0) return;
-    const driverRows: DriverAssignment[] = changes.map((x) => ({ routeId: x.r.id, driverId: x.e.driverId || null }));
+    const driverRows: DriverAssignment[] = changes
+      .filter((x) => x.e.driverId !== saved[x.r.id].driverId)
+      .map((x) => ({ routeId: x.r.id, driverId: x.e.driverId || null }));
+    const dayRows: DayAssignment[] = changes.flatMap((x) =>
+      x.daysChanged.map((d) => {
+        const v = dayValue(x.e, d.date);
+        return { routeId: x.r.id, date: d.date, driverId: v === SAME ? null : v };
+      }),
+    );
     startSave(async () => {
-      const res = await saveStatement(s.id, driverRows);
-      if (res.ok) toast(t.driversSaved(driverRows.length));
+      const res = await saveStatement(s.id, driverRows, dayRows);
+      if (res.ok) toast(t.driversSaved(changes.length));
       else toast(res.error, true);
     });
   }
@@ -679,7 +766,7 @@ function StatementReview({
   const [opening, startOpen] = useTransition();
   const openDriver = (driverId: string) =>
     startOpen(() => router.push(`/invoicing?statement=${s.id}&driver=${driverId}`, { scroll: false }));
-  const driverIds = [...new Set(s.routes.map((r) => r.driverId).filter((x): x is string => !!x))];
+  const driverIds = [...new Set(s.routes.flatMap((r) => r.drivers))];
   const checkedCount = driverIds.filter((id) => s.checked.includes(id)).length;
   const driverPay = s.routes.reduce((t, r) => t + (r.pay ?? 0), 0);
 
@@ -712,7 +799,25 @@ function StatementReview({
     else window.location.href = data.signedUrl;
   }
 
-  const tiles = [
+  const exportTiles = [
+    {
+      key: "payable",
+      value: fmtNum(stopTotals.payable, 0),
+      label: t.payableStops,
+      badge: <Chip tone="plain">{t.ofStops(fmtNum(stopTotals.stops, 0))}</Chip>,
+    },
+    {
+      key: "nonPayable",
+      value: fmtNum(stopTotals.stops - stopTotals.payable, 0),
+      label: t.nonPayableStops,
+      badge: (
+        <Chip tone="plain" title={t.nonPayableRule}>
+          {t.notDelivered}
+        </Chip>
+      ),
+    },
+  ];
+  const moneyTiles = [
     {
       key: "billed",
       value: money(s.totalExcl ?? billed),
@@ -734,6 +839,9 @@ function StatementReview({
       label: t.totalIncl,
       badge: vatOk === null ? null : vatOk ? <Chip tone="ok">{t.vatAddsUp}</Chip> : <Chip tone="crit">{t.vatDiffers}</Chip>,
     },
+  ];
+  const tiles = [
+    ...(fromExport ? exportTiles : moneyTiles),
     {
       key: "drivers",
       value: `${assigned}/${rows.length}`,
@@ -792,7 +900,7 @@ function StatementReview({
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" className="btn2" onClick={viewPdf} style={btnGhost} title={s.fileName}>
-            <Icon d={ICONS.invoicing} size={14} /> {t.viewPdf}
+            <Icon d={ICONS.invoicing} size={14} /> {/\.xlsx$/i.test(s.filePath) ? t.downloadExcel : t.viewPdf}
           </button>
           <button
             type="button"
@@ -813,7 +921,7 @@ function StatementReview({
               className="tile-v"
               style={{ font: `700 24px ${F.display}`, letterSpacing: "-.03em", color: "var(--text)", fontVariantNumeric: "tabular-nums" }}
             >
-              {t.value === "—" || t.key === "drivers" ? t.value : <CountUp value={t.value} />}
+              {t.value === "—" || !t.value.startsWith("€") ? t.value : <CountUp value={t.value} />}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
               <span style={{ fontSize: 13, color: "var(--muted)" }}>{t.label}</span>
@@ -905,7 +1013,7 @@ function StatementReview({
                 <th style={{ ...th, padding: "10px 8px 10px 16px", width: 40 }} aria-label={t.colDetails} />
                 <th style={th}>{unit}</th>
                 <th style={th}>{t.colServices}</th>
-                <th style={{ ...th, textAlign: "right" }}>{t.colBilled}</th>
+                <th style={{ ...th, textAlign: "right" }}>{fromExport ? t.payableStops : t.colBilled}</th>
                 <th style={th}>{t.colDriver}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t.colDriverPay}</th>
                 <th style={{ ...th, padding: "10px 16px 10px 8px" }} aria-label={t.colActions} />
@@ -921,7 +1029,7 @@ function StatementReview({
                   {t.tryAnotherUnit(unitWord, unitsWord)}
                 </EmptyRow>
               )}
-              {pageRows.map(({ r, e, changed }) => {
+              {pageRows.map(({ r, e, changed, others }) => {
                 const isOpen = open.has(r.id);
                 const mismatch = r.printedSubtotal !== null && !near(r.printedSubtotal, r.amount);
                 const stopLines = r.lines.filter((l) => /stop/i.test(l.description) && typeof l.quantity === "number");
@@ -969,23 +1077,35 @@ function StatementReview({
                         </div>
                       </td>
                       <td data-label={t.colServices} style={{ ...td, color: "var(--text2)", fontSize: 13, whiteSpace: "nowrap" }}>
-                        {t.lineCount(r.lines.length)}
-                        {typeof stops === "number" && <> · {t.stops(qty(stops))}</>}
+                        {r.details ? (
+                          t.exportSummary(r.details.days.length, fmtNum(r.details.stops, 0), fmtNum(r.details.non_payable, 0))
+                        ) : (
+                          <>
+                            {t.lineCount(r.lines.length)}
+                            {typeof stops === "number" && <> · {t.stops(qty(stops))}</>}
+                          </>
+                        )}
                       </td>
-                      <td data-label={t.colBilled} style={{ ...td, ...num, fontWeight: 600 }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                          {mismatch && (
-                            <span
-                              title={t.printedSubtotal(money(r.printedSubtotal ?? 0))}
-                              style={{ color: "var(--crit)", fontWeight: 700 }}
-                              aria-label={t.subtotalMismatch}
-                            >
-                              !
-                            </span>
-                          )}
-                          {money(r.amount)}
-                        </span>
-                      </td>
+                      {r.details ? (
+                        <td data-label={t.payableStops} style={{ ...td, ...num, fontWeight: 600 }}>
+                          {fmtNum(r.details.payable, 0)}
+                        </td>
+                      ) : (
+                        <td data-label={t.colBilled} style={{ ...td, ...num, fontWeight: 600 }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                            {mismatch && (
+                              <span
+                                title={t.printedSubtotal(money(r.printedSubtotal ?? 0))}
+                                style={{ color: "var(--crit)", fontWeight: 700 }}
+                                aria-label={t.subtotalMismatch}
+                              >
+                                !
+                              </span>
+                            )}
+                            {money(r.amount)}
+                          </span>
+                        </td>
+                      )}
                       <td data-label={t.colDriver} style={td}>
                         <Select
                           ariaLabel={t.driverFor(unitWord, r.code)}
@@ -995,12 +1115,26 @@ function StatementReview({
                           value={e.driverId}
                           disabled={!canEdit}
                           onChange={(v) => set(r.id, { driverId: v })}
-                          options={[
-                            { value: "", label: t.noDriver },
-                            ...own.map((d) => ({ value: d.id, label: d.name, group: t.partnerDrivers(s.partner) })),
-                            ...others.map((d) => ({ value: d.id, label: d.name, group: own.length ? t.otherDrivers : t.drivers })),
-                          ]}
+                          options={driverOptions}
                         />
+                        {others.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => !isOpen && toggle(r.id)}
+                            style={{
+                              display: "block",
+                              marginTop: 4,
+                              padding: 0,
+                              border: 0,
+                              background: "none",
+                              cursor: "pointer",
+                              fontSize: 12,
+                              color: "var(--text2)",
+                            }}
+                          >
+                            {t.daysByOthers(others.length, r.days.length)}
+                          </button>
+                        )}
                       </td>
                       <td data-label={t.colDriverPay} style={{ ...td, ...num, fontWeight: 600 }}>
                         {!e.driverId || changed ? (
@@ -1014,20 +1148,37 @@ function StatementReview({
                         )}
                       </td>
                       <td className="mt-act" style={{ ...td, padding: "10px 16px 10px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
-                        {saved[r.id].driverId && !changed && (
+                        {r.drivers.length === 1 && !changed && (
                           <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                            {s.checked.includes(saved[r.id].driverId) && <Chip tone="ok">{t.checkedShort}</Chip>}
+                            {s.checked.includes(r.drivers[0]) && <Chip tone="ok">{t.checkedShort}</Chip>}
                             <button
                               type="button"
                               className="btn2"
                               style={btnGhost}
                               disabled={opening}
-                              onClick={() => openDriver(saved[r.id].driverId)}
-                              aria-label={t.viewDetailsFor(driverName.get(saved[r.id].driverId) ?? "", r.code)}
+                              onClick={() => openDriver(r.drivers[0])}
+                              aria-label={t.viewDetailsFor(driverName.get(r.drivers[0]) ?? "", r.code)}
                             >
                               {t.viewDetails}
                             </button>
                           </span>
+                        )}
+                        {r.drivers.length > 1 && !changed && (
+                          <Select
+                            variant="pill"
+                            ariaLabel={t.viewDetailsOf(unitWord, r.code)}
+                            placeholder={t.viewDetails}
+                            height={36}
+                            width={150}
+                            value=""
+                            disabled={opening}
+                            onChange={(v) => v && openDriver(v)}
+                            options={r.drivers.map((id) => ({
+                              value: id,
+                              label: `${driverName.get(id) ?? "—"}${s.checked.includes(id) ? ` · ${t.checkedShort}` : ""}`,
+                            }))}
+                            style={{ background: "transparent" }}
+                          />
                         )}
                       </td>
                     </tr>
@@ -1035,7 +1186,19 @@ function StatementReview({
                       <tr style={{ background: "var(--head)", animation: "none" }}>
                         <td className="mt-hide" />
                         <td colSpan={6} style={{ padding: "4px 16px 14px 8px" }}>
-                          <LinesTable route={r} unit={unitWord} />
+                          {(r.details || r.days.length > 1) && (
+                            <DaysTable
+                              route={r}
+                              edit={e}
+                              saved={saved[r.id]}
+                              canEdit={canEdit}
+                              driverOptions={driverOptions.filter((o) => o.value !== "")}
+                              driverName={driverName}
+                              onDay={(date, v) => setDay(r.id, date, v === e.driverId ? SAME : v)}
+                              onReset={() => resetDays(r.id)}
+                            />
+                          )}
+                          {!r.details && <LinesTable route={r} unit={unitWord} />}
                         </td>
                       </tr>
                     )}
@@ -1049,8 +1212,8 @@ function StatementReview({
                 <td className="mt-main" style={{ ...td, padding: "14px 8px" }} colSpan={2}>
                   {t.total}
                 </td>
-                <td data-label={t.colBilled} style={{ ...td, ...num, padding: "14px 8px" }}>
-                  {money(billed)}
+                <td data-label={fromExport ? t.payableStops : t.colBilled} style={{ ...td, ...num, padding: "14px 8px" }}>
+                  {fromExport ? fmtNum(stopTotals.payable, 0) : money(billed)}
                 </td>
                 <td data-label={t.colDriver} style={{ ...td, color: "var(--muted)", fontWeight: 500, fontSize: 13, padding: "14px 8px" }}>
                   {t.assigned(assigned, rows.length)}
@@ -1129,6 +1292,156 @@ function StatementReview({
         {t.deleteBody}
       </ConfirmDialog>
     </>
+  );
+}
+
+/**
+ * A route's days and who drove each: the route's driver unless another is
+ * set for that day. With an Excel export's details: packages and stops per day.
+ */
+function DaysTable({
+  route,
+  edit,
+  saved,
+  canEdit,
+  driverOptions,
+  driverName,
+  onDay,
+  onReset,
+}: {
+  route: StatementRoute;
+  edit: Edit;
+  saved: Edit;
+  canEdit: boolean;
+  driverOptions: { value: string; label: string; group?: string }[];
+  driverName: Map<string, string>;
+  onDay: (date: string, driverId: string) => void;
+  onReset: () => void;
+}) {
+  const t = useT("invoicing").statements;
+  const counts = new Map((route.details?.days ?? []).map((d) => [d.date, d]));
+  const others = route.days.filter((d) => dayValue(edit, d.date) !== SAME).length;
+  const options = [
+    { value: SAME, label: edit.driverId ? t.sameAsRoute(driverName.get(edit.driverId) ?? "—") : t.sameAsRouteNone },
+    ...driverOptions.filter((o) => o.value !== edit.driverId),
+  ];
+  const cell: CSSProperties = { padding: "6px 8px", ...num };
+  const head: CSSProperties = { ...th, fontWeight: 600, padding: "8px" };
+  // Most scanned first (the database keeps its own key order).
+  const codes = Object.entries(route.details?.codes ?? {}).sort((a, b) => b[1] - a[1]);
+  return (
+    <div style={{ marginBottom: route.details ? 0 : 12 }}>
+      <div
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "6px 8px" }}
+      >
+        <span style={{ fontSize: 13, color: "var(--text2)" }}>{t.daysIntro}</span>
+        {canEdit && others > 0 && (
+          <button type="button" className="btn2" style={{ ...btnGhost, height: 30 }} onClick={onReset}>
+            {t.allDaysRouteDriver}
+          </button>
+        )}
+      </div>
+      <table className="mt" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <thead>
+          <tr style={{ textAlign: "left", fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".04em" }}>
+            <th style={head}>{t.colDay}</th>
+            {route.details ? (
+              <>
+                <th style={{ ...head, textAlign: "right" }}>{t.colPackages}</th>
+                <th style={{ ...head, textAlign: "right" }}>{t.colStops}</th>
+                <th style={{ ...head, textAlign: "right" }}>{t.colPayable}</th>
+                <th style={{ ...head, textAlign: "right" }}>{t.colNonPayable}</th>
+              </>
+            ) : (
+              <>
+                <th style={{ ...head, textAlign: "right" }}>{t.colLines}</th>
+                <th style={{ ...head, textAlign: "right" }}>{t.colAmount}</th>
+              </>
+            )}
+            <th style={head}>{t.colDriver}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {route.days.map((d) => {
+            const c = counts.get(d.date);
+            const value = dayValue(edit, d.date);
+            const changed = value !== dayValue(saved, d.date);
+            const notPaid = c
+              ? Object.entries(c.codes)
+                  .filter(([k]) => NOT_PAID.includes(k))
+                  .sort((a, b) => b[1] - a[1])
+              : [];
+            return (
+              <tr
+                key={d.date}
+                style={{
+                  borderTop: "1px solid var(--row-line)",
+                  animation: "none",
+                  background: changed ? "var(--tint)" : value !== SAME ? "var(--chip)" : undefined,
+                }}
+              >
+                <td className="mt-main" style={{ padding: "6px 8px", whiteSpace: "nowrap", color: "var(--text2)" }}>
+                  {d.label}
+                </td>
+                {c ? (
+                  <>
+                    <td data-label={t.colPackages} style={cell}>
+                      {fmtNum(c.packages, 0)}
+                    </td>
+                    <td data-label={t.colStops} style={cell}>
+                      {fmtNum(c.stops, 0)}
+                    </td>
+                    <td data-label={t.colPayable} style={{ ...cell, fontWeight: 600 }}>
+                      {fmtNum(c.payable, 0)}
+                    </td>
+                    <td
+                      data-label={t.colNonPayable}
+                      style={{ ...cell, color: c.non_payable ? "var(--warn)" : "var(--muted)" }}
+                      title={notPaid.length ? notPaid.map(([k, n]) => `${k}: ${n}`).join(" · ") : undefined}
+                    >
+                      {fmtNum(c.non_payable, 0)}
+                    </td>
+                  </>
+                ) : route.details ? (
+                  <td colSpan={4} />
+                ) : (
+                  <>
+                    <td data-label={t.colLines} style={cell}>
+                      {d.lines}
+                    </td>
+                    <td data-label={t.colAmount} style={{ ...cell, fontWeight: 600 }}>
+                      {money(d.amount)}
+                    </td>
+                  </>
+                )}
+                <td data-label={t.colDriver} style={{ padding: "4px 8px" }}>
+                  <Select
+                    ariaLabel={t.dayDriverFor(route.code, d.label)}
+                    height={32}
+                    width={240}
+                    value={value}
+                    disabled={!canEdit}
+                    onChange={(v) => onDay(d.date, v)}
+                    options={options}
+                  />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {route.details && (
+        <div style={{ padding: "10px 8px 0", fontSize: 12, color: "var(--muted)", lineHeight: 1.6 }}>
+          {codes.length > 0 && (
+            <div>
+              <b style={{ color: "var(--text2)", fontWeight: 600 }}>{t.scanCodes}</b>{" "}
+              {codes.map(([k, n]) => `${k} ${fmtNum(n, 0)}`).join(" · ")}
+            </div>
+          )}
+          <div>{t.nonPayableRule}</div>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -8,9 +8,9 @@
 import { revalidatePath } from "next/cache";
 import { may } from "@/lib/access";
 import { getT } from "@/lib/i18n/server";
-import { lineKey, OFF, type Counts, type OffKey } from "@/lib/statement-pay";
+import { lineKey, OFF, type Counts, type OffKey, type PayMethod } from "@/lib/statement-pay";
 import { requireUser } from "@/lib/supabase/server";
-import { periodOf } from "./data";
+import { partsOf, periodOf, type RouteRow } from "./data";
 
 export type CheckResult = { ok: true } | { ok: false; error: string };
 
@@ -26,6 +26,10 @@ export type CheckInput = {
   rates: { line: string; rate: number | null }[];
   /** True: mark checked; false: take the mark off; left out: keep it. */
   checked?: boolean;
+  /** Statements from a partner's export: how the driver is paid from this month on, when changed here. */
+  method?: PayMethod;
+  /** Statements from a partner's export: hours entered instead of the Hours page's (null: the Hours page's). */
+  hours?: number | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,6 +56,8 @@ export async function saveDriverCheck(input: CheckInput): Promise<CheckResult> {
     }
   }
   if (!input.off || OFF.some((k) => !okOptional(input.off[k], 0, 100_000))) return { ok: false, error: t.invalidValues };
+  if (input.method !== undefined && input.method !== "stop" && input.method !== "hour") return { ok: false, error: t.invalidValues };
+  if (input.hours !== undefined && !okOptional(input.hours, 0, 1000)) return { ok: false, error: t.invalidValues };
   const clientName = typeof input.clientName === "string" && input.clientName.trim() ? input.clientName.trim().slice(0, 120) : null;
   if (
     !Array.isArray(input.rates) ||
@@ -61,20 +67,31 @@ export async function saveDriverCheck(input: CheckInput): Promise<CheckResult> {
     return { ok: false, error: t.invalidValues };
 
   // The routes must be this driver's, on this statement.
-  const { data: statement, error: sErr } = await supabase
-    .from("partner_statements")
-    .select("id, partner_id, period_start, period_end, invoice_date, created_at, routes:partner_statement_routes(id, driver_id)")
-    .eq("id", statementId)
-    .maybeSingle();
+  // A route is this driver's when they drove it or some of its days; counts are entered only for a whole route.
+  const read = (lines: boolean) =>
+    supabase
+      .from("partner_statements")
+      .select(
+        `id, partner_id, period_start, period_end, invoice_date, created_at, routes:partner_statement_routes(id, position, code, label, driver_id${lines ? ", lines:partner_statement_lines(position, description, quantity, unit_price, amount, driver_id)" : ""})`,
+      )
+      .eq("id", statementId)
+      .maybeSingle();
+  let res = await read(true);
+  if (res.error && (res.error.code === "42703" || res.error.code === "PGRST204")) res = await read(false);
+  const { data: statement, error: sErr } = res;
   if (sErr) return { ok: false, error: t.couldNotSave(sErr.message) };
   if (!statement) return { ok: false, error: t.notFound };
-  const mine = new Set(
-    ((statement.routes ?? []) as { id: string; driver_id: string | null }[]).filter((r) => r.driver_id === driverId).map((r) => r.id),
-  );
+  const mine = new Map<string, boolean>(); // route → driven whole
+  for (const r of (statement.routes ?? []) as unknown as RouteRow[]) {
+    const lines = r.lines ?? [];
+    const part = partsOf({ ...r, lines }).get(driverId);
+    if (part) mine.set(r.id, part.length === lines.length);
+  }
   if (!mine.size) return { ok: false, error: t.notOnStatement };
   if (input.routes.some((r) => !mine.has(r.routeId))) return { ok: false, error: t.notOnStatement };
 
   for (const r of input.routes) {
+    if (!mine.get(r.routeId)) continue;
     const { error } = await supabase
       .from("partner_statement_routes")
       .update({ entered: r.entered })
@@ -89,6 +106,7 @@ export async function saveDriverCheck(input: CheckInput): Promise<CheckResult> {
     ...Object.fromEntries(OFF.map((k) => [k, input.off[k]])),
     client_name: clientName,
   };
+  if (input.hours !== undefined) row.hours = input.hours;
   if (input.checked === true) Object.assign(row, { checked_at: new Date().toISOString(), checked_by: user.id });
   if (input.checked === false) Object.assign(row, { checked_at: null, checked_by: null });
   const { error: dErr } = await supabase.from("partner_statement_drivers").upsert(row, { onConflict: "statement_id,driver_id" });
@@ -109,6 +127,19 @@ export async function saveDriverCheck(input: CheckInput): Promise<CheckResult> {
       { onConflict: "partner_id,driver_id,valid_from,description" },
     );
     if (rErr) return { ok: false, error: t.couldNotSave(rErr.message) };
+  }
+
+  if (input.method !== undefined) {
+    // From the statement's month on; earlier months keep how they were paid.
+    if (!statement.partner_id) return { ok: false, error: t.noPartner };
+    const { monthStart } = periodOf(statement);
+    const { error: mErr } = await supabase
+      .from("driver_pay_methods")
+      .upsert(
+        { partner_id: statement.partner_id, driver_id: driverId, valid_from: monthStart, method: input.method },
+        { onConflict: "partner_id,driver_id,valid_from" },
+      );
+    if (mErr) return { ok: false, error: t.couldNotSave(mErr.message) };
   }
 
   revalidatePath("/invoicing");

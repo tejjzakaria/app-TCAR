@@ -6,13 +6,14 @@
 
 import "server-only";
 import { may } from "@/lib/access";
-import { eur, todayIso } from "@/lib/dates";
+import { eur, num as fmtNum, todayIso } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
 import type { Formatters } from "@/lib/i18n/format";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
-import { statementPays, type RouteRow } from "./_check/data";
-import type { StatementDetail, StatementDriver, StatementsData, StatementSummary } from "./statements";
+import type { RouteDetails } from "@/lib/statements/fedex";
+import { partsOf, statementPays, type RouteRow } from "./_check/data";
+import type { StatementDay, StatementDetail, StatementDriver, StatementsData, StatementSummary } from "./statements";
 
 // ── Partner statements ───────────────────────────────────────────────────
 
@@ -31,7 +32,8 @@ type StatementRow = {
   notes: string | null;
   created_at: string;
   partner: { name: string } | null;
-  routes: { amount: number | string; driver_id: string | null }[];
+  model: string | null;
+  routes: { amount: number | string; driver_id: string | null; payable?: number | string | null }[];
 };
 
 /** "1 Nov – 30 Nov 2026", or the one date that is known. */
@@ -43,6 +45,28 @@ function periodLabel(f: Formatters, start: string | null, end: string | null) {
   return start ? f.date(start) : end ? f.date(end) : "—";
 }
 
+/** A route's days, when its lines are dated: each day's billed amount and who drove it, where not the route's driver. */
+function daysOf(f: Formatters, lines: { line_date: string | null; amount: unknown; driver_id?: string | null }[]): StatementDay[] {
+  const byDay = new Map<string, StatementDay>();
+  for (const l of lines) {
+    if (!l.line_date) continue;
+    const day = byDay.get(l.line_date);
+    if (day) {
+      day.amount = Math.round((day.amount + Number(l.amount)) * 100) / 100;
+      day.lines++;
+      day.driverId ??= l.driver_id ?? null;
+    } else
+      byDay.set(l.line_date, {
+        date: l.line_date,
+        label: f.weekdayDay(l.line_date),
+        driverId: l.driver_id ?? null,
+        amount: Number(l.amount),
+        lines: 1,
+      });
+  }
+  return [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /** Imported partner statements, the one opened (if any), and the drivers to pick from. */
 export async function loadStatements(selectedId: string | null): Promise<StatementsData> {
   const { supabase, user } = await requireUser();
@@ -52,7 +76,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
     supabase
       .from("partner_statements")
       .select(
-        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, total_excl_vat, notes, created_at, partner:partners(name), routes:partner_statement_routes(amount, driver_id)",
+        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, total_excl_vat, notes, model, created_at, partner:partners(name), routes:partner_statement_routes(amount, driver_id, payable:details->payable)",
       )
       .order("created_at", { ascending: false }),
     supabase.from("drivers").select("id, full_name, status, placements(ends_on, depot:depots(partner_id))").order("full_name"),
@@ -69,7 +93,16 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
       partnerId: row.partner_id,
       number: row.invoice_number ?? "—",
       period: periodLabel(f, row.period_start, row.period_end),
-      total: eur(num(row.total_excl_vat) ?? revenue, 2),
+      // A partner's Excel export counts stops and carries no amounts.
+      total:
+        row.model === "fedex-export"
+          ? t.statements.payableTotal(
+              fmtNum(
+                row.routes.reduce((t, x) => t + (Number(x.payable) || 0), 0),
+                0,
+              ),
+            )
+          : eur(num(row.total_excl_vat) ?? revenue, 2),
       routes: row.routes.length,
       assigned: row.routes.filter((x) => x.driver_id !== null).length,
       imported: f.date(row.created_at.slice(0, 10)),
@@ -89,13 +122,18 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
 
   let selected: StatementDetail | null = null;
   if (selectedId && UUID.test(selectedId)) {
-    const { data, error } = await supabase
-      .from("partner_statements")
-      .select(
-        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, currency, group_label, total_excl_vat, vat_rate, vat_amount, total_incl_vat, notes, file_path, file_name, model, created_at, partner:partners(name), routes:partner_statement_routes(id, position, code, label, printed_subtotal, amount, driver_id, lines:partner_statement_lines(position, description, line_date, quantity, unit_price, amount, remark))",
-      )
-      .eq("id", selectedId)
-      .maybeSingle();
+    // Drivers per day and route details only once the database has them.
+    const read = (days: boolean) =>
+      supabase
+        .from("partner_statements")
+        .select(
+          `id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, currency, group_label, total_excl_vat, vat_rate, vat_amount, total_incl_vat, notes, file_path, file_name, model, created_at, partner:partners(name), routes:partner_statement_routes(id, position, code, label, printed_subtotal, amount, driver_id${days ? ", details" : ""}, lines:partner_statement_lines(position, description, line_date, quantity, unit_price, amount, remark${days ? ", driver_id" : ""}))`,
+        )
+        .eq("id", selectedId)
+        .maybeSingle();
+    let res = await read(true);
+    if (res.error && (res.error.code === "42703" || res.error.code === "PGRST204")) res = await read(false);
+    const { data, error } = res;
     if (error) throw new Error(t.couldNotLoadStatement(error.message));
     if (data) {
       const partner = data.partner as unknown as { name: string } | null;
@@ -107,8 +145,14 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         unit_price: unknown;
         amount: unknown;
         remark: string | null;
+        driver_id?: string | null;
       };
-      type DetailRoute = Omit<RouteRow, "lines"> & { printed_subtotal: unknown; amount: unknown; lines: LineRow[] };
+      type DetailRoute = Omit<RouteRow, "lines"> & {
+        printed_subtotal: unknown;
+        amount: unknown;
+        details?: RouteDetails | null;
+        lines: LineRow[];
+      };
       const routes = ((data.routes ?? []) as unknown as DetailRoute[]).slice().sort((a, b) => a.position - b.position);
       // Counts entered on a driver's check change what the route pays; older databases have none.
       const entered = await supabase.from("partner_statement_routes").select("id, entered").eq("statement_id", data.id);
@@ -146,6 +190,9 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
           amount: Number(r.amount),
           printedSubtotal: num(r.printed_subtotal),
           driverId: r.driver_id,
+          drivers: [...partsOf(r).keys()],
+          days: daysOf(f, r.lines),
+          details: r.details ?? null,
           pay: pay.get(r.id) ?? null,
           lines: r.lines
             .slice()

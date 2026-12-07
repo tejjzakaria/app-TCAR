@@ -4,7 +4,7 @@
  * Phone: +31682057991
  */
 
-import type { Counts, Off, OffKey } from "@/lib/statement-pay";
+import type { Counts, Off, OffKey, PayMethod } from "@/lib/statement-pay";
 
 export type CheckRoute = {
   id: string;
@@ -14,6 +14,8 @@ export type CheckRoute = {
   counts: Counts;
   /** What was entered where it differs; null when nothing was. */
   entered: Counts | null;
+  /** Some days of the route were driven by someone else: this driver's days of all. Counts then cannot be changed here. */
+  share: { days: number; of: number } | null;
 };
 
 /**
@@ -61,6 +63,23 @@ export type DriverCheckData = {
   auto: Off & { van: string | null; fillUps: number; charges: number };
   /** Client names used on this partner's invoices before. */
   clientOptions: string[];
+  /**
+   * Statements read from a partner's export (FedEx): the driver is paid per
+   * payable stop or per hour. Null on other statements.
+   */
+  hourly: {
+    /** How the driver is paid on this partner's statements this month (per stop when never set). */
+    method: PayMethod;
+    /** Hours on the Hours page at the partner's depots on the days they drove. */
+    auto: number;
+    /** Hours entered on this check instead; null: the Hours page's. */
+    saved: number | null;
+    /** The Hours page's hours per route (a day with two routes split evenly). */
+    byRoute: Record<string, number>;
+    /** Days driven, and how many of them have hours on the Hours page. */
+    days: number;
+    daysWithHours: number;
+  } | null;
   /** "5 Dec 2026, 14:20" when checked. */
   checked: string | null;
   /** The database has the columns this view saves to. */

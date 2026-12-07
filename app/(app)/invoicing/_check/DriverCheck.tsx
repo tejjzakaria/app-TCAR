@@ -14,7 +14,19 @@ import { Select } from "@/components/Select";
 import { eur, num as fmtNum, parseNum } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
-import { addCounts, enteredDiff, OFF, statementPay, withEntered, type Counts, type LineRates, type OffKey } from "@/lib/statement-pay";
+import {
+  addCounts,
+  enteredDiff,
+  HOURS_LINE,
+  OFF,
+  paidCounts,
+  statementPay,
+  withEntered,
+  type Counts,
+  type LineRates,
+  type OffKey,
+  type PayMethod,
+} from "@/lib/statement-pay";
 import { toast } from "@/lib/toast";
 import styles from "../styles.module.css";
 import { saveDriverCheck } from "./actions";
@@ -120,6 +132,9 @@ type Texts = {
   client: string;
   /** Per line. */
   rates: Record<string, string>;
+  /** Statements from a partner's export: paid per payable stop or per hour, and hours typed instead of the Hours page's. */
+  method: PayMethod;
+  hours: string;
 };
 
 function textsOf(d: DriverCheckData): Texts {
@@ -133,6 +148,8 @@ function textsOf(d: DriverCheckData): Texts {
     off: Object.fromEntries(OFF.map((k) => [k, showMoney(d.saved[k])])) as Record<OffKey, string>,
     client: d.saved.clientName ?? d.clientOptions[0] ?? "",
     rates: Object.fromEntries(d.lines.map((k) => [k, showMoney(d.rates[k]?.rate ?? null)])),
+    method: d.hourly?.method ?? "stop",
+    hours: d.hourly?.saved != null ? showCount(d.hourly.saved) : "",
   };
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -179,7 +196,19 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
   const rates: Record<string, number | null> = Object.fromEntries(d.lines.map((k) => [k, readMoney(texts.rates[k] ?? "", 1000)]));
   const offTyped = Object.fromEntries(OFF.map((k) => [k, readMoney(texts.off[k], 100_000)])) as Record<OffKey, number | null>;
 
+  // Paid per hour: the hours typed, else the Hours page's; each route gets its share of them.
+  const hourly = d.hourly;
+  const method: PayMethod = hourly ? texts.method : "stop";
+  const hoursTyped = hourly ? readMoney(texts.hours, 1000) : null;
+  const hoursAll = hourly ? (hoursTyped === null || bad(hoursTyped) ? hourly.auto : hoursTyped) : 0;
+  const hoursOfRoute = (id: string) => {
+    if (!hourly) return 0;
+    if (hourly.auto > 0) return Math.round(((hourly.byRoute[id] ?? 0) * hoursAll * 100) / hourly.auto) / 100;
+    return Math.round((hoursAll / d.routes.length) * 100) / 100;
+  };
+
   const anyBad =
+    bad(hoursTyped) ||
     d.routes.some((r) => Object.values(enteredOf(r.id)).some((v) => Number.isNaN(v))) ||
     d.lines.some((k) => bad(rates[k])) ||
     OFF.some((k) => bad(offTyped[k]));
@@ -190,7 +219,7 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
   const entShown = addCounts(shown.map((r) => enteredOf(r.id)));
   const allEntered = addCounts(d.routes.map((r) => enteredOf(r.id)));
   const allStatement = addCounts(d.routes.map((r) => r.counts));
-  const editCounts = editable && shown.length === 1;
+  const editCounts = editable && shown.length === 1 && !shown[0].share;
 
   const safeRates: LineRates = Object.fromEntries(d.lines.map((k) => [k, bad(rates[k]) ? null : rates[k]]));
   const off = Object.fromEntries(
@@ -199,12 +228,16 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
   const safeCounts: Counts = Object.fromEntries(
     d.lines.filter((k) => k in allEntered).map((k) => [k, Number.isNaN(allEntered[k]) ? 0 : allEntered[k]]),
   );
-  const pay = statementPay(safeCounts, safeRates, off);
+  const pay = statementPay(paidCounts(safeCounts, method, hoursAll), safeRates, off);
   /** One of several routes picked: that route's work and pay, before deductions. */
   const oneRoute = d.routes.length > 1 && shown.length === 1 ? shown[0] : null;
   const routePay = oneRoute
     ? statementPay(
-        Object.fromEntries(d.lines.filter((k) => k in entShown).map((k) => [k, Number.isNaN(entShown[k]) ? 0 : entShown[k]])),
+        paidCounts(
+          Object.fromEntries(d.lines.filter((k) => k in entShown).map((k) => [k, Number.isNaN(entShown[k]) ? 0 : entShown[k]])),
+          method,
+          hoursOfRoute(oneRoute.id),
+        ),
         safeRates,
         Object.fromEntries(OFF.map((k) => [k, 0])) as Record<OffKey, number>,
       )
@@ -219,6 +252,8 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
   const items: string[] = [];
   if (!d.ready) items.push(d.statement.partnerId ? t.notReady : t.actions.noPartner);
   if (d.driver.employee) items.push(t.isEmployee);
+  if (hourly && method === "hour" && hoursTyped === null && hourly.daysWithHours < hourly.days)
+    items.push(t.hoursMissing(hourly.days - hourly.daysWithHours, hourly.days));
   for (const k of d.lines) {
     const diff = diffOf(k);
     if (!Number.isNaN(diff) && Math.abs(diff) > 1e-9) items.push(t.diff(countText(Math.abs(diff)), k));
@@ -257,11 +292,13 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
       const res = await saveDriverCheck({
         statementId: d.statement.id,
         driverId: d.driver.id,
-        routes: d.routes.map((r) => ({ routeId: r.id, entered: enteredDiff(r.counts, enteredOf(r.id)) })),
+        routes: d.routes.map((r) => ({ routeId: r.id, entered: r.share ? null : enteredDiff(r.counts, enteredOf(r.id)) })),
         off: offTyped,
         clientName: texts.client || null,
         rates: changed,
         checked,
+        ...(hourly && texts.method !== base.method ? { method: texts.method } : {}),
+        ...(hourly && texts.hours !== base.hours ? { hours: bad(hoursTyped) ? null : hoursTyped } : {}),
       });
       if (!res.ok) toast({ text: res.error, tone: "crit" });
       else toast({ text: checked === true ? t.markedChecked : checked === false ? t.uncheckedDone : t.saved });
@@ -270,7 +307,10 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
 
   const routeOptions = [
     ...(d.routes.length > 1 ? [{ value: "all", label: t.allRoutes(d.routes.length) }] : []),
-    ...d.routes.map((r) => ({ value: r.id, label: r.label ? `${r.code} · ${r.label}` : r.code })),
+    ...d.routes.map((r) => ({
+      value: r.id,
+      label: [r.code, r.label, r.share ? t.daysOf(r.share.days, r.share.of) : null].filter(Boolean).join(" · "),
+    })),
   ];
   const clientOptions = d.clientOptions.map((c) => ({ value: c, label: c }));
 
@@ -505,6 +545,48 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
               </div>
               {editable && shown.length > 1 && <div style={{ fontSize: 13, color: "var(--muted)" }}>{t.pickRoute}</div>}
 
+              {hourly && (
+                <div style={{ display: "grid", gap: 10, padding: "14px 16px", border: "1px solid var(--line)", borderRadius: 14 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <span style={lbl}>{t.paid}</span>
+                    <Select
+                      ariaLabel={t.paid}
+                      height={40}
+                      width={210}
+                      value={texts.method}
+                      disabled={!editable}
+                      onChange={(v) => setTexts((x) => ({ ...x, method: v === "hour" ? "hour" : "stop" }))}
+                      options={[
+                        { value: "stop", label: t.perStop },
+                        { value: "hour", label: t.perHour },
+                      ]}
+                    />
+                    {method === "hour" && (
+                      <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={lbl}>{t.hoursLabel}</span>
+                        <span style={{ width: 110 }}>
+                          {box(texts.hours, (v) => setTexts((x) => ({ ...x, hours: v })), {
+                            invalid: bad(hoursTyped),
+                            placeholder: countText(hourly.auto),
+                            label: t.hoursLabel,
+                          })}
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 13, color: "var(--muted)" }}>
+                    {method === "hour"
+                      ? [
+                          t.hoursFromPage(countText(hourly.auto), hourly.daysWithHours, hourly.days),
+                          oneRoute ? t.hoursOnRoute(countText(hoursOfRoute(oneRoute.id)), oneRoute.code) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")
+                      : t.perStopNote(d.statement.month)}
+                  </div>
+                </div>
+              )}
+
               <Fold title={t.ratesTitle} open={openRates} onToggle={() => setOpenRates((v) => !v)}>
                 <div style={{ display: "grid", gap: 18 }}>
                   <div style={{ display: "grid", gap: 8 }}>
@@ -513,7 +595,7 @@ export function DriverCheck({ data: d }: { data: DriverCheckData }) {
                       <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.ratesNote(d.statement.partner, d.statement.month)}</span>
                     </div>
                     <div className={styles.checkInputs}>
-                      {d.lines.map((k) => (
+                      {(hourly ? d.lines.filter((k) => (k === HOURS_LINE) === (method === "hour")) : d.lines).map((k) => (
                         <label key={k} style={{ display: "grid", gap: 4, alignContent: "start" }}>
                           <span style={{ fontSize: 12, color: "var(--text2)" }}>{k}</span>
                           {box(texts.rates[k] ?? "", (v) => setTexts((x) => ({ ...x, rates: { ...x.rates, [k]: v } })), {

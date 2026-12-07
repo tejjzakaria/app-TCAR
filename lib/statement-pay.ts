@@ -74,6 +74,8 @@ export function kindOfLine(description: string, quantity: number | null): LineKi
   if (/\bd12\b/.test(s)) return "surcharge";
   if (quantity === null) return null;
   if (/koerier|courier|\brit\b|\bride\b/.test(s)) return null;
+  // FedEx's stops where nothing was delivered: not paid by the driver's stop rate.
+  if (/non-?payable|niet[- ]?betaal|unpaid/.test(s)) return null;
   const pickup = /afhaal|pick-?up/.test(s);
   const collection = /\bcoll(\.|ectie|ection)|ophaal/.test(s);
   const small = /klein|small/.test(s);
@@ -93,6 +95,22 @@ export function kindOfLine(description: string, quantity: number | null): LineKi
 export function generalRateKey(description: string): RateKey | null {
   const kind = kindOfLine(description, 1);
   return kind && kind !== "surcharge" ? RATE_OF[kind] : null;
+}
+
+/**
+ * How a driver is paid on statements read from a partner's export (FedEx):
+ * per payable stop, or per hour worked on the days they drove.
+ */
+export type PayMethod = "stop" | "hour";
+/** The line that carries a driver's hours when they are paid per hour. */
+export const HOURS_LINE = "Hours";
+
+/** The counts a driver is paid for: per hour only their hours; per stop everything but hours. */
+export function paidCounts(counts: Counts, method: PayMethod, hours: number): Counts {
+  if (method === "hour") return { [HOURS_LINE]: hours };
+  const out = { ...counts };
+  delete out[HOURS_LINE];
+  return out;
 }
 
 /** A line's description as the key for its count and rate: trimmed, single spaces. */
