@@ -308,3 +308,72 @@ export async function deleteRows(supabase: Supabase, user: CurrentUser, table: s
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+/**
+ * Tables the driver profile adds rows to. The server sets the link to the
+ * driver; a numbered table also gets the driver's next number (contract 1, 2 …).
+ */
+const DRIVER_CHILDREN: Partial<Record<TableKey, { numbered?: string }>> = {
+  driver_items: {},
+  driver_contracts: { numbered: "number" },
+  driver_housing: {},
+  driver_charges: {},
+};
+
+/** Adds one row to a driver's table, every field checked against the registry, as updateRow does. */
+export async function insertRow(
+  supabase: Supabase,
+  user: CurrentUser,
+  table: string,
+  driverId: unknown,
+  values: unknown,
+): Promise<RowResult> {
+  const t = await getT("table");
+  const def = tableDef(table);
+  const child = isTableKey(table) ? DRIVER_CHILDREN[table] : undefined;
+  if (!def || !isTableKey(table) || !child) return { ok: false, error: t.notEditable };
+  if (typeof driverId !== "string" || !UUID.test(driverId)) return { ok: false, error: t.unknownRow(t.nouns.driver) };
+  if (!canEdit(user, def)) return { ok: false, error: await onlyWho(t, def, "edit") };
+  if (!values || typeof values !== "object" || Array.isArray(values)) return { ok: false, error: t.nothingToSave };
+
+  const row: Record<string, FieldValue> = {};
+  for (const [field, raw] of Object.entries(values as Record<string, unknown>)) {
+    const fd = fieldDef(t, table, field);
+    if (!fd) return { ok: false, error: t.fieldLocked(field) };
+    const parsed = parseField(fd, raw, t);
+    if (!parsed.ok) return { ok: false, error: parsed.error, field };
+    if (parsed.value !== null) row[field] = parsed.value;
+  }
+  // Required fields left out are as empty as ones sent empty.
+  for (const [field, spec] of Object.entries(def.fields)) {
+    if (spec.required && !(field in row)) return { ok: false, error: t.empty(fieldDef(t, table, field)?.label ?? field), field };
+  }
+  for (const [f, fd] of Object.entries(def.fields)) {
+    const a = row[f];
+    const b = fd.notBefore ? row[fd.notBefore] : null;
+    if (typeof a === "string" && typeof b === "string" && a < b) {
+      const other = fieldDef(t, table, fd.notBefore!);
+      return { ok: false, error: t.notBefore(fieldDef(t, table, f)?.label ?? f, other ? lowerLabel(other.label) : t.theStart), field: f };
+    }
+  }
+
+  const { data: driver, error: driverError } = await supabase.from("drivers").select("id").eq("id", driverId).maybeSingle();
+  if (driverError || !driver) return { ok: false, error: t.rowGone(t.nouns.driver) };
+
+  if (child.numbered) {
+    const { data: last } = await supabase
+      .from(table)
+      .select(child.numbered)
+      .eq("driver_id", driverId)
+      .order(child.numbered, { ascending: false })
+      .limit(1)
+      .maybeSingle<Record<string, number>>();
+    row[child.numbered] = (last?.[child.numbered] ?? 0) + 1;
+  }
+
+  const { error } = await supabase.from(table).insert({ ...row, driver_id: driverId });
+  if (error) return { ok: false, error: friendly(t, table, def, error) };
+
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

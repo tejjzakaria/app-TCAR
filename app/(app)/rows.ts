@@ -31,3 +31,9 @@ export async function saveRows(table: string, ids: string[], patch: Record<strin
   const { supabase, user } = await requireUser();
   return rows.updateRows(supabase, user, table, ids, patch);
 }
+
+/** A new row in one of a driver's tables (items, contracts, housing, deductions), from the driver profile. */
+export async function addDriverRow(table: string, driverId: string, values: Record<string, FieldValue | string>) {
+  const { supabase, user } = await requireUser();
+  return rows.insertRow(supabase, user, table, driverId, values);
+}

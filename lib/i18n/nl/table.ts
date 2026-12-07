@@ -21,6 +21,7 @@ const nl: typeof en = {
     vehicle: { one: "voertuig", many: "voertuigen", this: "dit voertuig" },
     assignment: { one: "toewijzing", many: "toewijzingen", this: "deze toewijzing" },
     vehicleAssignment: { one: "voertuigtoewijzing", many: "voertuigtoewijzingen", this: "deze voertuigtoewijzing" },
+    fuelCardPeriod: { one: "tankpasperiode", many: "tankpasperiodes", this: "deze tankpasperiode" },
     fuelCard: { one: "tankpas", many: "tankpassen", this: "deze tankpas" },
     deduction: { one: "inhouding", many: "inhoudingen", this: "deze inhouding" },
     instalment: { one: "termijn", many: "termijnen", this: "deze termijn" },
@@ -122,6 +123,10 @@ const nl: typeof en = {
     },
     vehicle_assignments: {
       route: "Route",
+      starts_on: "Van",
+      ends_on: "Tot",
+    },
+    fuel_card_assignments: {
       starts_on: "Van",
       ends_on: "Tot",
     },

@@ -25,6 +25,7 @@ const en = {
     vehicle: { one: "vehicle", many: "vehicles", this: "this vehicle" },
     assignment: { one: "assignment", many: "assignments", this: "this assignment" },
     vehicleAssignment: { one: "vehicle assignment", many: "vehicle assignments", this: "this vehicle assignment" },
+    fuelCardPeriod: { one: "fuel card period", many: "fuel card periods", this: "this fuel card period" },
     fuelCard: { one: "fuel card", many: "fuel cards", this: "this fuel card" },
     deduction: { one: "deduction", many: "deductions", this: "this deduction" },
     instalment: { one: "instalment", many: "instalments", this: "this instalment" },
@@ -127,6 +128,10 @@ const en = {
     },
     vehicle_assignments: {
       route: "Route",
+      starts_on: "From",
+      ends_on: "Until",
+    },
+    fuel_card_assignments: {
       starts_on: "From",
       ends_on: "Until",
     },

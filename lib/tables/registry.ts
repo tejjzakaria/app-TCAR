@@ -51,6 +51,7 @@ const DRIVER_CASCADES: Related[] = [
   rel("driver_housing", "driver_id", "housingRecord"),
   rel("driver_external_ids", "driver_id", "linkedSystemId"),
   rel("driver_flags", "driver_id", "reviewFlag"),
+  rel("fuel_card_assignments", "driver_id", "fuelCardPeriod"),
 ];
 
 export const TABLES = {
@@ -220,6 +221,16 @@ export const TABLES = {
     },
   },
 
+  fuel_card_assignments: {
+    noun: "fuelCardPeriod",
+    idKind: "uuid",
+    area: "fleet",
+    fields: {
+      starts_on: date({ required: true }),
+      ends_on: date({ notBefore: "starts_on" }),
+    },
+  },
+
   fuel_cards: {
     noun: "fuelCard",
     idKind: "uuid",
@@ -232,6 +243,7 @@ export const TABLES = {
       status: select(["Active", "Blocked", "Returned"]),
       notes: note(),
     },
+    cascades: [rel("fuel_card_assignments", "card_id", "fuelCardPeriod")],
   },
 
   driver_charges: {

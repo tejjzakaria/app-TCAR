@@ -42,6 +42,7 @@ const en = {
     vehicles: ["vehicle", "vehicles"],
     vehicle_assignments: ["vehicle assignment", "vehicle assignments"],
     fuel_cards: ["fuel card", "fuel cards"],
+    fuel_card_assignments: ["fuel card period", "fuel card periods"],
     invoices: ["invoice", "invoices"],
     partner_statements: ["statement", "statements"],
     partner_statement_routes: ["statement route", "statement routes"],

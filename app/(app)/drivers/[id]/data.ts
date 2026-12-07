@@ -94,7 +94,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     ? supabase
         .from("driver_charges")
         .select(
-          "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, payments:driver_charge_payments(amount)",
+          "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, payments:driver_charge_payments(amount), vehicle:vehicles(id, plate)",
         )
         .eq("driver_id", id)
         .order("occurred_on", { ascending: false, nullsFirst: false })
@@ -124,6 +124,26 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
   const appQ = supabase
     .rpc("driver_app_status", { driver: id })
     .maybeSingle<{ invited_at: string; email: string | null; last_sign_in_at: string | null; last_seen_at: string | null }>();
+
+  // What can be handed over from the profile: vans and fuel cards, for those who may change the fleet.
+  const mayFleet = may(user, "fleet", 2);
+  const VAN_SELECT = "id, plate, make, model, status, assignments:vehicle_assignments(starts_on, ends_on, driver:drivers(full_name))";
+  // Every van: earlier periods may be with vans that are returned, sold or archived by now.
+  const readVans = (select: string) => supabase.from("vehicles").select(select).order("plate");
+  const vansQ = mayFleet
+    ? readVans(`${VAN_SELECT}, archived_at`).then((res) => (res.error && /archived/.test(res.error.message) ? readVans(VAN_SELECT) : res))
+    : null;
+  const pickCardsQ = mayFleet
+    ? supabase
+        .from("fuel_cards")
+        .select("id, provider, card_last4, status, driver_id, driver:drivers(full_name)")
+    : null;
+  // Who had which card when (migration 20261208210000); null while the database has no such table yet.
+  const cardPeriodsQ = supabase
+    .from("fuel_card_assignments")
+    .select("id, starts_on, ends_on, card:fuel_cards(id, provider, card_last4, status)")
+    .eq("driver_id", id)
+    .order("starts_on", { ascending: false });
 
   const [driverRes, vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes, appRes, notesRes] =
     await Promise.all([driverQ, vehiclesQ, cardsQ, shiftsQ, contractsQ, housingQ, chargesQ, leaveQ, privateQ, appQ, notesQ]);
@@ -310,8 +330,44 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
       recorded_on: string | null;
       settled_on: string | null;
       payments: { amount: number }[];
+      vehicle: One<{ id: string; plate: string }>;
     };
-    const charges: Charge[] = ((chargesRes?.data ?? []) as unknown as ChargeRow[]).map((c) => {
+    const chargeRows = (chargesRes?.data ?? []) as unknown as ChargeRow[];
+    // Who had the van on the fine's day, from the van history (only for those who may see the fleet).
+    const norm = (plate: string) => plate.replace(/[^0-9a-z]/gi, "").toUpperCase();
+    const dated = chargeRows.filter((c) => c.occurred_on && (c.vehicle || c.plate));
+    const vanOnDay = new Map<string, Charge["van"]>();
+    if (dated.length && may(user, "fleet", 1)) {
+      const { data: fleet } = await supabase.from("vehicles").select("id, plate");
+      const byPlate = new Map(((fleet ?? []) as { id: string; plate: string }[]).map((v) => [norm(v.plate), v.id]));
+      const vanOf = (c: ChargeRow) => c.vehicle?.id ?? (c.plate ? byPlate.get(norm(c.plate)) : undefined) ?? null;
+      const ids = [...new Set(dated.map(vanOf).filter((v): v is string => !!v))];
+      const { data: periods } = ids.length
+        ? await supabase
+            .from("vehicle_assignments")
+            .select("vehicle_id, driver_id, starts_on, ends_on, driver:drivers(full_name)")
+            .in("vehicle_id", ids)
+        : { data: [] };
+      type P = { vehicle_id: string; driver_id: string | null; starts_on: string; ends_on: string | null; driver: One<{ full_name: string }> };
+      for (const c of dated) {
+        const van = vanOf(c);
+        const day = c.occurred_on!;
+        const had = van
+          ? ((periods ?? []) as unknown as P[]).find((p) => p.vehicle_id === van && p.starts_on <= day && (!p.ends_on || p.ends_on >= day))
+          : undefined;
+        vanOnDay.set(
+          c.id,
+          !van
+            ? { state: "unknown" }
+            : !had
+              ? { state: "nobody" }
+              : had.driver_id === id
+                ? { state: "this" }
+                : { state: "other", who: had.driver?.full_name ?? null },
+        );
+      }
+    }
+    const charges: Charge[] = chargeRows.map((c) => {
       const amount = num(c.amount);
       const paid = (c.payments ?? []).reduce((t, p) => t + num(p.amount), 0);
       const closed = c.status === "Settled" || c.status === "Waived";
@@ -325,7 +381,8 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         status: c.status,
         description: c.description,
         location: c.location,
-        plate: c.plate,
+        plate: c.plate ?? c.vehicle?.plate ?? null,
+        van: vanOnDay.get(c.id) ?? null,
         raw: pickRaw(c, [
           "kind",
           "occurred_on",
@@ -427,6 +484,68 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
       }
     : null;
 
+  type VanPickRow = {
+    id: string;
+    plate: string;
+    make: string | null;
+    model: string | null;
+    status: string;
+    archived_at?: string | null;
+    assignments: { starts_on: string; ends_on: string | null; driver: One<{ full_name: string }> }[];
+  };
+  type CardPickRow = {
+    id: string;
+    provider: string | null;
+    card_last4: string | null;
+    status: string;
+    driver_id: string | null;
+    driver: One<{ full_name: string }>;
+  };
+  const [vansRes, pickCardsRes, cardPeriodsRes] = await Promise.all([vansQ, pickCardsQ, cardPeriodsQ]);
+  const cardLabel = (c: { provider: string | null; card_last4: string | null }) =>
+    `${c.provider ?? t.vehicles.fuelCard}${c.card_last4 ? ` ···· ${c.card_last4}` : ""}`;
+  const pick: ProfileData["pick"] = mayFleet
+    ? {
+        vans: ((vansRes?.data ?? []) as unknown as VanPickRow[])
+          .map((v) => ({
+            id: v.id,
+            plate: v.plate,
+            model: [v.make, v.model].filter(Boolean).join(" ") || null,
+            inUse: !v.archived_at && v.status !== "Returned" && v.status !== "Sold",
+            holder:
+              v.assignments.find((a) => a.starts_on <= today && (!a.ends_on || a.ends_on >= today))?.driver?.full_name ?? null,
+          }))
+          .sort((a, b) => Number(!!a.holder) - Number(!!b.holder) || a.plate.localeCompare(b.plate)),
+        cards: ((pickCardsRes?.data ?? []) as unknown as CardPickRow[])
+          .map((c) => ({
+            id: c.id,
+            name: cardLabel(c),
+            returned: c.status === "Returned",
+            driverId: c.driver_id,
+            holder: c.driver?.full_name ?? null,
+          }))
+          .sort((a, b) => Number(!!a.holder) - Number(!!b.holder) || a.name.localeCompare(b.name)),
+      }
+    : null;
+
+  type CardPeriodRow = {
+    id: string;
+    starts_on: string;
+    ends_on: string | null;
+    card: One<{ id: string; provider: string | null; card_last4: string | null; status: string }>;
+  };
+  const cardPeriods = cardPeriodsRes.error
+    ? null
+    : ((cardPeriodsRes.data ?? []) as unknown as CardPeriodRow[]).map((c) => ({
+        id: c.id,
+        cardId: c.card?.id ?? null,
+        name: c.card ? cardLabel(c.card) : "—",
+        startsOn: c.starts_on,
+        endsOn: c.ends_on,
+        current: c.starts_on <= today && (!c.ends_on || c.ends_on >= today),
+        raw: pickRaw(c, ["starts_on", "ends_on"]),
+      }));
+
   const profile: Profile = {
     id: r.id as string,
     name: r.full_name as string,
@@ -452,6 +571,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     checkedFlags,
     vehicles,
     fuelCards,
+    cardPeriods,
     items,
     shifts,
     shiftTotal: shiftsRes.count ?? shifts.length,
@@ -480,6 +600,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     canSeePrivate,
     canResolveFlags: may(user, "drivers", 3),
     canEditDrivers: may(user, "drivers", 2),
+    pick,
     app: appRes.data ? { invitedAt: appRes.data.invited_at, email: appRes.data.email, lastSignInAt: appRes.data.last_seen_at ?? appRes.data.last_sign_in_at } : null,
     today,
   };

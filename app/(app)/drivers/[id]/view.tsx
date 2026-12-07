@@ -6,7 +6,8 @@
  */
 
 import Link from "next/link";
-import { useRef, useState, useTransition, type MouseEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Icon, ICONS } from "@/components/Icon";
 import { Chip, DataTable, Mono, StatTiles, panelGlass, type Tone } from "@/components/ListKit";
 import { Pagination, usePagination } from "@/components/Pagination";
@@ -15,6 +16,7 @@ import { Select } from "@/components/Select";
 import { ARCHIVE_ICON, RESTORE_ICON, useArchive } from "@/components/table/useArchive";
 import { useRowKit } from "@/components/table/useRowKit";
 import { Topbar } from "@/components/Topbar";
+import { UploadDocumentsDialog } from "@/components/UploadDocumentsDialog";
 import { eur, initials, num } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
@@ -24,9 +26,14 @@ import { may } from "@/lib/access";
 import { useShell } from "@/lib/shell-store";
 import { TABLES } from "@/lib/tables/registry";
 import { canEdit, type FieldValue } from "@/lib/tables/types";
+import { toast } from "@/lib/toast";
+import { assignFuelCard } from "../../fleet/actions";
+import { saveRow } from "../../rows";
 import { PlacementDialog, type PlacementTarget } from "../../placements/PlacementDialog";
 import { resolveFlag, revealPrivateField, type PrivateField } from "../actions";
+import { AddDriverRowDialog, type DriverTable } from "./AddDriverRowDialog";
 import { AppAccess, type AppAccessState } from "./app-access";
+import { GiveDialog, type CardOption, type GiveTarget, type VanOption } from "./GiveDialog";
 import { IbanDialog } from "./iban-dialog";
 import type { DocLevel, DriverFlag, FlagKind, Status } from "../view";
 
@@ -59,6 +66,12 @@ export type Charge = {
   description: string | null;
   location: string | null;
   plate: string | null;
+  /**
+   * Who had the van on the day, from the van history: this driver, another
+   * driver, no one on file, or a plate not in the fleet. Null when there is no
+   * plate or day, or the person may not see the fleet.
+   */
+  van: { state: "this" } | { state: "other"; who: string | null } | { state: "nobody" } | { state: "unknown" } | null;
   raw: Record<string, FieldValue>;
 };
 export type LeaveRow = {
@@ -131,6 +144,18 @@ export type Profile = {
     status: string;
     raw: Record<string, FieldValue>;
   }[];
+  /** Who had which fuel card when (fuel_card_assignments), newest first; null while the database has no such table yet. */
+  cardPeriods:
+    | {
+        id: string;
+        cardId: string | null;
+        name: string;
+        startsOn: string;
+        endsOn: string | null;
+        current: boolean;
+        raw: Record<string, FieldValue>;
+      }[]
+    | null;
   items: {
     id: string;
     item: string;
@@ -201,6 +226,13 @@ export type ProfileData = {
   /** The driver app: null when the driver was never invited. */
   app: AppAccessState;
   today: string;
+  /** Vans and fuel cards that can be given to the driver; null for those who may not change the fleet. */
+  pick: {
+    /** Every van, free ones first; inUse = not archived, returned or sold; holder = who has it today. */
+    vans: VanOption[];
+    /** Every fuel card, free ones first; holder = who has it now. */
+    cards: CardOption[];
+  } | null;
 };
 
 // ── Look ──────────────────────────────────────────────────────────────────
@@ -264,6 +296,114 @@ function Card({
     </section>
   );
 }
+
+/** A small green "+ Add" at the top right of a card. */
+function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        padding: 0,
+        border: 0,
+        background: "transparent",
+        color: "var(--green)",
+        font: `600 12px ${F.body}`,
+        whiteSpace: "nowrap",
+        flex: "none",
+        cursor: "pointer",
+      }}
+    >
+      <Icon d={ICONS.plus} size={13} />
+      {label}
+    </button>
+  );
+}
+
+/** A small heading inside a card, with buttons on the right. */
+function SubHead({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+      <h3 style={{ margin: 0, font: `600 14px ${F.display}` }}>{title}</h3>
+      {children && <span style={{ display: "inline-flex", gap: 14, flexWrap: "wrap" }}>{children}</span>}
+    </div>
+  );
+}
+
+/** Who had what when: a small table of periods, the current one marked, with each row's ⋯ menu. */
+function PeriodTable({
+  title,
+  actions,
+  head,
+  cols,
+  rows,
+  empty,
+}: {
+  title: string;
+  actions?: ReactNode;
+  head: string[];
+  /** grid-template-columns for the cells (the menu gets its own column). */
+  cols: string;
+  rows: {
+    key: string;
+    cells: ReactNode[];
+    current: boolean;
+    faded?: boolean;
+    title?: string;
+    menu: ReactNode;
+    rowProps: { onContextMenu?: (e: MouseEvent) => void };
+  }[];
+  empty: string;
+}) {
+  const grid: CSSProperties = { display: "grid", gridTemplateColumns: `${cols} 28px`, gap: 10, alignItems: "center" };
+  return (
+    <div style={{ display: "grid", gap: 8, minWidth: 0 }}>
+      <SubHead title={title}>{actions}</SubHead>
+      {rows.length === 0 ? (
+        <Nothing>{empty}</Nothing>
+      ) : (
+        <div role="table" style={{ borderRadius: 10, background: "var(--head)", overflow: "hidden", fontSize: 13 }}>
+          <div role="row" style={{ ...grid, padding: "7px 10px", fontSize: 11, color: "var(--faint)", borderBottom: "1px solid var(--row-line)" }}>
+            {head.map((h) => (
+              <span key={h} role="columnheader">
+                {h}
+              </span>
+            ))}
+            <span />
+          </div>
+          {rows.map((r) => (
+            <div
+              key={r.key}
+              role="row"
+              title={r.title}
+              {...r.rowProps}
+              style={{
+                ...grid,
+                padding: "6px 10px",
+                borderTop: "1px solid var(--row-line)",
+                opacity: r.faded ? 0.7 : 1,
+                boxShadow: r.current ? "inset 3px 0 0 var(--green)" : undefined,
+              }}
+            >
+              {r.cells.map((c, i) => (
+                <span key={i} role="cell" style={{ minWidth: 0, overflowWrap: "anywhere", fontWeight: i === 0 ? 600 : 400 }}>
+                  {c}
+                </span>
+              ))}
+              <span style={{ justifySelf: "end" }}>{r.menu}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A new row in one of the driver's tables, as the profile opens it. */
+type Adding = { table: DriverTable; title: string; initial: Record<string, FieldValue> } | null;
 
 /** One line in a card: what it is on the left, details under it, a status on the right, then the row's ⋯ menu. */
 function Line({
@@ -360,6 +500,7 @@ type Placement = Profile["placements"][number];
 type Doc = Profile["docs"][number];
 type VehicleRow = Profile["vehicles"][number];
 type FuelCardRow = Profile["fuelCards"][number];
+type CardPeriod = NonNullable<Profile["cardPeriods"]>[number];
 type Item = Profile["items"][number];
 type ExternalId = Profile["externalIds"][number];
 type Money = NonNullable<Profile["money"]>;
@@ -369,13 +510,51 @@ const itemName = (i: Item) => `${i.quantity > 1 ? `${i.quantity} × ` : ""}${i.i
 const dash = <span style={{ color: "var(--muted)", fontWeight: 400 }}>—</span>;
 
 /** `extra` shows under the cards: the driver app panel, sick reports and payslips. */
-export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEditDrivers, app, today, extra }: ProfileData & { extra?: ReactNode }) {
+export function ProfileView({
+  profile: p,
+  canSeePrivate,
+  canResolveFlags,
+  canEditDrivers,
+  app,
+  today,
+  pick,
+  extra,
+}: ProfileData & { extra?: ReactNode }) {
   const t = useT("driver");
+  const tm = t.manage;
+  const tf = useT("fleet").cards.assign;
   const f = useFormat();
+  const router = useRouter();
   const range = makeRange(t, f);
   const tp = useT("placements");
-  const mayPlace = may(useShell()?.user, "placements", 2);
+  const user = useShell()?.user;
+  const mayPlace = may(user, "placements", 2);
+  const mayFleet = may(user, "fleet", 2);
+  const mayItems = canEdit(user, TABLES.driver_items);
+  const mayDocs = canEdit(user, TABLES.driver_documents);
   const [placing, setPlacing] = useState<PlacementTarget>(null);
+  const [giving, setGiving] = useState<GiveTarget>(null);
+  const [adding, setAdding] = useState<Adding>(null);
+  const [uploading, setUploading] = useState(false);
+
+  /** Ends a van assignment today (or on its first day, when it has not started yet). */
+  async function handBack(v: VehicleRow) {
+    const endsOn = v.startsOn > today ? v.startsOn : today;
+    const res = await saveRow("vehicle_assignments", v.id, { ends_on: endsOn }).catch(() => ({ ok: false as const, error: tm.couldNotSave }));
+    if (!res.ok) return toast({ text: res.error, tone: "crit" });
+    toast({ text: tm.vanReturned(v.plate, f.date(endsOn)) });
+    router.refresh();
+  }
+  /** Takes a fuel card off the driver today; its fill-ups stay with them. */
+  async function takeBack(cardId: string, name: string) {
+    const res = await assignFuelCard({ cardId, driverId: null, movesFrom: null }).catch(() => ({
+      ok: false as const,
+      error: tm.couldNotSave,
+    }));
+    if (!res.ok) return toast({ text: res.error, tone: "crit" });
+    toast({ text: tf.saved(name, null, 0) });
+    router.refresh();
+  }
   const placementKit = useRowKit<Placement>({
     table: "placements",
     id: (x) => x.id,
@@ -414,13 +593,36 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
     id: (v) => v.id,
     name: (v) => v.plate,
     values: (v) => v.raw,
+    actions: (v) =>
+      mayFleet && (!v.endsOn || v.endsOn > today)
+        ? [{ label: tm.returnVan, icon: ICONS.arrowRight, onSelect: () => void handBack(v) }]
+        : [],
   });
-  const cardKit = useRowKit<FuelCardRow>({ table: "fuel_cards", id: (c) => c.id, name: (c) => cardName(c, t), values: (c) => c.raw });
+  const cardKit = useRowKit<FuelCardRow>({
+    table: "fuel_cards",
+    id: (c) => c.id,
+    name: (c) => cardName(c, t),
+    values: (c) => c.raw,
+    actions: (c) => (mayFleet ? [{ label: tm.takeBack, icon: ICONS.arrowRight, onSelect: () => void takeBack(c.id, cardName(c, t)) }] : []),
+  });
+  const periodKit = useRowKit<CardPeriod>({
+    table: "fuel_card_assignments",
+    id: (c) => c.id,
+    name: (c) => c.name,
+    values: (c) => c.raw,
+    actions: (c) =>
+      mayFleet && !c.endsOn && c.cardId
+        ? [{ label: tm.takeBack, icon: ICONS.arrowRight, onSelect: () => void takeBack(c.cardId!, c.name) }]
+        : [],
+  });
   const itemKit = useRowKit<Item>({ table: "driver_items", id: (i) => i.id, name: itemName, values: (i) => i.raw });
   const placements = placementKit.visible(p.placements);
   const docs = docKit.visible(p.docs);
   const vehicles = vehicleKit.visible(p.vehicles);
   const fuelCards = cardKit.visible(p.fuelCards);
+  const cardPeriods = p.cardPeriods ? periodKit.visible(p.cardPeriods) : null;
+  const th = tm.history;
+  const until = (to: string | null) => (to ? f.date(to) : <b style={{ fontWeight: 600 }}>{th.now}</b>);
   const items = itemKit.visible(p.items);
 
   const year = +today.slice(0, 4);
@@ -477,26 +679,7 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
           count={placements.length}
           action={
             mayPlace ? (
-              <button
-                type="button"
-                onClick={() => setPlacing({ mode: "add", driverId: p.id, driverName: p.name })}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  padding: 0,
-                  border: 0,
-                  background: "transparent",
-                  color: "var(--green)",
-                  font: `600 12px ${F.body}`,
-                  whiteSpace: "nowrap",
-                  flex: "none",
-                  cursor: "pointer",
-                }}
-              >
-                <Icon d={ICONS.plus} size={13} />
-                {tp.actions.add}
-              </button>
+              <AddButton label={tp.actions.add} onClick={() => setPlacing({ mode: "add", driverId: p.id, driverName: p.name })} />
             ) : undefined
           }
         >
@@ -534,8 +717,21 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
           ))}
         </Card>
 
-        <Card title={t.docs.title} count={docs.length}>
+        <Card
+          title={t.docs.title}
+          count={docs.length}
+          action={mayDocs ? <AddButton label={tm.upload} onClick={() => setUploading(true)} /> : undefined}
+        >
           {docKit.dialogs}
+          {mayDocs && (
+            <UploadDocumentsDialog
+              open={uploading}
+              onClose={() => {
+                setUploading(false);
+                router.refresh();
+              }}
+            />
+          )}
           {docs.length === 0 && <Nothing>{t.docs.none}</Nothing>}
           {docs.map((d) => (
             <Line
@@ -549,49 +745,107 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
           ))}
         </Card>
 
-        <Card title={t.vehicles.title} count={vehicles.length + fuelCards.length}>
+        <Card title={t.vehicles.title} count={vehicles.length + (cardPeriods ?? fuelCards).length} wide>
           {vehicleKit.dialogs}
           {cardKit.dialogs}
-          {vehicles.length === 0 && fuelCards.length === 0 && <Nothing>{t.vehicles.none}</Nothing>}
-          {vehicles.map((v) => (
-            <Line
-              key={v.id}
-              menu={vehicleKit.menu(v)}
-              rowProps={vehicleKit.rowProps(v)}
-              faded={!v.current}
-              main={
-                <>
-                  <Mono>{v.plate}</Mono> {v.model ?? v.vehicleClass ?? ""}
-                </>
+          {periodKit.dialogs}
+          {pick && (
+            <GiveDialog target={giving} driverId={p.id} vans={pick.vans} cards={pick.cards} today={today} onClose={() => setGiving(null)} />
+          )}
+          <div style={{ display: "grid", gap: 18 }}>
+            <PeriodTable
+              title={th.vans}
+              actions={
+                pick && (
+                  <>
+                    <AddButton label={tm.giveVan} onClick={() => setGiving({ kind: "van", mode: "give" })} />
+                    <AddButton label={tm.van.earlier} onClick={() => setGiving({ kind: "van", mode: "earlier" })} />
+                  </>
+                )
               }
-              sub={[range(v.startsOn, v.endsOn), v.depot, v.route && t.vehicles.route(v.route)].filter(Boolean).join(" · ")}
-              side={<Chip tone={v.current ? "ok" : "neutral"}>{v.current ? t.vehicles.drivingNow : t.vehicles.before}</Chip>}
+              head={[th.vehicle, th.plate, th.from, th.until]}
+              cols="minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)"
+              empty={th.noVans}
+              rows={vehicles.map((v) => ({
+                key: v.id,
+                current: v.current,
+                faded: !v.current && !!v.endsOn && v.endsOn < today,
+                title: [v.depot, v.route && t.vehicles.route(v.route)].filter(Boolean).join(" · ") || undefined,
+                menu: vehicleKit.menu(v),
+                rowProps: vehicleKit.rowProps(v),
+                cells: [
+                  v.model ?? v.vehicleClass ?? "—",
+                  <Mono key="p">{v.plate}</Mono>,
+                  vehicleKit.cell(v, "starts_on", f.date(v.startsOn)),
+                  vehicleKit.cell(v, "ends_on", until(v.endsOn)),
+                ],
+              }))}
             />
-          ))}
-          {fuelCards.map((c) => (
-            <Line
-              key={c.id}
-              menu={cardKit.menu(c)}
-              rowProps={cardKit.rowProps(c)}
-              faded={c.status === "Returned"}
-              main={cardName(c, t)}
-              sub={[
-                c.plate && t.vehicles.forPlate(c.plate),
-                c.issuedOn && t.vehicles.issued(f.date(c.issuedOn)),
-                c.returnedOn && t.vehicles.returnedLower(f.date(c.returnedOn)),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              side={cardKit.cell(
-                c,
-                "status",
-                <Chip tone={c.status === "Active" ? "ok" : c.status === "Blocked" ? "crit" : "neutral"}>{c.status}</Chip>,
-              )}
-            />
-          ))}
+            {cardPeriods ? (
+              <PeriodTable
+                title={th.cards}
+                actions={
+                  pick && (
+                    <>
+                      <AddButton label={tm.giveCard} onClick={() => setGiving({ kind: "card", mode: "give" })} />
+                      <AddButton label={tm.card.earlier} onClick={() => setGiving({ kind: "card", mode: "earlier" })} />
+                    </>
+                  )
+                }
+                head={[th.card, th.from, th.until]}
+                cols="minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr)"
+                empty={th.noCards}
+                rows={cardPeriods.map((c) => ({
+                  key: c.id,
+                  current: c.current,
+                  faded: !!c.endsOn && c.endsOn < today,
+                  menu: periodKit.menu(c),
+                  rowProps: periodKit.rowProps(c),
+                  cells: [c.name, periodKit.cell(c, "starts_on", f.date(c.startsOn)), periodKit.cell(c, "ends_on", until(c.endsOn))],
+                }))}
+              />
+            ) : (
+              <div style={{ display: "grid", gap: 8, minWidth: 0 }}>
+                <SubHead title={th.cards} />
+                {fuelCards.length === 0 && <Nothing>{th.noCards}</Nothing>}
+                {fuelCards.map((c) => (
+                  <Line
+                    key={c.id}
+                    menu={cardKit.menu(c)}
+                    rowProps={cardKit.rowProps(c)}
+                    faded={c.status === "Returned"}
+                    main={cardName(c, t)}
+                    sub={[
+                      c.plate && t.vehicles.forPlate(c.plate),
+                      c.issuedOn && t.vehicles.issued(f.date(c.issuedOn)),
+                      c.returnedOn && t.vehicles.returnedLower(f.date(c.returnedOn)),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    side={cardKit.cell(
+                      c,
+                      "status",
+                      <Chip tone={c.status === "Active" ? "ok" : c.status === "Blocked" ? "crit" : "neutral"}>{c.status}</Chip>,
+                    )}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         </Card>
 
-        <Card title={t.items.title} count={items.length}>
+        <Card
+          title={t.items.title}
+          count={items.length}
+          action={
+            mayItems ? (
+              <AddButton
+                label={tm.add}
+                onClick={() => setAdding({ table: "driver_items", title: tm.addItem, initial: { quantity: 1, issued_on: today } })}
+              />
+            ) : undefined
+          }
+        >
           {itemKit.dialogs}
           {items.length === 0 && <Nothing>{t.items.none}</Nothing>}
           {items.map((i) => (
@@ -621,8 +875,18 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
           ))}
         </Card>
 
+        {adding && (
+          <AddDriverRowDialog
+            table={adding.table}
+            driverId={p.id}
+            title={adding.title}
+            initial={adding.initial}
+            onClose={() => setAdding(null)}
+          />
+        )}
+
         {p.money ? (
-          <MoneyCards money={p.money} year={year} />
+          <MoneyCards money={p.money} year={year} today={today} onAdd={setAdding} />
         ) : (
           <Card title={t.noMoney.title} wide>
             <Nothing>{t.noMoney.body}</Nothing>
@@ -822,7 +1086,11 @@ function FlagsCard({ driverFlags, checked, canResolve }: { driverFlags: DriverFl
   );
 }
 
-function MoneyCards({ money, year }: { money: Money; year: number }) {
+function MoneyCards({ money, year, today, onAdd }: { money: Money; year: number; today: string; onAdd: (a: Adding) => void }) {
+  const tm = useT("driver").manage;
+  const user = useShell()?.user;
+  const mayContracts = canEdit(user, TABLES.driver_contracts);
+  const mayCharges = canEdit(user, TABLES.driver_charges);
   const t = useT("driver");
   const f = useFormat();
   const range = makeRange(t, f);
@@ -854,7 +1122,24 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
     <>
       {money.see.contracts && (
         <>
-          <Card title={t.contracts.title} count={contracts.length}>
+          <Card
+            title={t.contracts.title}
+            count={contracts.length}
+            action={
+              mayContracts ? (
+                <AddButton
+                  label={tm.add}
+                  onClick={() =>
+                    onAdd({
+                      table: "driver_contracts",
+                      title: tm.addContract,
+                      initial: { employer: "Team Cargo", contract_type: "Fixed-term", starts_on: today },
+                    })
+                  }
+                />
+              ) : undefined
+            }
+          >
             {contractKit.dialogs}
             {contracts.length === 0 && <Nothing>{t.contracts.none}</Nothing>}
             {contracts.map((c) => (
@@ -872,7 +1157,18 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
             ))}
           </Card>
 
-          <Card title={t.housing.title} count={housing.length}>
+          <Card
+            title={t.housing.title}
+            count={housing.length}
+            action={
+              mayContracts ? (
+                <AddButton
+                  label={tm.add}
+                  onClick={() => onAdd({ table: "driver_housing", title: tm.addHousing, initial: { starts_on: today } })}
+                />
+              ) : undefined
+            }
+          >
             {housingKit.dialogs}
             {housing.length === 0 && <Nothing>{t.housing.none}</Nothing>}
             {housing.map((h) => (
@@ -899,7 +1195,24 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
       )}
 
       {money.see.charges && (
-        <Card title={t.charges.title} count={charges.length}>
+        <Card
+          title={t.charges.title}
+          count={charges.length}
+          action={
+            mayCharges ? (
+              <AddButton
+                label={tm.add}
+                onClick={() =>
+                  onAdd({
+                    table: "driver_charges",
+                    title: tm.addCharge,
+                    initial: { kind: "Traffic fine", status: "Open", occurred_on: today, recorded_on: today },
+                  })
+                }
+              />
+            ) : undefined
+          }
+        >
           {chargeKit.dialogs}
           {charges.length === 0 ? (
             <Nothing>{t.charges.none}</Nothing>
@@ -928,6 +1241,11 @@ function MoneyCards({ money, year }: { money: Money; year: number }) {
               sub={[c.occurredOn && f.date(c.occurredOn), c.description, c.location, c.plate].filter(Boolean).join(" · ") || undefined}
               side={
                 <>
+                  {c.van && (
+                    <Chip tone={c.van.state === "this" ? "ok" : c.van.state === "unknown" ? "neutral" : "warn"}>
+                      {c.van.state === "other" ? t.charges.van.other(c.van.who) : t.charges.van[c.van.state]}
+                    </Chip>
+                  )}
                   {c.open > 0 && c.paid > 0 && (
                     <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.charges.open(eur(c.open, 2))}</span>
                   )}

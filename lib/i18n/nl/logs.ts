@@ -42,6 +42,7 @@ const nl: typeof en = {
     vehicles: ["voertuig", "voertuigen"],
     vehicle_assignments: ["voertuigtoewijzing", "voertuigtoewijzingen"],
     fuel_cards: ["tankpas", "tankpassen"],
+    fuel_card_assignments: ["tankpasperiode", "tankpasperiodes"],
     invoices: ["factuur", "facturen"],
     partner_statements: ["partneroverzicht", "partneroverzichten"],
     partner_statement_routes: ["overzichtsroute", "overzichtsroutes"],
