@@ -94,10 +94,23 @@ export type StatementDetail = {
   remembered: { routeCode: string | null; description: string; unitPrice: number | null; rate: number }[];
   /** Taken off each driver's pay before their invoice (saved per driver). */
   costs: DriverCosts[];
+  /** Team Cargo's details, for the drivers' pay specifications. */
+  company: PayCompany | null;
+  /** Address and IBAN end per driver; empty without access to private details. */
+  contacts: DriverContact[];
 };
 /** A driver to assign to a route; partnerIds lists every partner they are placed with. */
 /** Van rent (bushuur), fuel (tank), fines (boetes) and advance (voorschot) for one driver on a statement. */
 export type DriverCosts = { driverId: string; vanRent: number; fuel: number; fines: number; advance: number };
+export type PayCompany = { name: string; address: string | null; kvk: string | null; email: string | null; phone: string | null };
+export type DriverContact = {
+  driverId: string;
+  address: string | null;
+  postcode: string | null;
+  city: string | null;
+  country: string | null;
+  ibanLast4: string | null;
+};
 export type StatementDriver = { id: string; name: string; partnerIds: string[]; status: string };
 export type StatementsData = {
   list: StatementSummary[];

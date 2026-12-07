@@ -6,9 +6,11 @@
  */
 
 import { useMemo, useState, useTransition, type CSSProperties } from "react";
-import { eur, num as fmtNum, parseNum } from "@/lib/dates";
+import { Icon, ICONS } from "@/components/Icon";
+import { eur, num as fmtNum, parseNum, todayIso } from "@/lib/dates";
 import { F } from "@/lib/fonts";
-import { useT } from "@/lib/i18n/client";
+import { useFormat, useT } from "@/lib/i18n/client";
+import type { PaySpec } from "@/lib/invoicing/pay-spec";
 import { saveDriverCosts, type CostsInput } from "./actions";
 import type { DriverCosts, StatementDetail, StatementDriver } from "./statements";
 
@@ -63,7 +65,9 @@ export function DriverCostsPanel({
   toast: (m: string, e?: boolean) => void;
 }) {
   const t = useT("invoicing").statements.costs;
+  const f = useFormat();
   const [saving, startSave] = useTransition();
+  const [making, setMaking] = useState<string | null>(null);
 
   const rows = useMemo<Row[]>(() => {
     const names = new Map(drivers.map((d) => [d.id, d.name]));
@@ -128,6 +132,59 @@ export function DriverCostsPanel({
   );
 
   const setField = (id: string, f: Field, v: string) => setTexts((cur) => ({ ...cur, [id]: { ...textOf(id), [f]: v } }));
+
+  /** Why a ready driver's pay specification cannot be made right now; null when it can. */
+  const pdfBlocked = (r: Row) => (changed.includes(r) || unsavedPay ? t.pdfSaveFirst : r.payMissing ? t.pdfPayMissing : null);
+
+  /** The pay specification of a ready driver, from the saved pay and amounts. */
+  const paySpec = async (r: Row) => {
+    if (!r.saved || making) return;
+    setMaking(r.driverId);
+    try {
+      const contact = s.contacts.find((c) => c.driverId === r.driverId);
+      const place = [contact?.postcode, contact?.city].filter(Boolean).join(" ");
+      const country = contact?.country && !/^(nl|netherlands|nederland)$/i.test(contact.country.trim()) ? contact.country : null;
+      const spec: PaySpec = {
+        company: s.company,
+        driver: {
+          name: r.name,
+          address: [contact?.address, place, country].filter((l): l is string => !!l),
+          ibanLast4: contact?.ibanLast4 ?? null,
+        },
+        partner: s.partner,
+        statementNumber: s.number,
+        period: s.period,
+        date: f.date(todayIso()),
+        routes: s.routes
+          .filter((x) => x.driverId === r.driverId)
+          .map((x) => ({
+            code: x.code,
+            label: x.label,
+            pay: x.pay,
+            lines: x.lines
+              .filter((l) => l.driverRate !== null)
+              .map((l) => ({
+                date: l.date,
+                description: l.description,
+                quantity: l.quantity,
+                rate: l.driverRate!,
+                amount: Math.round((l.quantity ?? 1) * l.driverRate! * 100) / 100,
+              })),
+          })),
+        pay: r.pay,
+        vanRent: r.saved.vanRent,
+        fuel: r.saved.fuel,
+        fines: r.saved.fines,
+        advance: r.saved.advance,
+      };
+      const { downloadPaySpec } = await import("@/lib/invoicing/pay-spec");
+      await downloadPaySpec(spec, t.pdf, t.fileName(r.name, s.number));
+    } catch {
+      toast(t.pdfFailed, true);
+    } finally {
+      setMaking(null);
+    }
+  };
 
   const save = () => {
     if (invalid || changed.length === 0) return;
@@ -216,6 +273,20 @@ export function DriverCostsPanel({
                           >
                             {r.saved ? t.isReady : t.toFill}
                           </span>
+                        )}
+                        {!r.gone && r.saved && (
+                          <button
+                            type="button"
+                            className="btn2"
+                            onClick={() => void paySpec(r)}
+                            disabled={!!pdfBlocked(r) || making !== null}
+                            aria-label={t.downloadFor(r.name)}
+                            title={pdfBlocked(r) ?? t.downloadFor(r.name)}
+                            style={{ ...pdfBtn, opacity: pdfBlocked(r) ? 0.5 : 1, cursor: pdfBlocked(r) ? "not-allowed" : "pointer" }}
+                          >
+                            <Icon d={ICONS.download} size={13} />
+                            {making === r.driverId ? "…" : t.download}
+                          </button>
                         )}
                       </div>
                       {r.payMissing && <div style={{ fontSize: 12, color: "var(--warn)", marginTop: 4 }}>{t.payMissing}</div>}
@@ -338,6 +409,18 @@ const chip: CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   whiteSpace: "nowrap",
+};
+const pdfBtn: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 4,
+  height: 22,
+  padding: "0 9px",
+  borderRadius: 99,
+  border: "1px solid var(--line-strong)",
+  background: "var(--field)",
+  color: "var(--text)",
+  font: `600 11px ${F.body}`,
 };
 const note: CSSProperties = { padding: "10px 14px", borderRadius: 14, background: "var(--chip)", color: "var(--text2)", fontSize: 13 };
 const bar: CSSProperties = {

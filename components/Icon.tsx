@@ -70,5 +70,6 @@ export const ICONS = {
   flag: "M4 22V4M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1",
   monitor: "M3 4h18v12H3zM8 20h8M12 16v4",
   checkAll: "M2 12.5l4.5 4.5L16 7.5M12 15.5l1.5 1.5L23 7.5",
+  download: "M12 4v11M7 10l5 5 5-5M5 20h14",
   qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h1.5M20 14v1.5",
 } as const;

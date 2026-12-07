@@ -299,6 +299,8 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         rates: [],
         remembered: [],
         costs: [],
+        company: null,
+        contacts: [],
       };
       // The statement's standard shares and route rates, and the ones used last time for this partner.
       const [ratesRes, rememberedRes, costsRes] = await Promise.all([
@@ -312,6 +314,30 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         // Van rent, fuel, fines and advance per driver, filled in before their invoice.
         supabase.from("partner_statement_driver_costs").select("driver_id, van_rent, fuel, fines, advance").eq("statement_id", data.id),
       ]);
+      // For the drivers' pay specifications: Team Cargo's details, and each driver's address when private details may be seen.
+      const driverIds = [...new Set(routes.map((r) => r.driver_id).filter((id): id is string => !!id))];
+      const [companyRes, contactsRes] = await Promise.all([
+        supabase.from("company_settings").select("name, kvk, address, email, phone").eq("id", 1).maybeSingle(),
+        driverIds.length && may(user, "private", 1)
+          ? supabase.from("driver_private").select("driver_id, address, postcode, city, country, iban_last4").in("driver_id", driverIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (companyRes.data?.name)
+        selected.company = {
+          name: companyRes.data.name,
+          address: companyRes.data.address,
+          kvk: companyRes.data.kvk,
+          email: companyRes.data.email,
+          phone: companyRes.data.phone,
+        };
+      selected.contacts = (contactsRes.data ?? []).map((c) => ({
+        driverId: c.driver_id as string,
+        address: (c.address as string | null) ?? null,
+        postcode: (c.postcode as string | null) ?? null,
+        city: (c.city as string | null) ?? null,
+        country: (c.country as string | null) ?? null,
+        ibanLast4: (c.iban_last4 as string | null) ?? null,
+      }));
       if (ratesRes.error) throw new Error(t.couldNotLoadStatement(ratesRes.error.message));
       if (costsRes.error) throw new Error(t.couldNotLoadStatement(costsRes.error.message));
       selected.costs = (costsRes.data ?? []).map((c) => ({
