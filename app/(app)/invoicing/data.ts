@@ -164,7 +164,7 @@ type StatementRow = {
   notes: string | null;
   created_at: string;
   partner: { name: string } | null;
-  routes: { amount: number | string; driver_id: string | null; driver_pay: number | string | null }[];
+  routes: { amount: number | string; driver_id: string | null }[];
 };
 
 /** "1 Nov – 30 Nov 2026", or the one date that is known. */
@@ -185,7 +185,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
     supabase
       .from("partner_statements")
       .select(
-        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, total_excl_vat, notes, created_at, partner:partners(name), routes:partner_statement_routes(amount, driver_id, driver_pay)",
+        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, total_excl_vat, notes, created_at, partner:partners(name), routes:partner_statement_routes(amount, driver_id)",
       )
       .order("created_at", { ascending: false }),
     supabase.from("drivers").select("id, full_name, status, placements(ends_on, depot:depots(partner_id))").order("full_name"),
@@ -196,8 +196,6 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
   const list: StatementSummary[] = (listRes.data ?? []).map((r) => {
     const row = r as unknown as StatementRow;
     const revenue = row.routes.reduce((t, x) => t + Number(x.amount), 0);
-    const paid = row.routes.filter((x) => x.driver_pay !== null);
-    const pay = paid.reduce((t, x) => t + Number(x.driver_pay), 0);
     return {
       id: row.id,
       partner: row.partner?.name ?? row.partner_name,
@@ -206,8 +204,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
       period: periodLabel(f, row.period_start, row.period_end),
       total: eur(num(row.total_excl_vat) ?? revenue, 2),
       routes: row.routes.length,
-      assigned: paid.length,
-      margin: paid.length ? eur(revenue - pay, 2) : null,
+      assigned: row.routes.filter((x) => x.driver_id !== null).length,
       imported: f.date(row.created_at.slice(0, 10)),
       raw: pickRaw(row, ["invoice_number", "invoice_date", "period_start", "period_end", "notes"]),
     };
@@ -228,7 +225,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
     const { data, error } = await supabase
       .from("partner_statements")
       .select(
-        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, currency, group_label, total_excl_vat, vat_rate, vat_amount, total_incl_vat, notes, file_path, file_name, model, created_at, partner:partners(name), routes:partner_statement_routes(id, position, code, label, printed_subtotal, amount, driver_id, driver_pay, lines:partner_statement_lines(position, description, line_date, quantity, unit_price, amount, remark, driver_rate))",
+        "id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, currency, group_label, total_excl_vat, vat_rate, vat_amount, total_incl_vat, notes, file_path, file_name, model, created_at, partner:partners(name), routes:partner_statement_routes(id, position, code, label, printed_subtotal, amount, driver_id, lines:partner_statement_lines(position, description, line_date, quantity, unit_price, amount, remark))",
       )
       .eq("id", selectedId)
       .maybeSingle();
@@ -243,7 +240,6 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         unit_price: unknown;
         amount: unknown;
         remark: string | null;
-        driver_rate: unknown;
       };
       type RouteRow = {
         id: string;
@@ -253,7 +249,6 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         printed_subtotal: unknown;
         amount: unknown;
         driver_id: string | null;
-        driver_pay: unknown;
         lines: LineRow[];
       };
       const routes = ((data.routes ?? []) as unknown as RouteRow[]).slice().sort((a, b) => a.position - b.position);
@@ -282,7 +277,6 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
           amount: Number(r.amount),
           printedSubtotal: num(r.printed_subtotal),
           driverId: r.driver_id,
-          pay: num(r.driver_pay),
           lines: r.lines
             .slice()
             .sort((a, b) => a.position - b.position)
@@ -293,72 +287,9 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
               unitPrice: num(l.unit_price),
               amount: Number(l.amount),
               remark: l.remark,
-              driverRate: num(l.driver_rate),
             })),
         })),
-        rates: [],
-        remembered: [],
-        costs: [],
-        company: null,
-        contacts: [],
       };
-      // The statement's standard shares and route rates, and the ones used last time for this partner.
-      const [ratesRes, rememberedRes, costsRes] = await Promise.all([
-        supabase.from("partner_statement_rates").select("route_id, description, unit_price, driver_rate").eq("statement_id", data.id),
-        data.partner_id
-          ? supabase
-              .from("partner_driver_rates")
-              .select("route_code, description, unit_price, driver_rate")
-              .eq("partner_id", data.partner_id)
-          : Promise.resolve({ data: [], error: null }),
-        // Van rent, fuel, fines and advance per driver, filled in before their invoice.
-        supabase.from("partner_statement_driver_costs").select("driver_id, van_rent, fuel, fines, advance").eq("statement_id", data.id),
-      ]);
-      // For the drivers' pay specifications: Team Cargo's details, and each driver's address when private details may be seen.
-      const driverIds = [...new Set(routes.map((r) => r.driver_id).filter((id): id is string => !!id))];
-      const [companyRes, contactsRes] = await Promise.all([
-        supabase.from("company_settings").select("name, kvk, address, email, phone").eq("id", 1).maybeSingle(),
-        driverIds.length && may(user, "private", 1)
-          ? supabase.from("driver_private").select("driver_id, address, postcode, city, country, iban_last4").in("driver_id", driverIds)
-          : Promise.resolve({ data: [], error: null }),
-      ]);
-      if (companyRes.data?.name)
-        selected.company = {
-          name: companyRes.data.name,
-          address: companyRes.data.address,
-          kvk: companyRes.data.kvk,
-          email: companyRes.data.email,
-          phone: companyRes.data.phone,
-        };
-      selected.contacts = (contactsRes.data ?? []).map((c) => ({
-        driverId: c.driver_id as string,
-        address: (c.address as string | null) ?? null,
-        postcode: (c.postcode as string | null) ?? null,
-        city: (c.city as string | null) ?? null,
-        country: (c.country as string | null) ?? null,
-        ibanLast4: (c.iban_last4 as string | null) ?? null,
-      }));
-      if (ratesRes.error) throw new Error(t.couldNotLoadStatement(ratesRes.error.message));
-      if (costsRes.error) throw new Error(t.couldNotLoadStatement(costsRes.error.message));
-      selected.costs = (costsRes.data ?? []).map((c) => ({
-        driverId: c.driver_id as string,
-        vanRent: Number(c.van_rent),
-        fuel: Number(c.fuel),
-        fines: Number(c.fines),
-        advance: Number(c.advance),
-      }));
-      selected.rates = (ratesRes.data ?? []).map((r) => ({
-        routeId: (r.route_id as string | null) ?? null,
-        description: r.description as string,
-        unitPrice: num(r.unit_price),
-        rate: Number(r.driver_rate),
-      }));
-      selected.remembered = (rememberedRes.data ?? []).map((r) => ({
-        routeCode: (r.route_code as string | null) ?? null,
-        description: r.description as string,
-        unitPrice: num(r.unit_price),
-        rate: Number(r.driver_rate),
-      }));
     }
   }
 
