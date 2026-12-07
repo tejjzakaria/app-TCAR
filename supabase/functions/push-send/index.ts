@@ -104,10 +104,27 @@ const num = (v: number, l: Locale) => new Intl.NumberFormat(TAG[l], { maximumFra
 const times = (s: Shift) => (s.starts_at ? (s.ends_at ? `${s.starts_at}–${s.ends_at}` : s.starts_at) : "");
 
 /** "07:00–15:30 · Utrecht · route 12" */
-function shiftLine(s: Shift, _l: Locale): string {
-  const parts = [times(s), s.depot, s.route ? `route ${s.route}` : null];
-  return parts.filter(Boolean).join(" · ");
+function shiftLine(s: Shift): string {
+  return [times(s), s.depot, s.route ? `route ${s.route}` : null].filter(Boolean).join(" · ");
 }
+
+/** Only what changed: "Start 07:30 → 09:30 · route CX125 → CX124". */
+function changes(was: Shift, s: Shift, l: Locale): string {
+  const diff = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) !== (b ?? null);
+  const v = (x: string | null | undefined) => x ?? "–";
+  const parts: string[] = [];
+  if (was.day !== s.day) parts.push(`${dayLabel(was.day, l)} → ${dayLabel(s.day, l)}`);
+  const start = diff(was.starts_at, s.starts_at);
+  const end = diff(was.ends_at, s.ends_at);
+  if (start && end) parts.push(`${times(was) || "–"} → ${times(s) || "–"}`);
+  else if (start) parts.push(`start ${v(was.starts_at)} → ${v(s.starts_at)}`);
+  else if (end) parts.push(`${l === "nl" ? "einde" : "end"} ${v(was.ends_at)} → ${v(s.ends_at)}`);
+  if (diff(was.depot, s.depot)) parts.push(`${v(was.depot)} → ${v(s.depot)}`);
+  if (diff(was.route, s.route)) parts.push(`route ${v(was.route)} → ${v(s.route)}`);
+  return parts.join(" · ");
+}
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 function docName(data: Record<string, unknown>, l: Locale): string {
   const type = String(data.doc_type ?? "");
@@ -115,6 +132,14 @@ function docName(data: Record<string, unknown>, l: Locale): string {
   return DOCS[l][type] ?? type;
 }
 
+/**
+ * Every notification has the same shape, sized for a locked iPhone (which
+ * adds "from Team Cargo" under the title itself):
+ * - title: what happened and, for a shift, which day. One short line.
+ * - body: only the facts the driver needs, one line where it can be. A change
+ *   shows just what changed, as "old → new". No "tap to see": tapping always
+ *   opens the right page.
+ */
 function compose(item: Item, l: Locale): Message {
   const d = item.data;
   const nl = l === "nl";
@@ -125,23 +150,12 @@ function compose(item: Item, l: Locale): Message {
   switch (item.kind) {
     case "reminder_evening": {
       const s = shift!;
-      const more = Number(d.count ?? 1) > 1;
+      const count = Number(d.count ?? 1);
+      const facts = [s.depot, s.route ? `route ${s.route}` : null, count > 1 ? (nl ? `${count} diensten` : `${count} shifts`) : null];
+      const first = facts.filter(Boolean).join(" · ");
       return {
-        title: s.starts_at
-          ? nl
-            ? `Morgen: dienst om ${s.starts_at}`
-            : `Tomorrow: shift at ${s.starts_at}`
-          : nl
-            ? "Morgen werk je"
-            : "You work tomorrow",
-        body: [
-          shiftLine(s, l),
-          more ? (nl ? "Je hebt morgen meer dan één dienst." : "You have more than one shift tomorrow.") : null,
-          nl ? "Doe eerst de buscheck." : "Do the van check first.",
-        ]
-          .filter(Boolean)
-          .join(". ")
-          .replace(/\.\./g, "."),
+        title: s.starts_at ? (nl ? `Morgen om ${s.starts_at}` : `Tomorrow at ${s.starts_at}`) : nl ? "Morgen werk je" : "You work tomorrow",
+        body: (first ? `${cap(first)}. ` : "") + (nl ? "Eerst de buscheck." : "Van check first."),
         url: "/driver",
         tag,
       };
@@ -149,10 +163,8 @@ function compose(item: Item, l: Locale): Message {
     case "reminder_soon": {
       const s = shift!;
       return {
-        title: nl ? `Je dienst begint om ${s.starts_at}` : `Your shift starts at ${s.starts_at}`,
-        body: nl
-          ? `${s.depot ? `In ${s.depot}. ` : ""}Begin met de buscheck.`
-          : `${s.depot ? `At ${s.depot}. ` : ""}Start with the van check.`,
+        title: s.starts_at ? (nl ? `Dienst om ${s.starts_at}` : `Shift at ${s.starts_at}`) : nl ? "Je dienst begint zo" : "Your shift starts soon",
+        body: cap([s.depot, nl ? "eerst de buscheck" : "van check first"].filter(Boolean).join(" · ")),
         url: "/driver",
         tag,
       };
@@ -161,11 +173,10 @@ function compose(item: Item, l: Locale): Message {
       const week = String(d.week_start);
       const n = Number(d.shifts ?? 0);
       const first = d.first_day ? dayLabel(String(d.first_day), l) : null;
+      const count = nl ? `${n} ${n === 1 ? "dienst" : "diensten"}` : `${n} ${n === 1 ? "shift" : "shifts"}`;
       return {
-        title: nl ? `Je rooster voor week ${isoWeek(week)} staat klaar` : `Your schedule for week ${isoWeek(week)} is ready`,
-        body: nl
-          ? `${n} ${n === 1 ? "dienst" : "diensten"}${first ? `, de eerste op ${first}` : ""}. Tik om ze te zien.`
-          : `${n} ${n === 1 ? "shift" : "shifts"}${first ? `, the first on ${first}` : ""}. Tap to see them.`,
+        title: nl ? `Rooster week ${isoWeek(week)}` : `Week ${isoWeek(week)} schedule`,
+        body: first ? (nl ? `${count}, vanaf ${first}` : `${count}, from ${first}`) : count,
         url: `/driver/shifts?week=${week}`,
         tag,
       };
@@ -173,39 +184,31 @@ function compose(item: Item, l: Locale): Message {
     case "shift_added": {
       const s = shift!;
       return {
-        title: nl ? `Nieuwe dienst: ${dayLabel(s.day, l)}` : `New shift: ${dayLabel(s.day, l)}`,
-        body: shiftLine(s, l) || (nl ? "Tik voor de details." : "Tap for the details."),
+        title: nl ? `Nieuwe dienst ${dayLabel(s.day, l)}` : `New shift ${dayLabel(s.day, l)}`,
+        body: cap(shiftLine(s)) || (nl ? "Bekijk hem in de app" : "See it in the app"),
         url: `/driver/shifts?week=${s.day}`,
         tag,
       };
     }
     case "shift_changed": {
       const s = shift!;
-      // Only the times changed: show just those. Otherwise the whole shift.
-      const onlyTimes = Boolean(was) && was!.day === s.day && was!.depot === s.depot && was!.route === s.route;
-      const now = onlyTimes ? times(s) : shiftLine(s, l);
-      const before = !was
-        ? ""
-        : onlyTimes
-          ? times(was)
-          : was.day !== s.day
-            ? `${dayLabel(was.day, l)} ${times(was)}`.trim()
-            : shiftLine(was, l);
+      const moved = Boolean(was) && was!.day !== s.day;
+      const diff = was ? changes(was, s, l) : "";
       return {
-        title: nl ? `Dienst gewijzigd: ${dayLabel(s.day, l)}` : `Shift changed: ${dayLabel(s.day, l)}`,
-        body: nl ? `Nu: ${now}${before ? `. Was: ${before}` : ""}.` : `Now: ${now}${before ? `. Was: ${before}` : ""}.`,
+        title: moved
+          ? nl ? "Dienst verplaatst" : "Shift moved"
+          : nl ? `Dienst ${dayLabel(s.day, l)} gewijzigd` : `${dayLabel(s.day, l)} shift changed`,
+        body: cap(diff || shiftLine(s)),
         url: `/driver/shifts?week=${s.day}`,
         tag,
       };
     }
     case "shift_cancelled": {
       const s = shift!;
-      const what = [s.starts_at, s.depot].filter(Boolean).join(nl ? " in " : " at ");
+      const what = [times(s), s.depot].filter(Boolean).join(" · ");
       return {
-        title: nl ? `Dienst vervalt: ${dayLabel(s.day, l)}` : `Shift cancelled: ${dayLabel(s.day, l)}`,
-        body: nl
-          ? `Je dienst${what ? ` (${what})` : ""} gaat niet door. Vragen? Bel kantoor.`
-          : `Your shift${what ? ` (${what})` : ""} is off. Questions? Call the office.`,
+        title: nl ? `Dienst ${dayLabel(s.day, l)} vervalt` : `${dayLabel(s.day, l)} shift cancelled`,
+        body: (what ? `${what}. ` : "") + (nl ? "Vragen? Bel kantoor." : "Questions? Call the office."),
         url: `/driver/shifts?week=${s.day}`,
         tag,
       };
@@ -214,8 +217,8 @@ function compose(item: Item, l: Locale): Message {
       const name = docName(d, l);
       const note = typeof d.note === "string" && d.note.trim() ? d.note.trim() : null;
       return {
-        title: nl ? `${name}: stuur opnieuw` : `${name}: please send it again`,
-        body: note ?? (nl ? "We konden het niet goedkeuren. Tik voor meer." : "We couldn't accept it. Tap to see why."),
+        title: nl ? `${name} afgekeurd` : `${name} not accepted`,
+        body: note ?? (nl ? "Stuur een nieuwe foto." : "Please send a new photo."),
         url: "/driver/documents",
         tag,
       };
@@ -224,7 +227,7 @@ function compose(item: Item, l: Locale): Message {
       const name = docName(d, l);
       return {
         title: nl ? `${name} goedgekeurd` : `${name} accepted`,
-        body: nl ? "Dank je, het zit nu in je dossier." : "Thanks, it's in your file now.",
+        body: nl ? "Staat in je dossier." : "It's in your file.",
         url: "/driver/documents",
         tag,
       };
@@ -233,10 +236,10 @@ function compose(item: Item, l: Locale): Message {
       const name = docName(d, l);
       const days = Number(d.days ?? 0);
       const when =
-        days === 0 ? (nl ? "vandaag" : "today") : days === 1 ? (nl ? "morgen" : "tomorrow") : nl ? `over ${days} dagen` : `in ${days} days`;
+        days === 0 ? (nl ? "Vandaag" : "Today") : days === 1 ? (nl ? "Morgen" : "Tomorrow") : nl ? `Over ${days} dagen` : `In ${days} days`;
       return {
-        title: nl ? `${name} verloopt ${when}` : `${name} expires ${when}`,
-        body: nl ? "Maak een foto van de nieuwe in de app." : "Take a photo of the new one in the app.",
+        title: nl ? `${name} verloopt` : `${name} expires`,
+        body: nl ? `${when}. Stuur een foto van de nieuwe.` : `${when}. Send a photo of the new one.`,
         url: "/driver/documents",
         tag,
       };
@@ -245,8 +248,8 @@ function compose(item: Item, l: Locale): Message {
       const week = String(d.week_start);
       const hours = Number(d.hours ?? 0);
       return {
-        title: nl ? `Uren goedgekeurd: week ${isoWeek(week)}` : `Hours approved: week ${isoWeek(week)}`,
-        body: nl ? `${num(hours, l)} uur. Ze gaan mee met je volgende loon.` : `${num(hours, l)} hours. They go with your next pay.`,
+        title: nl ? `Uren week ${isoWeek(week)} goedgekeurd` : `Week ${isoWeek(week)} hours approved`,
+        body: nl ? `${num(hours, l)} uur, met je volgende loon` : `${num(hours, l)} hours, in your next pay`,
         url: "/driver/hours",
         tag,
       };
@@ -255,23 +258,16 @@ function compose(item: Item, l: Locale): Message {
       const month = monthName(String(d.month), l);
       const net = d.net == null ? null : Number(d.net);
       return {
-        title: nl ? `Je loonstrook van ${month} staat klaar` : `Your payslip for ${month} is ready`,
-        body:
-          net == null
-            ? nl
-              ? "Tik om hem te openen."
-              : "Tap to open it."
-            : nl
-              ? `${eur(net, l)} netto. Tik om hem te openen.`
-              : `${eur(net, l)} net. Tap to open it.`,
+        title: nl ? `Loonstrook ${month}` : `${cap(month)} payslip`,
+        body: net == null ? (nl ? "Open hem in de app" : "Open it in the app") : nl ? `${eur(net, l)} netto` : `${eur(net, l)} net`,
         url: "/driver/hours",
         tag,
       };
     }
     case "message": {
-      const from = String(d.from ?? "Team Cargo");
+      // iPhone already shows who it is from ("from Team Cargo").
       return {
-        title: nl ? `Bericht van ${from}` : `Message from ${from}`,
+        title: nl ? "Nieuw bericht" : "New message",
         body: String(d.body ?? ""),
         url: "/driver/messages",
         tag,
@@ -281,9 +277,7 @@ function compose(item: Item, l: Locale): Message {
     default:
       return {
         title: nl ? "Meldingen staan aan" : "Notifications are on",
-        body: nl
-          ? "We laten je weten wat er verandert aan je diensten, documenten en loon."
-          : "We'll let you know about changes to your shifts, documents and pay.",
+        body: nl ? "Voor je diensten, documenten en loon." : "For your shifts, documents and pay.",
         url: "/driver",
         tag: "welcome",
       };
