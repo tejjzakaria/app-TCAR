@@ -123,6 +123,7 @@ export const TABLES = {
       ends_on: date({ notBefore: "starts_on" }),
       route: text(40),
       partner_ref: text(60),
+      note: { ...note(), max: 300 },
     },
   },
 

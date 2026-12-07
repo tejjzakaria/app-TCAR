@@ -5,21 +5,24 @@
  * Phone: +31682057991
  */
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { CountUp } from "@/components/CountUp";
 import { Topbar } from "@/components/Topbar";
 import { EmptyAction, EmptyRow } from "@/components/EmptyState";
-import { ICONS } from "@/components/Icon";
+import { ICONS, Icon } from "@/components/Icon";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
 import { useRowKit } from "@/components/table/useRowKit";
+import { may } from "@/lib/access";
 import { matches } from "@/lib/search";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
+import { useShell } from "@/lib/shell-store";
 import type { FieldValue } from "@/lib/tables/types";
+import { PlacementDialog, type PlacementTarget } from "./PlacementDialog";
 import styles from "./styles.module.css";
 
 // ── Timeline helpers (18 months, from 11 months before the current month) ─
@@ -86,11 +89,21 @@ const STATUS: Record<StatusKey, { icon: string; bg: string; fg: string }> = {
 
 export type Placement = {
   id: string;
+  driverId: string;
+  depotId: string;
+  partnerId: string | null;
   name: string;
   partner: string;
   type: "Agency" | "Fixed-term";
   start: Ymd;
   end: Ymd | null;
+  /** "YYYY-MM-DD" */
+  startsOn: string;
+  endsOn: string | null;
+  route: string | null;
+  partnerRef: string | null;
+  /** Why the placement started (e.g. a move from another depot). */
+  note: string | null;
   k: StatusKey;
   /** Ended, with an end date in the current year. */
   endedThisYear: boolean;
@@ -157,6 +170,22 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState("all");
   const [kind, setKind] = useState<"all" | Placement["type"]>("all");
+  const [dialog, setDialog] = useState<PlacementTarget>(null);
+  /** Rows whose driver's history is open under them. */
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const mayChange = may(useShell()?.user, "placements", 2);
+
+  // Each driver's placements, newest first: where they are now and where they were.
+  const byDriver = new Map<string, Placement[]>();
+  for (const p of placements) byDriver.set(p.driverId, [...(byDriver.get(p.driverId) ?? []), p]);
+  for (const list of byDriver.values()) list.sort((a, b) => b.startsOn.localeCompare(a.startsOn));
 
   const win = windowOf(today);
   const year = today.slice(0, 4);
@@ -195,7 +224,44 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
     id: (p) => p.id,
     name: (p) => `${p.name} · ${p.partner}`,
     values: (p) => p.raw,
-    dialogFields: ["contract_type", "starts_on", "ends_on", "route", "partner_ref"],
+    dialogFields: ["contract_type", "starts_on", "ends_on", "route", "partner_ref", "note"],
+    actions: (r) => [
+      ...(mayChange && r.k !== "ended"
+        ? [
+            {
+              label: t.actions.change,
+              icon: ICONS.arrowRight,
+              onSelect: () =>
+                setDialog({
+                  mode: "change",
+                  from: {
+                    id: r.id,
+                    driverId: r.driverId,
+                    driverName: r.name,
+                    depotId: r.depotId,
+                    partnerId: r.partnerId,
+                    place: r.partner,
+                    startsOn: r.startsOn,
+                    endsOn: r.endsOn,
+                    contract: r.type,
+                    route: r.route,
+                    partnerRef: r.partnerRef,
+                  },
+                }),
+            },
+          ]
+        : []),
+      ...(mayChange
+        ? [
+            {
+              label: t.actions.add,
+              icon: ICONS.plus,
+              onSelect: () => setDialog({ mode: "add", driverId: r.driverId, driverName: r.name, contract: r.type }),
+            },
+          ]
+        : []),
+      { label: open.has(r.id) ? t.actions.hideHistory : t.actions.showHistory, icon: ICONS.calendar, onSelect: () => toggle(r.id) },
+    ],
   });
 
   return (
@@ -361,6 +427,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
           overflow: "hidden",
         }}
       >
+        {kit.bulk.bar(rows)}
         <div style={{ overflowX: "auto" }}>
           <table
             className="mt"
@@ -380,7 +447,8 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                   background: "var(--head)",
                 }}
               >
-                <th style={{ fontWeight: 500, padding: "10px 16px" }}>{t.cols.driver}</th>
+                {kit.bulk.headCell(kit.visible(pageRows))}
+                <th style={{ fontWeight: 500, padding: kit.bulk.on ? "10px 8px" : "10px 16px" }}>{t.cols.driver}</th>
                 <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.partnerDepot}</th>
                 <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.type}</th>
                 <th style={{ fontWeight: 500, padding: "10px 8px" }}>{t.cols.start}</th>
@@ -409,7 +477,7 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
             <tbody>
               {rows.length === 0 && (
                 <EmptyRow
-                  colSpan={8}
+                  colSpan={8 + kit.bulk.cols}
                   icon={ICONS.placements}
                   title={
                     q.trim()
@@ -449,110 +517,150 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
                 </EmptyRow>
               )}
               {kit.visible(pageRows).map((r) => (
-                <tr key={r.id} className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(r)}>
-                  <td className="mt-main" style={{ padding: "10px 16px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <span
-                        aria-hidden="true"
+                <Fragment key={r.id}>
+                  <tr className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(r)}>
+                    {kit.bulk.cell(r)}
+                    <td className="mt-main" style={{ padding: kit.bulk.on ? "10px 8px" : "10px 16px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: "50%",
+                            flex: "none",
+                            display: "grid",
+                            placeItems: "center",
+                            background: "var(--chip)",
+                            font: `600 12px ${F.body}`,
+                          }}
+                        >
+                          {r.ini}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600 }}>{r.name}</div>
+                          {(byDriver.get(r.driverId)?.length ?? 0) > 1 && (
+                            <button
+                              type="button"
+                              className={styles.linkBtn}
+                              aria-expanded={open.has(r.id)}
+                              onClick={() => toggle(r.id)}
+                              onDoubleClick={(e) => e.stopPropagation()}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 4,
+                                padding: 0,
+                                border: 0,
+                                background: "transparent",
+                                color: "var(--green)",
+                                font: `500 12px ${F.body}`,
+                                cursor: "pointer",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {t.history.count(byDriver.get(r.driverId)?.length ?? 0)}
+                              <Icon
+                                d={ICONS.chevronDown}
+                                size={12}
+                                style={{ transform: open.has(r.id) ? "rotate(180deg)" : undefined, transition: "transform .15s" }}
+                              />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td data-label={t.cols.partnerDepot} style={{ padding: "10px 8px", color: "var(--text2)" }}>
+                      {r.partner}
+                    </td>
+                    <td data-label={t.cols.type} style={{ padding: "10px 8px", color: "var(--text2)" }}>
+                      {kit.cell(r, "contract_type", r.type)}
+                    </td>
+                    <td
+                      data-label={t.cols.start}
+                      style={{
+                        padding: "10px 8px",
+                        color: "var(--text2)",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {kit.cell(r, "starts_on", r.startL)}
+                    </td>
+                    <td
+                      data-label={t.cols.end}
+                      style={{
+                        padding: "10px 8px",
+                        color: "var(--text2)",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {kit.cell(r, "ends_on", r.endL)}
+                    </td>
+                    <td className="mt-hide" style={{ padding: "10px 8px" }}>
+                      <div
+                        title={r.tip}
                         style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: "50%",
-                          flex: "none",
-                          display: "grid",
-                          placeItems: "center",
-                          background: "var(--chip)",
-                          font: `600 12px ${F.body}`,
+                          position: "relative",
+                          height: 22,
+                          borderRadius: 6,
+                          background: "var(--track)",
                         }}
                       >
-                        {r.ini}
+                        <div
+                          style={{
+                            position: "absolute",
+                            top: 7,
+                            height: 8,
+                            borderRadius: 4,
+                            left: r.left,
+                            width: r.width,
+                            background: r.fill,
+                          }}
+                        />
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            position: "absolute",
+                            top: -3,
+                            bottom: -3,
+                            width: 2,
+                            background: "var(--text)",
+                            left: todayAt,
+                          }}
+                        />
+                      </div>
+                    </td>
+                    <td data-label={t.cols.status} style={{ padding: "10px 8px" }}>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          padding: "4px 10px",
+                          borderRadius: 99,
+                          whiteSpace: "nowrap",
+                          background: r.bg,
+                          color: r.fg,
+                        }}
+                      >
+                        <span aria-hidden="true">{r.icon}</span>
+                        {r.status}
                       </span>
-                      <span style={{ fontWeight: 600 }}>{r.name}</span>
-                    </div>
-                  </td>
-                  <td data-label={t.cols.partnerDepot} style={{ padding: "10px 8px", color: "var(--text2)" }}>
-                    {r.partner}
-                  </td>
-                  <td data-label={t.cols.type} style={{ padding: "10px 8px", color: "var(--text2)" }}>
-                    {kit.cell(r, "contract_type", r.type)}
-                  </td>
-                  <td
-                    data-label={t.cols.start}
-                    style={{
-                      padding: "10px 8px",
-                      color: "var(--text2)",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {kit.cell(r, "starts_on", r.startL)}
-                  </td>
-                  <td
-                    data-label={t.cols.end}
-                    style={{
-                      padding: "10px 8px",
-                      color: "var(--text2)",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {kit.cell(r, "ends_on", r.endL)}
-                  </td>
-                  <td className="mt-hide" style={{ padding: "10px 8px" }}>
-                    <div
-                      title={r.tip}
-                      style={{
-                        position: "relative",
-                        height: 22,
-                        borderRadius: 6,
-                        background: "var(--track)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: 7,
-                          height: 8,
-                          borderRadius: 4,
-                          left: r.left,
-                          width: r.width,
-                          background: r.fill,
-                        }}
-                      />
-                      <div
-                        aria-hidden="true"
-                        style={{
-                          position: "absolute",
-                          top: -3,
-                          bottom: -3,
-                          width: 2,
-                          background: "var(--text)",
-                          left: todayAt,
-                        }}
-                      />
-                    </div>
-                  </td>
-                  <td data-label={t.cols.status} style={{ padding: "10px 8px" }}>
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 6,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        padding: "4px 10px",
-                        borderRadius: 99,
-                        whiteSpace: "nowrap",
-                        background: r.bg,
-                        color: r.fg,
-                      }}
-                    >
-                      <span aria-hidden="true">{r.icon}</span>
-                      {r.status}
-                    </span>
-                  </td>
-                  <td className="mt-act" style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>
-                    {kit.menu(r)}
-                  </td>
-                </tr>
+                    </td>
+                    <td className="mt-act" style={{ textAlign: "right", padding: "10px 12px 10px 4px" }}>
+                      {kit.menu(r)}
+                    </td>
+                  </tr>
+                  {open.has(r.id) && (
+                    <tr style={{ background: "var(--head)" }}>
+                      <td colSpan={8 + kit.bulk.cols} style={{ padding: "12px 16px 14px" }}>
+                        <History name={r.name} rows={byDriver.get(r.driverId) ?? []} current={r.id} f={fmt} t={t} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -580,6 +688,78 @@ export function PlacementsView({ placements, counts, today }: PlacementsData) {
         />
       </section>
       {kit.dialogs}
+      <PlacementDialog target={dialog} onClose={() => setDialog(null)} />
     </>
+  );
+}
+
+const HISTORY_TONE: Record<StatusKey, { bg: string; fg: string }> = {
+  active: { bg: "var(--ok-bg)", fg: "var(--ok)" },
+  ending: { bg: "var(--ok-bg)", fg: "var(--ok)" },
+  starting: { bg: "var(--info-bg)", fg: "var(--info)" },
+  ended: { bg: "var(--chip)", fg: "var(--text2)" },
+};
+
+/** A driver's placements, newest first, with the current ones marked. `current` is the row it opened under. */
+function History({
+  name,
+  rows,
+  current,
+  f,
+  t,
+}: {
+  name: string;
+  rows: Placement[];
+  current: string;
+  f: Formatters;
+  t: Messages<"placements">;
+}) {
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".12em", color: "var(--faint)" }}>{t.history.title(name).toUpperCase()}</div>
+      <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6, maxWidth: 680 }}>
+        {rows.map((p) => {
+          const tone = HISTORY_TONE[p.k];
+          return (
+            <li
+              key={p.id}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "minmax(0, 1fr) auto",
+                gap: 12,
+                alignItems: "center",
+                padding: "8px 12px",
+                borderRadius: 12,
+                background: "var(--glass)",
+                border: p.id === current ? "1px solid var(--green)" : "1px solid var(--glass-line)",
+                opacity: p.k === "ended" ? 0.75 : 1,
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{p.partner}</div>
+                <div style={{ fontSize: 12, color: "var(--text2)" }}>
+                  {p.type} · {t.history.range(lbl(p.start, f, t), lbl(p.end, f, t))}
+                  {p.route ? ` · ${t.history.route(p.route)}` : ""}
+                </div>
+                {p.note && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{p.note}</div>}
+              </div>
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  padding: "3px 10px",
+                  borderRadius: 99,
+                  whiteSpace: "nowrap",
+                  background: tone.bg,
+                  color: tone.fg,
+                }}
+              >
+                {p.k === "ended" ? t.history.ended : p.k === "starting" ? t.history.starting : t.history.current}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

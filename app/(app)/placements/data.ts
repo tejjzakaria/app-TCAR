@@ -31,33 +31,46 @@ export async function loadPlacements(): Promise<PlacementsData> {
   const year = today.slice(0, 4);
   const [t, tc] = await Promise.all([getT("placements"), getT("common")]);
 
-  const { data, error } = await supabase
-    .from("placements")
-    .select(
-      "id, contract_type, starts_on, ends_on, route, partner_ref, driver:drivers(full_name), depot:depots(city, partner:partners(name))",
-    )
-    .order("starts_on");
+  const [{ data, error }, notesRes] = await Promise.all([
+    supabase
+      .from("placements")
+      .select(
+        "id, driver_id, depot_id, contract_type, starts_on, ends_on, route, partner_ref, driver:drivers(full_name), depot:depots(city, partner:partners(id, name))",
+      )
+      .order("starts_on"),
+    // Notes on their own: a database without the column (migration 20261208170000) still shows the page.
+    supabase.from("placements").select("id, note").not("note", "is", null),
+  ]);
   if (error) throw new Error(t.errors.load(error.message));
+  const notes = new Map(((notesRes.error ? [] : notesRes.data) ?? []).map((n) => [n.id as string, n.note as string]));
 
   const placements: Placement[] = (data ?? []).map((r) => {
     const driver = r.driver as unknown as { full_name: string } | null;
     const depot = r.depot as unknown as {
       city: string;
-      partner: { name: string } | null;
+      partner: { id: string; name: string } | null;
     } | null;
     const startsOn = r.starts_on as string;
     const endsOn = r.ends_on as string | null;
     const k = placementStatus(startsOn, endsOn, today);
     return {
       id: r.id as string,
+      driverId: r.driver_id as string,
+      depotId: r.depot_id as string,
+      partnerId: depot?.partner?.id ?? null,
       name: driver?.full_name ?? tc.unknownDriver,
       partner: depot ? (depot.partner ? `${depot.partner.name} · ${depot.city}` : depot.city) : "—",
       type: r.contract_type === "Fixed-term" ? "Fixed-term" : "Agency",
       start: ymd(startsOn),
       end: endsOn ? ymd(endsOn) : null,
+      startsOn,
+      endsOn,
+      route: (r.route as string | null) ?? null,
+      partnerRef: (r.partner_ref as string | null) ?? null,
+      note: notes.get(r.id as string) ?? null,
       k,
       endedThisYear: k === "ended" && endsOn !== null && endsOn.slice(0, 4) === year,
-      raw: pickRaw(r, ["contract_type", "starts_on", "ends_on", "route", "partner_ref"]),
+      raw: { ...pickRaw(r, ["contract_type", "starts_on", "ends_on", "route", "partner_ref"]), note: notes.get(r.id as string) ?? null },
     };
   });
 

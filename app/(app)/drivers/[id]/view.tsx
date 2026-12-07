@@ -22,6 +22,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import { may } from "@/lib/access";
 import { useShell } from "@/lib/shell-store";
 import type { FieldValue } from "@/lib/tables/types";
+import { PlacementDialog, type PlacementTarget } from "../../placements/PlacementDialog";
 import { resolveFlag, revealPrivateField, type PrivateField } from "../actions";
 import { AppAccess, type AppAccessState } from "./app-access";
 import { IbanDialog } from "./iban-dialog";
@@ -86,6 +87,7 @@ export type Profile = {
   externalIds: { rowId: string; system: string; id: string; raw: Record<string, FieldValue> }[];
   placements: {
     id: string;
+    depotId: string;
     partnerId: string | null;
     partner: string;
     depot: string;
@@ -95,6 +97,8 @@ export type Profile = {
     startsOn: string;
     endsOn: string | null;
     state: "starting" | "current" | "ended";
+    /** Why the placement started (e.g. a move from another depot). */
+    note: string | null;
     raw: Record<string, FieldValue>;
   }[];
   docs: { id: string; type: string; note: string; level: DocLevel; last4: string | null; raw: Record<string, FieldValue> }[];
@@ -220,12 +224,15 @@ function Card({
   children,
   tone,
   wide,
+  action,
 }: {
   title: string;
   count?: number;
   children: ReactNode;
   tone?: "warn";
   wide?: boolean;
+  /** A button on the right of the title. */
+  action?: ReactNode;
 }) {
   return (
     <section
@@ -239,12 +246,15 @@ function Card({
         minWidth: 0,
       }}
     >
-      <h2
-        style={{ margin: 0, font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: tone === "warn" ? "var(--warn)" : "var(--faint)" }}
-      >
-        {title.toUpperCase()}
-        {count !== undefined && count > 0 ? ` · ${count}` : ""}
-      </h2>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <h2
+          style={{ margin: 0, font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: tone === "warn" ? "var(--warn)" : "var(--faint)" }}
+        >
+          {title.toUpperCase()}
+          {count !== undefined && count > 0 ? ` · ${count}` : ""}
+        </h2>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -358,11 +368,40 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
   const t = useT("driver");
   const f = useFormat();
   const range = makeRange(t, f);
+  const tp = useT("placements");
+  const mayPlace = may(useShell()?.user, "placements", 2);
+  const [placing, setPlacing] = useState<PlacementTarget>(null);
   const placementKit = useRowKit<Placement>({
     table: "placements",
     id: (x) => x.id,
     name: (x) => `${x.partner} · ${x.depot}`,
     values: (x) => x.raw,
+    actions: (x) =>
+      mayPlace && x.state !== "ended"
+        ? [
+            {
+              label: tp.actions.change,
+              icon: ICONS.arrowRight,
+              onSelect: () =>
+                setPlacing({
+                  mode: "change",
+                  from: {
+                    id: x.id,
+                    driverId: p.id,
+                    driverName: p.name,
+                    depotId: x.depotId,
+                    partnerId: x.partnerId,
+                    place: `${x.partner} · ${x.depot}`,
+                    startsOn: x.startsOn,
+                    endsOn: x.endsOn,
+                    contract: x.contract,
+                    route: x.route,
+                    partnerRef: x.partnerRef,
+                  },
+                }),
+            },
+          ]
+        : [],
   });
   const docKit = useRowKit<Doc>({ table: "driver_documents", id: (d) => d.id, name: (d) => d.type, values: (d) => d.raw });
   const vehicleKit = useRowKit<VehicleRow>({
@@ -428,8 +467,36 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
       >
         {p.flags.length > 0 && <FlagsCard driverFlags={p.flags} checked={p.checkedFlags} canResolve={canResolveFlags} />}
 
-        <Card title={t.placements.title} count={placements.length}>
+        <Card
+          title={t.placements.title}
+          count={placements.length}
+          action={
+            mayPlace ? (
+              <button
+                type="button"
+                onClick={() => setPlacing({ mode: "add", driverId: p.id, driverName: p.name })}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  padding: 0,
+                  border: 0,
+                  background: "transparent",
+                  color: "var(--green)",
+                  font: `600 12px ${F.body}`,
+                  whiteSpace: "nowrap",
+                  flex: "none",
+                  cursor: "pointer",
+                }}
+              >
+                <Icon d={ICONS.plus} size={13} />
+                {tp.actions.add}
+              </button>
+            ) : undefined
+          }
+        >
           {placementKit.dialogs}
+          <PlacementDialog target={placing} onClose={() => setPlacing(null)} />
           {placements.length === 0 && <Nothing>{t.placements.none}</Nothing>}
           {placements.map((x) => (
             <Line
@@ -447,6 +514,7 @@ export function ProfileView({ profile: p, canSeePrivate, canResolveFlags, canEdi
                 <>
                   {x.contract} · {range(x.startsOn, x.endsOn)}
                   {x.partnerRef ? ` · ${t.placements.partnerId(x.partnerRef)}` : ""}
+                  {x.note && <span style={{ display: "block", color: "var(--muted)" }}>{x.note}</span>}
                 </>
               }
               side={
@@ -1021,6 +1089,7 @@ function ShiftsTable({ shifts, total }: { shifts: Shift[]; total: number }) {
         minWidth={840}
         kit={kit}
         rows={pageRows}
+        all={rows}
         rowKey={(s) => s.id}
         empty={{ icon: ICONS.hours, title: ts.emptyTitle, text: ts.emptyText }}
         columns={[

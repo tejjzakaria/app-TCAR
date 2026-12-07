@@ -44,7 +44,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     .from("drivers")
     .select(
       "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, available_days, " +
-        "placements(id, contract_type, starts_on, ends_on, route, partner_ref, depot:depots(city, partner:partners(id, name))), " +
+        "placements(id, depot_id, contract_type, starts_on, ends_on, route, partner_ref, depot:depots(city, partner:partners(id, name))), " +
         "docs:driver_documents(id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, partner:partners(name)), " +
         "flags:driver_flags(id, kind, source, message, resolved_at, created_at), " +
         "ids:driver_external_ids(id, system, external_id), " +
@@ -117,23 +117,16 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         .maybeSingle()
     : null;
 
+  // Placement notes on their own: a database without the column (migration 20261208170000) still shows the profile.
+  const notesQ = supabase.from("placements").select("id, note").eq("driver_id", id).not("note", "is", null);
+
   // Whether the driver has the driver app (null when never invited).
   const appQ = supabase
     .rpc("driver_app_status", { driver: id })
     .maybeSingle<{ invited_at: string; email: string | null; last_sign_in_at: string | null; last_seen_at: string | null }>();
 
-  const [driverRes, vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes, appRes] = await Promise.all([
-    driverQ,
-    vehiclesQ,
-    cardsQ,
-    shiftsQ,
-    contractsQ,
-    housingQ,
-    chargesQ,
-    leaveQ,
-    privateQ,
-    appQ,
-  ]);
+  const [driverRes, vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes, appRes, notesRes] =
+    await Promise.all([driverQ, vehiclesQ, cardsQ, shiftsQ, contractsQ, housingQ, chargesQ, leaveQ, privateQ, appQ, notesQ]);
   if (driverRes.error) throw new Error(t.loadFailed(driverRes.error.message));
   const r = driverRes.data as unknown as Record<string, unknown> | null;
   if (!r) notFound();
@@ -143,6 +136,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
 
   type PlacementRow = {
     id: string;
+    depot_id: string;
     contract_type: string;
     starts_on: string;
     ends_on: string | null;
@@ -162,9 +156,12 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
   };
   type FlagRow = DriverFlag & { resolved_at: string | null; created_at: string };
 
+  const notes = new Map(((notesRes.error ? [] : notesRes.data) ?? []).map((n) => [n.id as string, n.note as string]));
   const placements = ((r.placements ?? []) as PlacementRow[])
     .map((p) => ({
       id: p.id,
+      depotId: p.depot_id,
+      note: notes.get(p.id) ?? null,
       partnerId: p.depot?.partner?.id ?? null,
       partner: p.depot?.partner?.name ?? "—",
       depot: p.depot?.city ?? "—",
@@ -174,7 +171,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
       startsOn: p.starts_on,
       endsOn: p.ends_on,
       state: (p.starts_on > today ? "starting" : p.ends_on && p.ends_on < today ? "ended" : "current") as "starting" | "current" | "ended",
-      raw: pickRaw(p, ["contract_type", "starts_on", "ends_on", "route", "partner_ref"]),
+      raw: { ...pickRaw(p, ["contract_type", "starts_on", "ends_on", "route", "partner_ref"]), note: notes.get(p.id) ?? null },
     }))
     .sort((a, b) => Number(a.state === "ended") - Number(b.state === "ended") || b.startsOn.localeCompare(a.startsOn));
 
