@@ -1554,6 +1554,10 @@ article[data-sel] {
 .drv-main > header:first-child {
   padding-right: 56px;
 }
+/* The loading skeleton's first card stands in for that header, so it keeps clear too. */
+.drv-main[aria-busy="true"]:not(.bare) > :first-child {
+  margin-right: 56px;
+}
 .drv-main.bare {
   min-height: 100dvh;
   padding-bottom: calc(env(safe-area-inset-bottom) + 28px);
