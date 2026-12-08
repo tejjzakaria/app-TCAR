@@ -20,6 +20,8 @@ const nl: typeof en = {
   prevWeek: "Vorige week",
   nextWeek: "Volgende week",
   thisWeek: "Deze week",
+  /** While a week that was not loaded ahead is on its way. */
+  loadingWeek: "Week laden…",
   depotSwitch: {
     label: "Depots",
     all: "Alle depots",
@@ -32,7 +34,6 @@ const nl: typeof en = {
   },
   standardWeek: "Standaardweek",
   copyDay: "Dag kopiëren",
-  fill: "Vullen met vaste chauffeurs",
   publish: "Week publiceren",
   publishChanges: (n) => `${count(n, "wijziging", "wijzigingen")} publiceren`,
   published: (when, by) => `Gepubliceerd ${when}${by ? ` door ${by}` : ""}`,
@@ -171,14 +172,41 @@ const nl: typeof en = {
     to: "Kopiëren naar",
     wholeWeek: "Hele week",
     noneOfWeek: "Niets van deze week",
-    done: (added, alreadyPlanned, unavailable) =>
+    done: (added, alreadyPlanned, unavailable, replaced) =>
       [
         `Dag gekopieerd: ${count(added, "chauffeur", "chauffeurs")} ingepland.`,
+        replaced ? `Eerst ${count(replaced, "chauffeur", "chauffeurs")} weggehaald.` : "",
         alreadyPlanned ? `${count(alreadyPlanned, "chauffeur was", "chauffeurs waren")} die dag al ingepland.` : "",
         unavailable ? `${count(unavailable, "chauffeur is", "chauffeurs zijn")} met verlof of niet beschikbaar.` : "",
       ]
         .filter(Boolean)
         .join(" "),
+    doneDays: (n) => `Chauffeurs nodig en tijden gekopieerd naar ${count(n, "dag", "dagen")}.`,
+    introOptions: "Kies een dag, wat er meegaat en waarheen. Chauffeurs met verlof, die nee zeiden of al ergens anders staan, worden overgeslagen.",
+    holds: (day, needed, planned) => `${day}: ${needed} nodig, ${planned} ingepland.`,
+    what: "Wat kopiëren",
+    whatDays: "Chauffeurs nodig, tijden en notitie",
+    whatDrivers: (n) => `De ingeplande chauffeurs (${n})`,
+    whatVans: "Met hun bussen",
+    whatVansHint: "Elke chauffeur krijgt de bus die hij op de nieuwe dag heeft, anders dezelfde bus, tenzij iemand anders die dan rijdt.",
+    whatRoutes: "Met hun routes",
+    pickWhat: "Kies wat je wilt kopiëren.",
+    existing: "Chauffeurs die die dagen al ingepland staan",
+    keepExisting: "Laten staan",
+    replaceExisting: "Vervangen",
+    keepHint: "Ze blijven staan; de gekopieerde chauffeurs komen erbij.",
+    replaceHint: "Ze worden eerst weggehaald, bij de gekopieerde depots. Chauffeurs die al gewerkt of ingeklokt hebben, blijven staan.",
+    quick: "Snel",
+    restOfWeek: "Rest van deze week",
+    workdays: "Ma–vr",
+    nextWeekSame: (weekday) => `Volgende ${weekday}`,
+    wholeNextWeek: "Hele volgende week",
+    weekly: (weekday) => `Elke ${weekday}, voor`,
+    weeklyCount: "Hoeveel weken",
+    weeks: (n) => `${n} weken`,
+    clear: "Alles wissen",
+    picked: (n) => `${count(n, "dag", "dagen")} gekozen`,
+    tooMany: (max) => `Kies maximaal ${max} dagen tegelijk.`,
   },
   standard: {
     title: "Standaardweek",
@@ -323,15 +351,6 @@ const nl: typeof en = {
     badHours: "Controleer de tijden: de gewerkte uren moeten meer dan 0 en hoogstens 24 zijn.",
     future: "Uren kun je bevestigen vanaf de dag zelf.",
     approvedError: "Er zijn intussen uren goedgekeurd. Laad de pagina opnieuw.",
-  },
-  fillDialog: {
-    title: "Vullen met vaste chauffeurs?",
-    body: "Elk depot krijgt zijn eigen chauffeurs (hun plaatsing daar) op de dagen dat ze ja zeiden, met hun vaste route en bus, tot het depot genoeg heeft. Dagen vóór vandaag worden overgeslagen en niemand wordt twee keer op een dag ingepland.",
-    withUnanswered: "Ook chauffeurs inplannen die nog niet hebben geantwoord",
-    withUnansweredHint: "Handig zolang chauffeurs hun links nog niet gebruiken.",
-    confirm: "Vullen",
-    done: (n) =>
-      n === 0 ? "Niets te vullen: geen vrije chauffeurs voor de open plekken." : `${count(n, "chauffeur", "chauffeurs")} ingepland.`,
   },
   publishDialog: {
     title: (week) => `${week} publiceren?`,

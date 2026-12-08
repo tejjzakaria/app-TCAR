@@ -8,7 +8,7 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { may, mayPlan, planningLimit } from "@/lib/access";
-import { addDays, mondayOf, todayIso } from "@/lib/dates";
+import { addDays, mondayOf } from "@/lib/dates";
 import type { Permissions } from "@/lib/access";
 import type { Messages } from "@/lib/i18n/messages";
 import { getT } from "@/lib/i18n/server";
@@ -193,156 +193,44 @@ export async function settleShifts(items: SettleItem[]): Promise<ActionResult<{ 
   return { ok: true, count: Number(data) || 0 };
 }
 
-// ── Fill from usual ───────────────────────────────────────────────────────
+export type CopyDayResult = { added: number; alreadyPlanned: number; unavailable: number; replaced: number };
 
-/**
- * Fills the open spots of the week, from today on, with each depot's own
- * drivers (their placement there): drivers who said yes first, and with
- * `withUnanswered` also drivers who have not answered. A driver gets their
- * usual route and van, and nobody is planned twice on a day. `depotIds`
- * limits it to those depots (the one picked on the board); null is every
- * depot this person plans.
- */
-export async function fillFromUsual(
-  monday: string,
-  withUnanswered: boolean,
-  depotIds: string[] | null = null,
-): Promise<ActionResult<{ added: number }>> {
-  const { supabase, user, t, denied } = await editor();
-  if (denied) return { ok: false, error: denied };
-  if (!isMonday(monday)) return { ok: false, error: t.errors.invalidDay };
-  if (depotIds !== null && (!Array.isArray(depotIds) || depotIds.length > 200 || !depotIds.every(isDepot)))
-    return { ok: false, error: t.errors.unknownDepot };
-  const limit = planningLimit(user);
-  const sunday = addDays(monday, 6);
-  const today = todayIso();
-  if (sunday < today) return { ok: true, added: 0 };
-
-  const [depotsRes, standardRes, daysRes, shiftsRes, placementsRes, availRes, vansRes, leaveRes, elsewhereRes] = await Promise.all([
-    supabase.from("depots").select("id, sort, partner:partners(sort)"),
-    supabase.from("depot_week").select("depot_id, weekday, needed, starts_at, ends_at"),
-    supabase.from("roster_days").select("depot_id, day, needed, starts_at, ends_at").gte("day", monday).lte("day", sunday),
-    supabase
-      .from("plan_shifts")
-      .select("depot_id, day, driver_id, vehicle_id")
-      .neq("status", "cancelled")
-      .gte("day", monday)
-      .lte("day", sunday),
-    supabase
-      .from("placements")
-      .select("driver_id, depot_id, route, starts_on, ends_on")
-      .lte("starts_on", sunday)
-      .or(`ends_on.is.null,ends_on.gte.${monday}`)
-      .order("starts_on"),
-    supabase.from("driver_availability").select("driver_id, day, available").gte("day", monday).lte("day", sunday),
-    supabase
-      .from("vehicle_assignments")
-      .select("vehicle_id, driver_id, starts_on, ends_on")
-      .not("driver_id", "is", null)
-      .lte("starts_on", sunday)
-      .or(`ends_on.is.null,ends_on.gte.${monday}`)
-      .order("starts_on"),
-    supabase.from("drivers").select("id").eq("status", "On leave"),
-    // Drivers planned at depots this person cannot see count as busy.
-    limit
-      ? supabase.rpc("planning_busy_elsewhere", { week_start: monday })
-      : Promise.resolve({ data: [] as { driver_id: string; day: string }[], error: null }),
-  ]);
-  for (const r of [depotsRes, standardRes, daysRes, shiftsRes, placementsRes, availRes, vansRes, leaveRes, elsewhereRes])
-    if (r.error) return { ok: false, error: t.errors.save(r.error.message) };
-
-  type Times = { needed: number; starts_at: string | null; ends_at: string | null };
-  const standard = new Map<string, Times>();
-  for (const r of (standardRes.data ?? []) as (Times & { depot_id: string; weekday: number })[])
-    standard.set(`${r.depot_id}|${r.weekday}`, r);
-  const changed = new Map<string, Times>();
-  for (const r of (daysRes.data ?? []) as (Times & { depot_id: string; day: string })[]) changed.set(`${r.depot_id}|${r.day}`, r);
-  const shifts = [
-    ...((shiftsRes.data ?? []) as { depot_id: string; day: string; driver_id: string; vehicle_id: string | null }[]),
-    ...((elsewhereRes.data ?? []) as { driver_id: string; day: string }[]).map((r) => ({
-      depot_id: "",
-      day: r.day,
-      driver_id: r.driver_id,
-      vehicle_id: null,
-    })),
-  ];
-  const answer = new Map<string, boolean>();
-  for (const a of (availRes.data ?? []) as { driver_id: string; day: string; available: boolean }[])
-    answer.set(`${a.driver_id}|${a.day}`, a.available);
-  // The van each driver had on a day: the latest one given that covers it.
-  const vans = (vansRes.data ?? []) as { vehicle_id: string; driver_id: string; starts_on: string; ends_on: string | null }[];
-  const vanOn = (driverId: string, day: string) =>
-    vans.filter((a) => a.driver_id === driverId && a.starts_on <= day && (!a.ends_on || a.ends_on >= day)).at(-1)?.vehicle_id;
-  const onLeave = new Set(((leaveRes.data ?? []) as { id: string }[]).map((d) => d.id));
-  const placements = (placementsRes.data ?? []) as {
-    driver_id: string;
-    depot_id: string;
-    route: string | null;
-    starts_on: string;
-    ends_on: string | null;
-  }[];
-  const depots = ((depotsRes.data ?? []) as unknown as { id: string; sort: number; partner: { sort: number } | null }[])
-    .filter((d) => (!limit || limit.includes(d.id)) && (!depotIds || depotIds.includes(d.id)))
-    .sort((a, b) => (a.partner?.sort ?? 0) - (b.partner?.sort ?? 0) || a.sort - b.sort);
-
-  const rows: Record<string, unknown>[] = [];
-  for (let day = monday > today ? monday : today; day <= sunday; day = addDays(day, 1)) {
-    const busyDrivers = new Set(shifts.filter((s) => s.day === day).map((s) => s.driver_id));
-    const busyVans = new Set(shifts.filter((s) => s.day === day && s.vehicle_id).map((s) => s.vehicle_id as string));
-    for (const depot of depots) {
-      const times = changed.get(`${depot.id}|${day}`) ?? standard.get(`${depot.id}|${isoWeekday(day)}`);
-      const planned = shifts.filter((s) => s.day === day && s.depot_id === depot.id).length;
-      let open = (times?.needed ?? 0) - planned;
-      if (open <= 0) continue;
-      const candidates = placements
-        .filter((p) => p.depot_id === depot.id && p.starts_on <= day && (!p.ends_on || p.ends_on >= day))
-        .filter((p) => !busyDrivers.has(p.driver_id) && !onLeave.has(p.driver_id))
-        .filter((p) => {
-          const a = answer.get(`${p.driver_id}|${day}`);
-          return a === true || (withUnanswered && a === undefined);
-        })
-        // Drivers who said yes first; then the longest placed.
-        .sort((a, b) => Number(answer.has(`${b.driver_id}|${day}`)) - Number(answer.has(`${a.driver_id}|${day}`)));
-      for (const p of candidates) {
-        if (open <= 0) break;
-        const van = vanOn(p.driver_id, day);
-        const vehicleId = van && !busyVans.has(van) ? van : null;
-        rows.push({
-          day,
-          depot_id: depot.id,
-          driver_id: p.driver_id,
-          route: p.route,
-          vehicle_id: vehicleId,
-          starts_at: times?.starts_at ?? null,
-          ends_at: times?.ends_at ?? null,
-        });
-        busyDrivers.add(p.driver_id);
-        if (vehicleId) busyVans.add(vehicleId);
-        open--;
-      }
-    }
-  }
-
-  if (rows.length) {
-    const { error } = await supabase.from("plan_shifts").insert(rows);
-    if (error) return { ok: false, error: shiftError(error, t) };
-    refresh();
-  }
-  return { ok: true, added: rows.length };
-}
-
-export type CopyDayResult = { added: number; alreadyPlanned: number; unavailable: number };
+/** What a copy takes along; everything but `replace` is on unless switched off. */
+export type CopyOptions = {
+  /** Drivers needed, times and note. */
+  days?: boolean;
+  /** The drivers planned. */
+  drivers?: boolean;
+  /** Each driver's van (their van on the new day, else the copied one). */
+  vans?: boolean;
+  /** Each driver's route. */
+  routes?: boolean;
+  /** First take off the drivers already planned at those depots that day (not ones already worked or clocked in). */
+  replace?: boolean;
+};
 
 /**
  * Copies a day of one or more depots to other days: drivers needed, times and
  * note, and the drivers planned with their route, van and times. Drivers
  * already planned that day (anywhere), on leave or who said no are left out.
  * A driver takes the van they have on the new day, else the copied one, unless
- * someone else drives it then. Past days can be copied to as well.
+ * someone else drives it then. Past days can be copied to as well. `options`
+ * leaves parts out, or replaces the drivers planned there first.
  */
-export async function copyDay(from: string, to: string[], depotIds: string[]): Promise<ActionResult<CopyDayResult>> {
+export async function copyDay(
+  from: string,
+  to: string[],
+  depotIds: string[],
+  options: CopyOptions = {},
+): Promise<ActionResult<CopyDayResult>> {
   const { supabase, user, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
+  const withDays = options.days !== false;
+  const withDrivers = options.drivers !== false;
+  const withVans = options.vans !== false;
+  const withRoutes = options.routes !== false;
+  const replace = withDrivers && options.replace === true;
+  if (!withDays && !withDrivers) return { ok: false, error: t.copy.pickWhat };
   if (!isDay(from)) return { ok: false, error: t.errors.invalidDay };
   if (!Array.isArray(depotIds) || depotIds.length === 0 || depotIds.length > 200 || !depotIds.every(isDepot))
     return { ok: false, error: t.errors.unknownDepot };
@@ -365,7 +253,11 @@ export async function copyDay(from: string, to: string[], depotIds: string[]): P
       .eq("day", from)
       .neq("status", "cancelled")
       .order("created_at"),
-    supabase.from("plan_shifts").select("day, driver_id, vehicle_id").in("day", targets).neq("status", "cancelled"),
+    supabase
+      .from("plan_shifts")
+      .select("id, day, depot_id, driver_id, vehicle_id, status, clock:shift_clocks(clock_in_at)")
+      .in("day", targets)
+      .neq("status", "cancelled"),
     supabase.from("driver_availability").select("driver_id, day").in("day", targets).eq("available", false),
     supabase
       .from("vehicle_assignments")
@@ -384,9 +276,26 @@ export async function copyDay(from: string, to: string[], depotIds: string[]): P
   type Times = { depot_id: string; needed: number; starts_at: string | null; ends_at: string | null; note?: string | null };
   const standard = new Map(((standardRes.data ?? []) as Times[]).map((r) => [r.depot_id, r]));
   const changed = new Map(((sourceDayRes.data ?? []) as Times[]).map((r) => [r.depot_id, r]));
+  type TargetRow = {
+    id: string;
+    day: string;
+    depot_id: string;
+    driver_id: string;
+    vehicle_id: string | null;
+    status: string;
+    clock: unknown[] | Record<string, unknown> | null;
+  };
+  const copiedTo = new Set(depotIds);
+  const clocked = (r: TargetRow) => (Array.isArray(r.clock) ? r.clock.length > 0 : r.clock !== null);
+  // Replacing: the drivers planned at these depots on those days go, unless already worked or clocked in.
+  const replacing = replace
+    ? ((targetRes.data ?? []) as TargetRow[]).filter((r) => copiedTo.has(r.depot_id) && r.status === "planned" && !clocked(r))
+    : [];
+  const gone = new Set(replacing.map((r) => r.id));
   const busyDrivers = new Set<string>();
   const busyVans = new Set<string>();
-  for (const s of (targetRes.data ?? []) as { day: string; driver_id: string; vehicle_id: string | null }[]) {
+  for (const s of (targetRes.data ?? []) as TargetRow[]) {
+    if (gone.has(s.id)) continue;
     busyDrivers.add(`${s.driver_id}|${s.day}`);
     if (s.vehicle_id) busyVans.add(`${s.vehicle_id}|${s.day}`);
   }
@@ -400,7 +309,7 @@ export async function copyDay(from: string, to: string[], depotIds: string[]): P
 
   const days: Record<string, unknown>[] = [];
   const rows: Record<string, unknown>[] = [];
-  const result: CopyDayResult = { added: 0, alreadyPlanned: 0, unavailable: 0 };
+  const result: CopyDayResult = { added: 0, alreadyPlanned: 0, unavailable: 0, replaced: replacing.length };
   const source = (sourceRes.data ?? []) as {
     depot_id: string;
     driver_id: string;
@@ -422,7 +331,7 @@ export async function copyDay(from: string, to: string[], depotIds: string[]): P
         note: changed.get(depotId)?.note ?? null,
       });
     }
-    for (const s of source) {
+    for (const s of withDrivers ? source : []) {
       const key = `${s.driver_id}|${day}`;
       if (busyDrivers.has(key)) {
         result.alreadyPlanned++;
@@ -432,16 +341,37 @@ export async function copyDay(from: string, to: string[], depotIds: string[]): P
         result.unavailable++;
         continue;
       }
-      const wanted = vanOn(s.driver_id, day) ?? s.vehicle_id;
+      const wanted = withVans ? (vanOn(s.driver_id, day) ?? s.vehicle_id) : null;
       const vehicleId = wanted && !busyVans.has(`${wanted}|${day}`) ? wanted : null;
-      rows.push({ ...s, day, vehicle_id: vehicleId });
+      rows.push({ ...s, day, vehicle_id: vehicleId, route: withRoutes ? s.route : null });
       if (vehicleId) busyVans.add(`${vehicleId}|${day}`);
       result.added++;
     }
   }
 
-  const { error: dayError } = await supabase.from("roster_days").upsert(days, { onConflict: "depot_id,day" });
-  if (dayError) return { ok: false, error: t.errors.save(dayError.message) };
+  if (replacing.length) {
+    // As removing one by one: cancelled in a published week (drivers saw it), else deleted.
+    const weeks = [...new Set(replacing.map((r) => mondayOf(r.day)))];
+    const { data: pub, error: pubError } = await supabase.from("plan_weeks").select("week_start, published_at").in("week_start", weeks);
+    if (pubError) return { ok: false, error: t.errors.save(pubError.message) };
+    const published = new Set(
+      ((pub ?? []) as { week_start: string; published_at: string | null }[]).filter((w) => w.published_at).map((w) => w.week_start),
+    );
+    const cancel = replacing.filter((r) => published.has(mondayOf(r.day))).map((r) => r.id);
+    const drop = replacing.filter((r) => !published.has(mondayOf(r.day))).map((r) => r.id);
+    if (cancel.length) {
+      const { error } = await supabase.from("plan_shifts").update({ status: "cancelled" }).in("id", cancel).eq("status", "planned");
+      if (error) return { ok: false, error: t.errors.save(error.message) };
+    }
+    if (drop.length) {
+      const { error } = await supabase.from("plan_shifts").delete().in("id", drop).eq("status", "planned");
+      if (error) return { ok: false, error: t.errors.save(error.message) };
+    }
+  }
+  if (withDays) {
+    const { error: dayError } = await supabase.from("roster_days").upsert(days, { onConflict: "depot_id,day" });
+    if (dayError) return { ok: false, error: t.errors.save(dayError.message) };
+  }
   if (rows.length) {
     const { error } = await supabase.from("plan_shifts").insert(rows);
     if (error) return { ok: false, error: shiftError(error, t) };

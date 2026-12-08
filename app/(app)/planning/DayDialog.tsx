@@ -69,7 +69,7 @@ export function DayDialog({
     const res = await run(() => copyDay(day.day, targets, allDepots ? boardDepotIds : [day.depotId]), t.unreachable);
     setBusy(null);
     if (!res.ok) return setError(res.error);
-    onDone(t.copy.done(res.added, res.alreadyPlanned, res.unavailable));
+    onDone(t.copy.done(res.added, res.alreadyPlanned, res.unavailable, res.replaced));
   };
 
   const reset = async () => {

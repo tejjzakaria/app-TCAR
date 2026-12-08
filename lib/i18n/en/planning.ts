@@ -21,6 +21,8 @@ const en = {
   prevWeek: "Previous week",
   nextWeek: "Next week",
   thisWeek: "This week",
+  /** While a week that was not loaded ahead is on its way. */
+  loadingWeek: "Loading the week…",
   depotSwitch: {
     label: "Depots",
     all: "All depots",
@@ -32,7 +34,6 @@ const en = {
         : `You plan these ${n} depots only. Publishing the week is for someone who plans every depot.`,
   },
   standardWeek: "Standard week",
-  fill: "Fill from usual",
   copyDay: "Copy a day",
   publish: "Publish week",
   /** "Publish 3 changes" */
@@ -184,14 +185,47 @@ const en = {
     to: "Copy to",
     wholeWeek: "Whole week",
     noneOfWeek: "None of this week",
-    done: (added: number, alreadyPlanned: number, unavailable: number) =>
+    done: (added: number, alreadyPlanned: number, unavailable: number, replaced: number) =>
       [
         `Day copied: ${count(added, "driver", "drivers")} planned.`,
+        replaced ? `${count(replaced, "driver", "drivers")} taken off first.` : "",
         alreadyPlanned ? `${count(alreadyPlanned, "driver was", "drivers were")} already planned that day.` : "",
         unavailable ? `${count(unavailable, "driver is", "drivers are")} on leave or not available.` : "",
       ]
         .filter(Boolean)
         .join(" "),
+    /** Only drivers needed and times copied. */
+    doneDays: (n: number) => `Drivers needed and times copied to ${count(n, "day", "days")}.`,
+    introOptions:
+      "Pick a day, what goes along and where it goes. Drivers on leave, who said no or are already planned elsewhere are left out.",
+    /** "Mon 7 Dec: 11 drivers needed, 9 planned." */
+    holds: (day: string, needed: number, planned: number) => `${day}: ${needed} needed, ${planned} planned.`,
+    what: "What to copy",
+    whatDays: "Drivers needed, times and note",
+    whatDrivers: (n: number) => `The planned drivers (${n})`,
+    whatVans: "With their vans",
+    whatVansHint: "Each driver gets the van they have on the new day, else the same van, unless someone else drives it then.",
+    whatRoutes: "With their routes",
+    pickWhat: "Pick something to copy.",
+    existing: "Drivers already planned on those days",
+    keepExisting: "Keep them",
+    replaceExisting: "Replace them",
+    keepHint: "They stay; the copied drivers are added next to them.",
+    replaceHint: "They are taken off first, at the depots copied. Drivers who already worked or clocked in stay.",
+    quick: "Quick",
+    restOfWeek: "Rest of this week",
+    workdays: "Mon–Fri",
+    /** "Next Monday" */
+    nextWeekSame: (weekday: string) => `Next ${weekday}`,
+    wholeNextWeek: "Whole next week",
+    /** "Every Monday for" */
+    weekly: (weekday: string) => `Every ${weekday} for`,
+    weeklyCount: "How many weeks",
+    weeks: (n: number) => `${n} weeks`,
+    clear: "Clear all",
+    /** "· 5 days picked" */
+    picked: (n: number) => `${count(n, "day", "days")} picked`,
+    tooMany: (max: number) => `Pick at most ${max} days at once.`,
   },
   standard: {
     title: "Standard week",
@@ -350,14 +384,6 @@ const en = {
     badHours: "Check the times: hours worked must be more than 0 and at most 24.",
     future: "Hours can be confirmed from the day itself on.",
     approvedError: "Some hours were approved in the meantime. Reload the page.",
-  },
-  fillDialog: {
-    title: "Fill from usual?",
-    body: "Each depot gets its own drivers (their placement there) on the days they said yes, with their usual route and van, until the depot has enough. Days before today are skipped and nobody is planned twice on a day.",
-    withUnanswered: "Also plan drivers who haven't answered",
-    withUnansweredHint: "Useful until drivers use their links.",
-    confirm: "Fill",
-    done: (n: number) => (n === 0 ? "Nothing to fill: no free drivers for the open spots." : `Planned ${count(n, "driver", "drivers")}.`),
   },
   publishDialog: {
     title: (week: string) => `Publish ${week}?`,

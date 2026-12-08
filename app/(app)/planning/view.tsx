@@ -5,20 +5,19 @@
  * Phone: +31682057991
  */
 
-import { useEffect, useMemo, useState, useTransition, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DepotSwitch } from "./DepotSwitch";
-import { useRouter } from "next/navigation";
-import { Checkbox } from "@/components/Choice";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CountUp } from "@/components/CountUp";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon, ICONS } from "@/components/Icon";
 import { Topbar } from "@/components/Topbar";
-import { addDays, todayIso } from "@/lib/dates";
+import { addDays, mondayOf, todayIso } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { toast } from "@/lib/toast";
-import { addShift, fillFromUsual, publishWeek, updateShift, type TextKind } from "./actions";
+import { addShift, publishWeek, updateShift, type TextKind } from "./actions";
 import { Board } from "./Board";
 import { ConfirmHoursDialog } from "./ConfirmHoursDialog";
 import { CopyDayDialog } from "./CopyDay";
@@ -36,7 +35,6 @@ type Open =
   | { kind: "day"; depotId: string; day: string }
   | { kind: "standard" }
   | { kind: "driver"; driverId: string }
-  | { kind: "fill" }
   | { kind: "copy" }
   | { kind: "publish" }
   | { kind: "text"; textKind: TextKind }
@@ -51,21 +49,128 @@ const CUBE = (
   </svg>
 );
 
-const weekHref = (monday: string | null) => (monday ? `/planning?week=${monday}` : "/planning");
-/** The board while the next week loads: dimmed and not clickable. */
-const loadingWeek: CSSProperties = { opacity: 0.45, pointerEvents: "none", transition: "opacity 160ms ease" };
-const shownWeek: CSSProperties = { opacity: 1, transition: "opacity 160ms ease" };
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Weeks kept loaded: the ones nearest the week shown. */
+const KEEP = 12;
+/** A loaded week shown again after this long is loaded again behind it. */
+const FRESH_MS = 30_000;
+const stamp = () => Date.now();
+type Loaded = { data: PlanningData; at: number };
 
-/** The Planning board: a week of depots × days and the dialogs. */
-/** `notice` shows under the tiles: leave, swap and sick reports from the driver app. */
-export function PlanningView({ notice, ...all }: PlanningData & { notice?: ReactNode }) {
+/**
+ * The Planning board, week by week, without reloading the page. The weeks
+ * around the one shown are loaded in the background (two either side), so the
+ * week arrows switch at once; the address changes with them (back and forward
+ * work). Anything saved refreshes the page's own week, and the others are
+ * loaded again.
+ *
+ * `notice` shows under the tiles: leave, swap and sick reports from the driver app.
+ */
+export function PlanningView({ notice, ...initial }: PlanningData & { notice?: ReactNode }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const asked = params.get("week");
+  const wanted = mondayOf(asked && ISO_DATE.test(asked) ? asked : initial.week.today);
+
+  const [weeks, setWeeks] = useState<Record<string, Loaded>>(() => ({ [initial.week.monday]: { data: initial, at: stamp() } }));
+  const [depot, setDepot] = useState(initial.depot);
+  const [shownMonday, setShownMonday] = useState(initial.week.monday);
+  // New data from the server (after a save, or back to a week it rendered):
+  // it replaces everything loaded, which may be out of date now.
+  const [fromServer, setFromServer] = useState(initial.week);
+  const [round, setRound] = useState(0);
+  if (fromServer !== initial.week) {
+    setFromServer(initial.week);
+    setWeeks({ [initial.week.monday]: { data: initial, at: stamp() } });
+    setRound((r) => r + 1);
+  }
+  const current = weeks[wanted];
+  if (current && shownMonday !== wanted) setShownMonday(wanted);
+  const shown = current ?? weeks[shownMonday] ?? { data: initial, at: 0 };
+  const board = useMemo(() => ({ ...shown.data, depot }), [shown.data, depot]);
+
+  // Loads that started before the last refresh are dropped when they arrive.
+  const roundRef = useRef(round);
+  const loading = useRef(new Set<string>());
+  const weeksRef = useRef(weeks);
+  useEffect(() => {
+    roundRef.current = round;
+    weeksRef.current = weeks;
+  }, [round, weeks]);
+
+  useEffect(() => {
+    const load = async (monday: string, mustHave: boolean) => {
+      const key = `${round}|${monday}`;
+      if (loading.current.has(key)) return;
+      loading.current.add(key);
+      try {
+        const res = await fetch(`/planning/week?w=${monday}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const data = (await res.json()) as PlanningData;
+        if (roundRef.current !== round) return;
+        setWeeks((cur) => {
+          const next = { ...cur, [data.week.monday]: { data, at: stamp() } };
+          const keys = Object.keys(next);
+          if (keys.length <= KEEP) return next;
+          // Too many: drop the weeks furthest from this one.
+          const far = keys.sort((a, b) => Math.abs(Date.parse(b) - Date.parse(wanted)) - Math.abs(Date.parse(a) - Date.parse(wanted)));
+          for (const k of far.slice(0, keys.length - KEEP)) delete next[k];
+          return next;
+        });
+      } catch {
+        // The week asked for could not load here: let the server render it.
+        if (mustHave && roundRef.current === round) router.refresh();
+      } finally {
+        loading.current.delete(key);
+      }
+    };
+    const have = weeksRef.current;
+    const mine = have[wanted];
+    if (!mine) void load(wanted, true);
+    else if (stamp() - mine.at > FRESH_MS) void load(wanted, false);
+    for (const step of [7, -7, 14, -14]) {
+      const m = addDays(wanted, step);
+      if (!have[m]) void load(m, false);
+    }
+  }, [wanted, round, router]);
+
+  const pickDepot = (id: string) => {
+    setDepot(id);
+    document.cookie = `${DEPOT_COOKIE}=${encodeURIComponent(id)}; path=/; max-age=31536000; samesite=lax`;
+    const url = new URL(window.location.href);
+    url.searchParams.set("depot", id);
+    window.history.replaceState(null, "", url);
+  };
+  const goTo = (monday: string | null) => window.history.pushState(null, "", monday ? `/planning?week=${monday}` : "/planning");
+
+  return <PlanningBoard data={board} onDepot={pickDepot} onWeek={goTo} switching={!current} target={wanted} notice={notice} />;
+}
+
+/** One week of the board: tiles, the week bar, depots × days, and the dialogs. */
+function PlanningBoard({
+  data: all,
+  notice,
+  onDepot,
+  onWeek: goTo,
+  switching,
+  target,
+}: {
+  /** The week shown, with the depot picked in the switcher. */
+  data: PlanningData;
+  notice?: ReactNode;
+  onDepot: (id: string) => void;
+  /** Another week, or null for this week. */
+  onWeek: (monday: string | null) => void;
+  /** The week asked for is still loading (shown when it was not loaded ahead). */
+  switching: boolean;
+  /** The Monday of the week asked for: the arrows step from it, also while it loads. */
+  target: string;
+}) {
   const t = useT("planning");
   const tc = useT("common");
   const page = useT("pages").app.planning;
   const f = useFormat();
-  const router = useRouter();
-  const { week, canEdit } = all;
-  const [depot, setDepot] = useState(all.depot);
+  const { week, canEdit, depot } = all;
 
   // The board shows the depot picked in the switcher (or all of them). Warnings
   // still see every shift, so a driver planned at another depot is flagged.
@@ -83,15 +188,14 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
   }, [all, depot]);
   const { depots } = data;
 
-  const pickDepot = (id: string) => {
-    setDepot(id);
-    document.cookie = `${DEPOT_COOKIE}=${encodeURIComponent(id)}; path=/; max-age=31536000; samesite=lax`;
-    const url = new URL(window.location.href);
-    url.searchParams.set("depot", id);
-    window.history.replaceState(null, "", url);
-  };
+  const pickDepot = onDepot;
   const [open, setOpen] = useState<Open>(null);
-  const [withUnanswered, setWithUnanswered] = useState(true);
+  // Dialogs belong to the week they were opened in.
+  const [openWeek, setOpenWeek] = useState(week.monday);
+  if (openWeek !== week.monday) {
+    setOpenWeek(week.monday);
+    setOpen(null);
+  }
   const [busy, setBusy] = useState(false);
 
   const days = useMemo(() => dayMap(all.days), [all.days]);
@@ -125,16 +229,6 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
     toast({ text: message });
   };
   const fail = (error: string) => toast({ text: error, tone: "crit" });
-  // Weeks change in a transition: the current week stays on screen (dimmed)
-  // until the next one is ready, the page keeps its scroll, and the weeks
-  // either side are fetched ahead so the arrows answer at once.
-  const [moving, startMove] = useTransition();
-  const goTo = (monday: string | null) => startMove(() => router.push(weekHref(monday), { scroll: false }));
-  useEffect(() => {
-    router.prefetch(weekHref(addDays(week.monday, -7)), { kind: "full" });
-    router.prefetch(weekHref(addDays(week.monday, 7)), { kind: "full" });
-  }, [router, week.monday]);
-
   // ── Drag and drop ──
   const dropDriver = async (driverId: string, depotId: string, day: string) => {
     const driver = look.drivers.get(driverId);
@@ -166,13 +260,6 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
     else fail(res.error);
   };
 
-  const fill = async () => {
-    setBusy(true);
-    const res = await run(() => fillFromUsual(week.monday, withUnanswered, depot === ALL_DEPOTS ? null : [depot]), t.unreachable);
-    setBusy(false);
-    if (!res.ok) return fail(res.error);
-    done(t.fillDialog.done(res.added));
-  };
   const publish = async () => {
     setBusy(true);
     const res = await run(() => publishWeek(week.monday), t.unreachable);
@@ -198,10 +285,7 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
     <>
       <Topbar eyebrow={page.eyebrow} heading={page.heading} />
 
-      <div
-        className="tiles"
-        style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 16, ...(moving ? loadingWeek : shownWeek) }}
-      >
+      <div className="tiles" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 16 }}>
         {tiles.map((tile) => (
           <div
             key={tile.label}
@@ -223,17 +307,20 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button type="button" className="btn2" aria-label={t.prevWeek} onClick={() => goTo(addDays(week.monday, -7))} style={weekBtn}>
+          <button type="button" className="btn2" aria-label={t.prevWeek} onClick={() => goTo(addDays(target, -7))} style={weekBtn}>
             <Icon d="M15 18l-6-6 6-6" />
           </button>
-          <div style={{ padding: "0 10px", color: "var(--text)", ...(moving ? loadingWeek : shownWeek) }}>
-            <div style={{ font: `700 17px ${F.display}` }}>{week.label}</div>
+          <div style={{ padding: "0 10px", color: "var(--text)", position: "relative" }}>
+            <div style={{ font: `700 17px ${F.display}`, display: "flex", alignItems: "center", gap: 8 }}>
+              {week.label}
+              {switching && <span className="spin" role="status" aria-label={t.loadingWeek} style={spinner} />}
+            </div>
             <div style={{ fontSize: 13, color: "var(--muted)" }}>{week.range}</div>
           </div>
-          <button type="button" className="btn2" aria-label={t.nextWeek} onClick={() => goTo(addDays(week.monday, 7))} style={weekBtn}>
+          <button type="button" className="btn2" aria-label={t.nextWeek} onClick={() => goTo(addDays(target, 7))} style={weekBtn}>
             <Icon d="M9 18l6-6-6-6" />
           </button>
-          {!week.days.some((d) => d.iso === week.today) && (
+          {target !== mondayOf(week.today) && (
             <button type="button" className="btn2" onClick={() => goTo(null)} style={{ ...toolBtn, marginLeft: 4 }}>
               {t.thisWeek}
             </button>
@@ -244,11 +331,6 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
           <button type="button" className="btn2" onClick={() => setOpen({ kind: "standard" })} style={toolBtn}>
             {t.standardWeek}
           </button>
-          {canEdit && (
-            <button type="button" className="btn2" onClick={() => setOpen({ kind: "fill" })} style={toolBtn}>
-              {t.fill}
-            </button>
-          )}
           {canEdit && (
             <button type="button" className="btn2" onClick={() => setOpen({ kind: "copy" })} style={toolBtn}>
               {t.copyDay}
@@ -319,11 +401,7 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
           </EmptyState>
         </div>
       ) : (
-        <div
-          className="wrap"
-          aria-busy={moving}
-          style={{ display: "flex", gap: 16, alignItems: "flex-start", ...(moving ? loadingWeek : shownWeek) }}
-        >
+        <div className="wrap" aria-busy={switching} style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <Board
             data={data}
             look={look}
@@ -378,6 +456,8 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
           week={week}
           depots={all.depots}
           depotId={depot === ALL_DEPOTS ? null : depot}
+          days={data.days}
+          shifts={data.shifts}
           onClose={() => setOpen(null)}
           onDone={done}
         />
@@ -394,24 +474,6 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
           onClose={() => setOpen(null)}
         />
       )}
-      <ConfirmDialog
-        open={open?.kind === "fill"}
-        title={t.fillDialog.title}
-        icon={ICONS.planning}
-        confirmLabel={t.fillDialog.confirm}
-        cancelLabel={tc.cancel}
-        confirmDisabled={busy}
-        onConfirm={() => void fill()}
-        onCancel={() => setOpen(null)}
-      >
-        <p style={{ margin: "0 0 12px" }}>{t.fillDialog.body}</p>
-        <Checkbox
-          checked={withUnanswered}
-          onChange={setWithUnanswered}
-          label={t.fillDialog.withUnanswered}
-          hint={t.fillDialog.withUnansweredHint}
-        />
-      </ConfirmDialog>
       <ConfirmDialog
         open={open?.kind === "publish"}
         title={t.publishDialog.title(week.label)}
@@ -470,4 +532,14 @@ const badge: CSSProperties = {
   font: `700 12px ${F.body}`,
   display: "inline-grid",
   placeItems: "center",
+};
+
+/** Small, quiet: only while a week that was not loaded ahead is on its way. */
+const spinner: CSSProperties = {
+  width: 14,
+  height: 14,
+  borderRadius: "50%",
+  border: "2px solid var(--line)",
+  borderTopColor: "var(--text2)",
+  animation: "spin .8s linear infinite",
 };

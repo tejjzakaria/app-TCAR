@@ -35,7 +35,7 @@ export default function PlanningPage({ searchParams }: { searchParams: SearchPar
 async function PlanningLoader({ searchParams }: { searchParams: SearchParams }) {
   const { week, depot } = await searchParams;
   const data = await loadPlanning(typeof week === "string" ? week : null, typeof depot === "string" ? depot : null);
-  return <PlanningView key={data.week.monday} {...data} notice={
+  return <PlanningView {...data} notice={
         <>
           <DriverRequestsSlot />
           <SickReportsSlot />

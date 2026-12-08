@@ -6,17 +6,24 @@
  */
 
 import { useState, type CSSProperties } from "react";
+import { Checkbox, Segmented } from "@/components/Choice";
 import { Select } from "@/components/Select";
+import { addDays } from "@/lib/dates";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { copyDay } from "./actions";
 import { btn1, btn2, label, PlanDialog } from "./Dialog";
 import { run } from "./plan";
-import type { PlanDepot, PlanWeek } from "./types";
+import type { PlanDay, PlanDepot, PlanShift, PlanWeek } from "./types";
 import { depotName } from "./warnings";
 
+/** The most days one copy may go to (the server allows as many). */
+export const MAX_TARGETS = 31;
+const WEEKLY = [2, 3, 4, 6, 8];
+
 /**
- * Days to copy to: the other days of the week (one by one or all at once) and
- * any other day typed in, past days included.
+ * Days to copy to: the other days of the week (one by one or all at once),
+ * quick picks (rest of the week, Monday to Friday, next week, the same
+ * weekday for several weeks) and any other day typed in, past days included.
  */
 export function DayTargets({
   week,
@@ -33,14 +40,27 @@ export function DayTargets({
   const t = useT("planning");
   const f = useFormat();
   const [otherDay, setOtherDay] = useState("");
+  const [weeks, setWeeks] = useState("4");
   const weekDays = week.days.map((w) => w.iso).filter((iso) => iso !== from);
   const wholeWeek = weekDays.every((iso) => targets.includes(iso));
   const toggle = (iso: string) => onChange(targets.includes(iso) ? targets.filter((d) => d !== iso) : [...targets, iso].sort());
+  /** Adds days (never the day copied from); days already picked stay. */
+  const add = (days: string[]) => onChange([...new Set([...targets, ...days.filter((d) => d !== from)])].sort());
   const addOther = () => {
     if (otherDay && otherDay !== from && !targets.includes(otherDay)) toggle(otherDay);
     setOtherDay("");
   };
   const beyondWeek = targets.filter((d) => !week.days.some((w) => w.iso === d));
+  const nextMonday = addDays(week.monday, 7);
+  /** "Monday" / "maandag" */
+  const weekday = f.dayName(new Date(`${from}T12:00:00Z`).getUTCDay());
+
+  const quick: { key: string; label: string; days: string[] }[] = [
+    { key: "rest", label: t.copy.restOfWeek, days: weekDays.filter((d) => d > from) },
+    { key: "workdays", label: t.copy.workdays, days: week.days.slice(0, 5).map((w) => w.iso) },
+    { key: "nextSame", label: t.copy.nextWeekSame(weekday), days: [addDays(from, 7)] },
+    { key: "nextWeek", label: t.copy.wholeNextWeek, days: Array.from({ length: 7 }, (_, i) => addDays(nextMonday, i)) },
+  ];
 
   return (
     <>
@@ -71,6 +91,38 @@ export function DayTargets({
           {wholeWeek ? t.copy.noneOfWeek : t.copy.wholeWeek}
         </button>
       </div>
+
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={{ fontSize: 12, color: "var(--muted)", marginRight: 2 }}>{t.copy.quick}</span>
+        {quick
+          .filter((q) => q.days.some((d) => d !== from))
+          .map((q) => (
+            <button key={q.key} type="button" onClick={() => add(q.days)} style={{ ...chip(false), borderStyle: "dashed" }}>
+              + {q.label}
+            </button>
+          ))}
+      </div>
+
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={{ fontSize: 12, color: "var(--muted)", marginRight: 2 }}>{t.copy.weekly(weekday)}</span>
+        <Select
+          ariaLabel={t.copy.weeklyCount}
+          value={weeks}
+          onChange={setWeeks}
+          options={WEEKLY.map((n) => ({ value: String(n), label: t.copy.weeks(n) }))}
+          height={34}
+          width={130}
+        />
+        <button
+          type="button"
+          className="btn2"
+          onClick={() => add(Array.from({ length: Number(weeks) }, (_, i) => addDays(from, 7 * (i + 1))))}
+          style={{ ...btn2, height: 34, padding: "0 12px" }}
+        >
+          {t.copy.add}
+        </button>
+      </div>
+
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <input
           className="fld"
@@ -94,6 +146,23 @@ export function DayTargets({
             {f.weekdayDay(d)} ×
           </button>
         ))}
+        {targets.length > 1 && (
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            style={{
+              border: 0,
+              background: "none",
+              color: "var(--muted)",
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: "pointer",
+              padding: "0 4px",
+            }}
+          >
+            {t.copy.clear}
+          </button>
+        )}
       </div>
     </>
   );
@@ -103,13 +172,17 @@ export function DayTargets({
 const EVERY = "*";
 
 /**
- * Copies one day of the week to as many other days as picked: drivers needed,
- * times and the planned drivers, for one depot or every depot on the board.
+ * Copies one day of the week to as many other days as picked, for one depot
+ * or every depot on the board. Choose what goes along (drivers needed and
+ * times, the planned drivers, their vans and routes) and whether the drivers
+ * already planned on those days stay or are replaced.
  */
 export function CopyDayDialog({
   week,
   depots,
   depotId,
+  days,
+  shifts,
   onClose,
   onDone,
 }: {
@@ -118,6 +191,9 @@ export function CopyDayDialog({
   depots: PlanDepot[];
   /** The depot shown on the board, or null for all of them. */
   depotId: string | null;
+  /** The board's days and shifts, to show what the day copied from holds. */
+  days: PlanDay[];
+  shifts: PlanShift[];
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
@@ -127,26 +203,50 @@ export function CopyDayDialog({
   const [from, setFrom] = useState(() => (week.days.some((d) => d.iso === week.today) ? week.today : week.monday));
   const [depot, setDepot] = useState(depotId ?? (depots.length === 1 ? depots[0].id : EVERY));
   const [targets, setTargets] = useState<string[]>([]);
+  const [withDays, setWithDays] = useState(true);
+  const [withDrivers, setWithDrivers] = useState(true);
+  const [withVans, setWithVans] = useState(true);
+  const [withRoutes, setWithRoutes] = useState(true);
+  const [mode, setMode] = useState<"add" | "replace">("add");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const ids = depot === EVERY ? depots.map((d) => d.id) : [depot];
+  const onFrom = new Set(ids);
+  const needed = days.filter((d) => d.day === from && onFrom.has(d.depotId)).reduce((n, d) => n + d.needed, 0);
+  const planned = shifts.filter((s) => s.day === from && onFrom.has(s.depotId)).length;
+  const nothing = !withDays && !withDrivers;
+  const tooMany = targets.length > MAX_TARGETS;
+  const blocked = busy || targets.length === 0 || nothing || tooMany;
+
   const copy = async () => {
     if (targets.length === 0) return setError(t.copy.pick);
+    if (nothing) return setError(t.copy.pickWhat);
+    if (tooMany) return setError(t.copy.tooMany(MAX_TARGETS));
     setBusy(true);
-    const ids = depot === EVERY ? depots.map((d) => d.id) : [depot];
-    const res = await run(() => copyDay(from, targets, ids), t.unreachable);
+    const res = await run(
+      () =>
+        copyDay(from, targets, ids, {
+          days: withDays,
+          drivers: withDrivers,
+          vans: withVans,
+          routes: withRoutes,
+          replace: withDrivers && mode === "replace",
+        }),
+      t.unreachable,
+    );
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    onDone(t.copy.done(res.added, res.alreadyPlanned, res.unavailable));
+    onDone(withDrivers ? t.copy.done(res.added, res.alreadyPlanned, res.unavailable, res.replaced) : t.copy.doneDays(targets.length));
   };
 
   return (
     <PlanDialog
       title={t.copy.dialogTitle}
-      subtitle={t.copy.intro}
-      width={520}
+      subtitle={t.copy.introOptions}
+      width={600}
       busy={busy}
-      error={error}
+      error={error ?? (tooMany ? t.copy.tooMany(MAX_TARGETS) : null)}
       onClose={onClose}
       onSubmit={() => void copy()}
       footer={
@@ -154,18 +254,13 @@ export function CopyDayDialog({
           <button type="button" className="btn2" onClick={onClose} disabled={busy} style={btn2}>
             {tc.cancel}
           </button>
-          <button
-            type="submit"
-            className="btn1"
-            disabled={busy || targets.length === 0}
-            style={{ ...btn1, opacity: busy || targets.length === 0 ? 0.6 : 1 }}
-          >
+          <button type="submit" className="btn1" disabled={blocked} style={{ ...btn1, opacity: blocked ? 0.6 : 1 }}>
             {busy ? t.copy.copying : t.copy.button(targets.length)}
           </button>
         </>
       }
     >
-      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 14 }}>
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
           <div style={label}>
             <span>{t.copy.from}</span>
@@ -195,8 +290,44 @@ export function CopyDayDialog({
             </div>
           )}
         </div>
+        <p style={{ margin: "-6px 0 0", fontSize: 13, color: "var(--muted)" }}>{t.copy.holds(f.weekdayDay(from), needed, planned)}</p>
+
+        <div style={{ ...label, gap: 10 }}>
+          <span>{t.copy.what}</span>
+          <Checkbox checked={withDays} onChange={setWithDays} label={t.copy.whatDays} />
+          <Checkbox checked={withDrivers} onChange={setWithDrivers} label={t.copy.whatDrivers(planned)} />
+          {withDrivers && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingLeft: 30 }}>
+              <Checkbox checked={withVans} onChange={setWithVans} label={t.copy.whatVans} hint={t.copy.whatVansHint} />
+              <Checkbox checked={withRoutes} onChange={setWithRoutes} label={t.copy.whatRoutes} />
+            </div>
+          )}
+        </div>
+
+        {withDrivers && (
+          <div style={{ ...label, gap: 8 }}>
+            <span>{t.copy.existing}</span>
+            <Segmented
+              label={t.copy.existing}
+              value={mode}
+              onChange={(v) => setMode(v === "replace" ? "replace" : "add")}
+              options={[
+                { value: "add", label: t.copy.keepExisting },
+                { value: "replace", label: t.copy.replaceExisting },
+              ]}
+              height={38}
+            />
+            <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)", lineHeight: 1.45 }}>
+              {mode === "replace" ? t.copy.replaceHint : t.copy.keepHint}
+            </span>
+          </div>
+        )}
+
         <div style={{ ...label, gap: 8 }}>
-          <span>{t.copy.to}</span>
+          <span>
+            {t.copy.to}
+            {targets.length > 0 && <span style={{ fontWeight: 400, color: "var(--muted)" }}> · {t.copy.picked(targets.length)}</span>}
+          </span>
           <DayTargets
             week={week}
             from={from}
