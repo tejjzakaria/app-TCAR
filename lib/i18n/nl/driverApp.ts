@@ -468,6 +468,8 @@ const nl: typeof en = {
       starting: "Camera wordt gestart…",
       noCamera: "De camera startte niet. Geef deze app toegang tot de camera in de instellingen van je telefoon, of gebruik de camera van je telefoon.",
       phoneCamera: "Camera van je telefoon gebruiken",
+      /** Shown under the frame while the picture lines up with it (the guide turns green). */
+      fits: "Zo is het goed. Houd stil en maak de foto.",
       guide: {
         cardFront: "Voorkant binnen het kader. Alle vier hoeken in beeld, geen schittering.",
         cardBack: "Nu de achterkant. Vul het kader, alle vier hoeken in beeld.",

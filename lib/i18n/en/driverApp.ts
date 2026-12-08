@@ -517,6 +517,8 @@ const en = {
       starting: "Starting the camera…",
       noCamera: "The camera did not start. Allow camera access for this app in your phone's settings, or use the phone's camera.",
       phoneCamera: "Use the phone's camera",
+      /** Shown under the frame while the picture lines up with it (the guide turns green). */
+      fits: "Looks good. Hold still and take the photo.",
       /** Shown under the frame in the camera: how the document should sit. */
       guide: {
         cardFront: "Front side inside the frame. All four corners in view, no glare.",

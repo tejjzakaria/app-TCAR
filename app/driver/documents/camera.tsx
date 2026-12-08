@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useT } from "@/lib/i18n/client";
 import { D, Ic } from "../_ui/icons";
+import { DOC_MARGIN, boxInVideo, docFits, faceFits } from "./fit";
 
 /** How a document photo should look: the frame and the drawing shown over the camera. */
 export type Guide = "cardFront" | "cardBack" | "passport" | "page" | "face";
@@ -23,6 +24,9 @@ export function guideFor(type: string, slot: string): Guide {
   if (type === "Partner badge") return "cardFront";
   return "page";
 }
+
+/** The guide's colour while the picture lines up with it. */
+const FITS = "#4ade80";
 
 /** Width ÷ height of each guide: a bank card (85.6 × 54 mm), a passport page (125 × 88 mm), A4, a face. */
 const RATIO: Record<Guide, number> = { cardFront: 85.6 / 54, cardBack: 85.6 / 54, passport: 125 / 88, page: 210 / 297, face: 3 / 4 };
@@ -116,7 +120,9 @@ export function GuideArt({ guide, style }: { guide: Guide; style?: CSSProperties
  * The photo is taken at upload size (1600 px on the long side, as
  * compressPhoto keeps it) and the camera stops before it is encoded, so a
  * phone never holds a full-size frame, the running camera and the encoding at
- * once. When the camera cannot start (no permission, an old phone) it offers
+ * once. Only what is inside the frame is kept (a document with a little room
+ * around it). While the picture lines up with the guide, the guide turns
+ * green. When the camera cannot start (no permission, an old phone) it offers
  * the phone's own camera instead.
  */
 export function LiveCamera({
@@ -134,9 +140,54 @@ export function LiveCamera({
   const videoRef = useRef<HTMLVideoElement>(null);
   const fallback = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"starting" | "on" | "off">("starting");
   const [taking, setTaking] = useState(false);
   const face = guide === "face";
+  const [fits, setFits] = useState(false);
+
+  // A few times a second, a small copy of the frame decides whether it lines
+  // up. Two checks in a row either way, so the colour does not flicker.
+  useEffect(() => {
+    if (state !== "on") return;
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    let streak = 0;
+    let shown = false;
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      const el = frameRef.current;
+      if (!video || !el || video.readyState < 2) return;
+      const box = boxInVideo(video, el, face, face ? 0 : DOC_MARGIN);
+      if (!box) return;
+      const w = face ? 72 : 120;
+      const h = Math.max(8, Math.round((w * box.h) / box.w));
+      canvas.width = w;
+      canvas.height = h;
+      ctx.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, w, h);
+      const px = ctx.getImageData(0, 0, w, h).data;
+      let ok: boolean;
+      if (face) ok = faceFits(px, w, h);
+      else {
+        const gray = new Uint8ClampedArray(w * h);
+        for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+        ok = docFits(gray, w, h);
+      }
+      streak = ok === shown ? 0 : streak + 1;
+      if (streak >= 2) {
+        shown = ok;
+        streak = 0;
+        setFits(ok);
+      }
+    }, 250);
+    return () => {
+      window.clearInterval(timer);
+      canvas.width = 0;
+      canvas.height = 0;
+      setFits(false);
+    };
+  }, [state, face]);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -172,11 +223,18 @@ export function LiveCamera({
     const video = videoRef.current;
     if (!video || state !== "on" || taking || video.readyState < 2 || !video.videoWidth) return;
     setTaking(true);
-    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+    // Only the frame: the face exactly, a document with a little room so no edge is cut off.
+    const box = (frameRef.current && boxInVideo(video, frameRef.current, face, face ? 0 : 0.04)) || {
+      x: 0,
+      y: 0,
+      w: video.videoWidth,
+      h: video.videoHeight,
+    };
+    const scale = Math.min(1, 1600 / Math.max(box.w, box.h));
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.width = Math.round(box.w * scale);
+    canvas.height = Math.round(box.h * scale);
+    canvas.getContext("2d")!.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, canvas.width, canvas.height);
     streamRef.current?.getTracks().forEach((tr) => tr.stop());
     streamRef.current = null;
     video.srcObject = null;
@@ -232,8 +290,11 @@ export function LiveCamera({
       </header>
 
       <div className="drv-cam-mid">
-        <div style={{ ...frame, boxShadow: state === "off" ? "none" : "0 0 0 100vmax rgba(0,0,0,.55)" }}>
-          {!face && (["tl", "tr", "bl", "br"] as const).map((c) => <span key={c} aria-hidden="true" className={`drv-cam-corner ${c}`} />)}
+        <div ref={frameRef} style={{ ...frame, boxShadow: state === "off" ? "none" : "0 0 0 100vmax rgba(0,0,0,.55)" }}>
+          {!face &&
+            (["tl", "tr", "bl", "br"] as const).map((c) => (
+              <span key={c} aria-hidden="true" className={`drv-cam-corner ${c}`} style={fits ? { borderColor: FITS } : undefined} />
+            ))}
           <GuideArt
             guide={guide}
             style={{
@@ -241,13 +302,26 @@ export function LiveCamera({
               inset: face ? "6% 4% 0" : "5%",
               width: face ? "92%" : "90%",
               height: face ? "94%" : "90%",
-              color: "#fff",
-              opacity: state === "off" ? 0.9 : 0.6,
+              color: fits ? FITS : "#fff",
+              opacity: state === "off" ? 0.9 : fits ? 1 : 0.6,
+              transition: "color 200ms ease, opacity 200ms ease",
             }}
           />
         </div>
-        <p role="status" style={{ margin: 0, maxWidth: 340, textAlign: "center", fontSize: 14, lineHeight: 1.45, fontWeight: 600 }}>
-          {state === "starting" ? t.starting : state === "off" ? t.noCamera : t.guide[guide]}
+        <p
+          role="status"
+          style={{
+            color: fits ? FITS : undefined,
+            transition: "color 200ms ease",
+            margin: 0,
+            maxWidth: 340,
+            textAlign: "center",
+            fontSize: 14,
+            lineHeight: 1.45,
+            fontWeight: 600,
+          }}
+        >
+          {state === "starting" ? t.starting : state === "off" ? t.noCamera : fits ? t.fits : t.guide[guide]}
         </p>
       </div>
 

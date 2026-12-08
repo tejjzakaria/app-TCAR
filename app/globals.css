@@ -1908,6 +1908,7 @@ article[data-sel] {
   width: 28px;
   height: 28px;
   border: 0 solid #d4f25a;
+  transition: border-color 200ms ease;
 }
 .drv-cam-corner.tl {
   top: -3px;
