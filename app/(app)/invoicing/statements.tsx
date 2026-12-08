@@ -101,6 +101,8 @@ export type StatementDetail = {
   imported: string;
   /** Drivers whose work and pay on this statement were marked checked. */
   checked: string[];
+  /** What comes off each driver's pay, once for the whole statement (van rent, fuel, fines…), as on their check. */
+  deductions: Record<string, number>;
   routes: StatementRoute[];
 };
 /** A driver to assign to a route; partnerIds lists every partner they are placed with. */
@@ -771,7 +773,14 @@ function StatementReview({
     startOpen(() => router.push(`/invoicing?statement=${s.id}&driver=${driverId}`, { scroll: false }));
   const driverIds = [...new Set(s.routes.flatMap((r) => r.drivers))];
   const checkedCount = driverIds.filter((id) => s.checked.includes(id)).length;
-  const driverPay = s.routes.reduce((t, r) => t + (r.pay ?? 0), 0);
+  // Each driver's deductions come off once, on their first route, as on their check.
+  const offOn = new Map<string, number>();
+  for (const id of driverIds) {
+    const first = s.routes.find((r) => r.drivers.includes(id));
+    if (first) offOn.set(first.id, (offOn.get(first.id) ?? 0) + (s.deductions[id] ?? 0));
+  }
+  const toPay =
+    Math.round((s.routes.reduce((t, r) => t + (r.pay ?? 0), 0) - driverIds.reduce((t, id) => t + (s.deductions[id] ?? 0), 0)) * 100) / 100;
 
   function remove() {
     setConfirmDelete(false);
@@ -855,7 +864,7 @@ function StatementReview({
     },
     {
       key: "pay",
-      value: money(driverPay),
+      value: money(toPay),
       label: t.driverPayTile,
       badge: driverIds.length ? (
         <Chip tone={checkedCount === driverIds.length ? "ok" : "plain"}>{t.checkedOf(checkedCount, driverIds.length)}</Chip>
@@ -1147,7 +1156,17 @@ function StatementReview({
                             {t.noRates}
                           </Chip>
                         ) : (
-                          money(r.pay)
+                          <>
+                            {money(Math.round((r.pay - (offOn.get(r.id) ?? 0)) * 100) / 100)}
+                            {!!offOn.get(r.id) && (
+                              <span
+                                title={t.offTitle}
+                                style={{ display: "block", fontSize: 12, fontWeight: 400, color: "var(--muted)", whiteSpace: "nowrap" }}
+                              >
+                                {t.payLessOff(money(r.pay), money(offOn.get(r.id)!))}
+                              </span>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className="mt-act" style={{ ...td, padding: "10px 16px 10px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
@@ -1222,7 +1241,7 @@ function StatementReview({
                   {t.assigned(assigned, rows.length)}
                 </td>
                 <td data-label={t.colDriverPay} style={{ ...td, ...num, padding: "14px 8px" }}>
-                  {money(driverPay)}
+                  {money(toPay)}
                 </td>
                 <td className="mt-hide" />
               </tr>

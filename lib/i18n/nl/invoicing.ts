@@ -89,12 +89,15 @@ const nl: typeof en = {
     toSet: (n) => `${n} nog in te vullen`,
     checkThis: "Controleer dit.",
     payFromRates:
-      "Stel in wie elke route reed: het loon is een deel van elke regel van de route: aantal × het tarief van de chauffeur voor die regel, of het standaardtarief van de partner als de chauffeur er geen heeft. Open Details bekijken om het werk en loon van een chauffeur te controleren.",
+      "Stel in wie elke route reed: het loon is een deel van elke regel van de route: aantal × het tarief van de chauffeur voor die regel, of het standaardtarief van de partner als de chauffeur er geen heeft. Inhoudingen (huur bus, brandstof, boetes…) gaan er één keer per chauffeur af, op hun eerste route. Open Details bekijken om het werk en loon van een chauffeur te controleren.",
     unitsAndDrivers: (units) => `${capFirst(units)} en chauffeurs`,
     saveDrivers: "Chauffeurs opslaan",
-    colDriverPay: "Chauffeursloon",
+    colDriverPay: "Te betalen excl. btw",
     colActions: "Acties",
-    driverPayTile: "Chauffeursloon, vóór inhoudingen",
+    driverPayTile: "Te betalen aan chauffeurs, na inhoudingen",
+    payLessOff: (pay, off) => `${pay} − ${off}`,
+    offTitle:
+      "Chauffeursloon min inhoudingen (huur bus, brandstof, boetes…). Die gaan er één keer per chauffeur af, op hun eerste route op dit overzicht.",
     checkedOf: (n, of) => `${n}/${of} gecontroleerd`,
     noRates: "Geen tarieven",
     noRatesTitle:

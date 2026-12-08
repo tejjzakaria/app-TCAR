@@ -88,12 +88,15 @@ const en = {
     toSet: (n: number) => `${n} to set`,
     checkThis: "Check this.",
     payFromRates:
-      "Set who drove each route: their pay is a cut of each line on the route: quantity × the driver's rate for that line, or the partner's standard rate when the driver has none. Open View details to check a driver's work and pay.",
+      "Set who drove each route: their pay is a cut of each line on the route: quantity × the driver's rate for that line, or the partner's standard rate when the driver has none. Deductions (van rent, fuel, fines…) come off once per driver, on their first route. Open View details to check a driver's work and pay.",
     unitsAndDrivers: (units: string) => `${capFirst(units)} and drivers`,
     saveDrivers: "Save drivers",
-    colDriverPay: "Driver pay",
+    colDriverPay: "To pay excl. VAT",
     colActions: "Actions",
-    driverPayTile: "Driver pay, before deductions",
+    driverPayTile: "To pay drivers, after deductions",
+    payLessOff: (pay: string, off: string) => `${pay} − ${off}`,
+    offTitle:
+      "Driver pay minus deductions (van rent, fuel, fines…). They come off once per driver, on their first route on this statement.",
     checkedOf: (n: number, of: number) => `${n}/${of} checked`,
     noRates: "No rates",
     noRatesTitle: "No line on this route has a rate for this driver. Add them in View details, or set standard rates on the Partners page.",

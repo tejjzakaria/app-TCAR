@@ -166,7 +166,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
       const enteredBy = new Map(
         entered.error ? [] : (entered.data ?? []).map((x) => [x.id as string, x.entered as Record<string, unknown> | null]),
       );
-      const { pay, checked } = await statementPays(
+      const { pay, off, checked } = await statementPays(
         supabase,
         data,
         routes.map((r) => ({ ...r, entered: enteredBy.get(r.id) ?? null })),
@@ -190,6 +190,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         fileName: data.file_name,
         imported: f.date((data.created_at as string).slice(0, 10)),
         checked: [...checked],
+        deductions: Object.fromEntries(off),
         routes: routes.map((r) => ({
           id: r.id,
           code: r.code,

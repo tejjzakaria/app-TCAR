@@ -232,6 +232,86 @@ function periodLabel(f: Formatters, start: string, end: string) {
   return start.slice(0, 4) === end.slice(0, 4) ? `${f.dayMonth(start)} – ${f.date(end)}` : `${f.date(start)} – ${f.date(end)}`;
 }
 
+export type AutoOff = {
+  van_rent: number;
+  fuel: number;
+  fines: number;
+  van: string | null;
+  fillUps: number;
+  charges: number;
+};
+
+/**
+ * What comes off each driver's pay on a statement unless something else is
+ * entered on their check: the rent of the van they had in the period, their
+ * fuel when they pay their own, and the fines set to come off that month.
+ */
+export async function autoDeductions(
+  supabase: SupabaseClient,
+  driverIds: string[],
+  period: { start: string; end: string; monthStart: string },
+): Promise<Map<string, AutoOff>> {
+  const out = new Map<string, AutoOff>(driverIds.map((id) => [id, { van_rent: 0, fuel: 0, fines: 0, van: null, fillUps: 0, charges: 0 }]));
+  if (!driverIds.length) return out;
+  const { start, end, monthStart } = period;
+  const [businessRes, vanRes, fuelRes, finesRes] = await Promise.all([
+    supabase.from("driver_business").select("driver_id, pays_own_fuel").in("driver_id", driverIds),
+    supabase
+      .from("vehicle_assignments")
+      .select("driver_id, starts_on, vehicle:vehicles(plate, driver_rent_per_month)")
+      .in("driver_id", driverIds)
+      .lte("starts_on", end)
+      .or(`ends_on.is.null,ends_on.gte.${start}`)
+      .order("starts_on", { ascending: false }),
+    supabase
+      .from("fuel_transactions")
+      .select("driver_id, amount_excl")
+      .in("driver_id", driverIds)
+      .gte("occurred_on", start)
+      .lte("occurred_on", end),
+    supabase
+      .from("driver_charge_payments")
+      .select("amount, charge:driver_charges!inner(driver_id)")
+      .eq("pay_month", monthStart)
+      .in("charge.driver_id", driverIds),
+  ]);
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  // Without a business record a driver pays their own fuel.
+  const ownFuel = new Map(
+    (businessRes.error ? [] : ((businessRes.data ?? []) as { driver_id: string; pays_own_fuel: boolean }[])).map((b) => [
+      b.driver_id,
+      b.pays_own_fuel,
+    ]),
+  );
+  // The latest van each driver had in the period.
+  type VanRow = { driver_id: string; vehicle: { plate: string; driver_rent_per_month: unknown } | null };
+  for (const v of vanRes.error ? [] : ((vanRes.data ?? []) as unknown as VanRow[])) {
+    const o = out.get(v.driver_id);
+    if (!o || o.van !== null || !v.vehicle) continue;
+    o.van = v.vehicle.plate;
+    o.van_rent = num(v.vehicle.driver_rent_per_month) ?? 0;
+  }
+  for (const f of fuelRes.error ? [] : ((fuelRes.data ?? []) as { driver_id: string; amount_excl: unknown }[])) {
+    const o = out.get(f.driver_id);
+    if (!o || ownFuel.get(f.driver_id) === false) continue;
+    o.fuel += Number(f.amount_excl);
+    o.fillUps += 1;
+  }
+  type ChargeRow = { amount: unknown; charge: { driver_id: string } | { driver_id: string }[] | null };
+  for (const c of finesRes.error ? [] : ((finesRes.data ?? []) as unknown as ChargeRow[])) {
+    const charge = Array.isArray(c.charge) ? c.charge[0] : c.charge;
+    const o = charge ? out.get(charge.driver_id) : undefined;
+    if (!o) continue;
+    o.fines += Number(c.amount);
+    o.charges += 1;
+  }
+  for (const o of out.values()) {
+    o.fuel = round2(o.fuel);
+    o.fines = round2(o.fines);
+  }
+  return out;
+}
+
 /** One driver's work and pay on one statement; null when the driver drove none of its routes. */
 export async function loadDriverCheck(statementId: string, driverId: string): Promise<DriverCheckData | null> {
   if (!UUID.test(statementId) || !UUID.test(driverId)) return null;
@@ -256,24 +336,11 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
   const exported = linesOf(mine).includes(PAYABLE_LINE);
   const lines = exported ? [...linesOf(mine), HOURS_LINE] : linesOf(mine);
   const myDays = new Set(mine.flatMap((r) => r.lines.map((l) => l.line_date).filter((d): d is string => !!d)));
-  const [driversRes, rateRes, savedRes, vanRes, fuelRes, finesRes, clientsRes, methodRes, hoursRes] = await Promise.all([
+  const [driversRes, rateRes, savedRes, autoRes, clientsRes, methodRes, hoursRes] = await Promise.all([
     supabase.from("drivers").select("id, full_name, engagement, business:driver_business(company_name, pays_own_fuel)").in("id", order),
     lineRatesFor(supabase, data.partner_id, [driverId], lines, end),
     supabase.from("partner_statement_drivers").select("*").eq("statement_id", statementId).eq("driver_id", driverId).maybeSingle(),
-    supabase
-      .from("vehicle_assignments")
-      .select("starts_on, vehicle:vehicles(plate, driver_rent_per_month)")
-      .eq("driver_id", driverId)
-      .lte("starts_on", end)
-      .or(`ends_on.is.null,ends_on.gte.${start}`)
-      .order("starts_on", { ascending: false })
-      .limit(1),
-    supabase.from("fuel_transactions").select("amount_excl").eq("driver_id", driverId).gte("occurred_on", start).lte("occurred_on", end),
-    supabase
-      .from("driver_charge_payments")
-      .select("amount, charge:driver_charges!inner(driver_id)")
-      .eq("pay_month", monthStart)
-      .eq("charge.driver_id", driverId),
+    autoDeductions(supabase, [driverId], { start, end, monthStart }),
     data.partner_id
       ? supabase.from("driver_months").select("client").eq("partner_id", data.partner_id).not("client", "is", null).limit(2000)
       : Promise.resolve({ data: [], error: null }),
@@ -297,13 +364,7 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
   if (savedRes.error && !missing(savedRes.error.code)) throw new Error(savedRes.error.message);
   const s = (savedOk ? savedRes.data : null) as Record<string, unknown> | null;
 
-  const van = vanRes.error
-    ? null
-    : ((vanRes.data?.[0]?.vehicle ?? null) as unknown as { plate: string; driver_rent_per_month: unknown } | null);
-  const paysOwnFuel = business?.pays_own_fuel ?? true;
-  const fills = fuelRes.error ? [] : (fuelRes.data ?? []);
-  const charges = finesRes.error ? [] : (finesRes.data ?? []);
-  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const auto = autoRes.get(driverId)!;
 
   const at = order.indexOf(driverId);
   const named = (id: string | undefined) => (id ? { id, name: drivers.get(id)?.full_name ?? "—" } : null);
@@ -352,16 +413,7 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
       ...savedOff,
       clientName: typeof s?.client_name === "string" ? s.client_name : null,
     },
-    auto: {
-      van_rent: van ? (num(van.driver_rent_per_month) ?? 0) : 0,
-      fuel: paysOwnFuel ? round2(fills.reduce((t, x) => t + Number(x.amount_excl), 0)) : 0,
-      fines: round2(charges.reduce((t, x) => t + Number(x.amount), 0)),
-      advance: 0,
-      other_costs: 0,
-      van: van?.plate ?? null,
-      fillUps: paysOwnFuel ? fills.length : 0,
-      charges: charges.length,
-    },
+    auto: { ...auto, advance: 0, other_costs: 0 },
     clientOptions,
     hourly:
       exported && hoursRes
@@ -387,19 +439,16 @@ export async function loadDriverCheck(statementId: string, driverId: string): Pr
   };
 }
 
-/** The statement's driver rows: checked and, once the database has them, entered hours. */
-async function readDrivers(supabase: SupabaseClient, statementId: string, hours: boolean) {
-  if (hours) {
-    const res = await supabase.from("partner_statement_drivers").select("driver_id, checked_at, hours").eq("statement_id", statementId);
-    if (!res.error || !missing(res.error.code)) return res;
-  }
-  return supabase.from("partner_statement_drivers").select("driver_id, checked_at").eq("statement_id", statementId);
+/** The statement's driver rows: checked, and what was entered on each check (hours, deductions) once the database has those. */
+function readDrivers(supabase: SupabaseClient, statementId: string) {
+  return supabase.from("partner_statement_drivers").select("*").eq("statement_id", statementId);
 }
 
 /**
  * For the statement's table: what each route earns its driver (each line's
  * count × the driver's rate for it, before anything comes off), null where no
- * line has a rate, and which drivers were checked.
+ * line has a rate; what comes off each driver's pay once, as on their check;
+ * and which drivers were checked.
  */
 export async function statementPays(
   supabase: SupabaseClient,
@@ -412,20 +461,34 @@ export async function statementPays(
     created_at: string;
   },
   routes: RouteRow[],
-): Promise<{ pay: Map<string, number | null>; checked: Set<string> }> {
+): Promise<{ pay: Map<string, number | null>; off: Map<string, number>; checked: Set<string> }> {
   const ids = driversInOrder(routes);
-  const { end } = periodOf(statement);
+  const period = periodOf(statement);
+  const { end } = period;
   const exported = linesOf(routes).includes(PAYABLE_LINE);
   // Each driver's days on the statement, for their hours when they are paid per hour.
   const daysOf = new Map<string, Set<string>>(ids.map((id) => [id, new Set()]));
   if (exported)
     for (const r of routes) for (const [id, lines] of partsOf(r)) for (const l of lines) if (l.line_date) daysOf.get(id)!.add(l.line_date);
-  const [rateRes, checkedRes, methodRes, hoursRes] = await Promise.all([
+  const [rateRes, checkedRes, methodRes, hoursRes, autoRes] = await Promise.all([
     lineRatesFor(supabase, statement.partner_id, ids, exported ? [...linesOf(routes), HOURS_LINE] : linesOf(routes), end),
-    ids.length ? readDrivers(supabase, statement.id, exported) : Promise.resolve({ data: [], error: null }),
+    ids.length ? readDrivers(supabase, statement.id) : Promise.resolve({ data: [], error: null }),
     exported ? payMethodsFor(supabase, statement.partner_id, ids, end) : Promise.resolve(null),
     exported ? hoursOnDays(supabase, statement.partner_id, daysOf) : Promise.resolve(null),
+    autoDeductions(supabase, ids, period),
   ]);
+  const saved = new Map(
+    (checkedRes.error ? [] : ((checkedRes.data ?? []) as Record<string, unknown>[])).map((x) => [x.driver_id as string, x]),
+  );
+  // Each driver's deductions as their check shows them: what was entered, else the automatic amount.
+  const off = new Map(
+    ids.map((id) => {
+      const row = saved.get(id);
+      const auto = { ...autoRes.get(id)!, advance: 0, other_costs: 0 };
+      const total = OFF.reduce((t, k) => t + (row && row[k] !== null && row[k] !== undefined ? Number(row[k]) : auto[k]), 0);
+      return [id, Math.round(total * 100) / 100] as const;
+    }),
+  );
   const savedHours = new Map(
     (checkedRes.error ? [] : ((checkedRes.data ?? []) as { driver_id: string; hours?: unknown }[]))
       .filter((x) => x.hours !== null && x.hours !== undefined)
@@ -468,5 +531,5 @@ export async function statementPays(
       ? []
       : ((checkedRes.data ?? []) as { driver_id: string; checked_at: string | null }[]).filter((x) => x.checked_at).map((x) => x.driver_id),
   );
-  return { pay, checked };
+  return { pay, off, checked };
 }
