@@ -92,7 +92,6 @@ const en = {
     reasonHint: "The driver sees this in the app.",
     reasonPh: "e.g. the photo is blurry",
     replaces: "Accepting replaces the document on file. Check the last 4 digits on the driver's page afterwards.",
-    needExpiry: "Fill in the date it is valid until.",
     beforeIssue: "Valid until is before the issue date.",
     needReason: "Say why you send it back: the driver sees it.",
     alreadyReviewed: "Someone has already reviewed this one.",

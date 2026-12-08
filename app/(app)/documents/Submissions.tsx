@@ -145,7 +145,6 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = docLabel(s.type, s.partner ? { name: s.partner } : null, t.badge);
-  const needsExpiry = s.type !== "BSN registration" && s.type !== "VOG certificate" && s.type !== "Selfie";
   const reviewed = s.status !== "pending";
 
   useEffect(() => {
@@ -160,10 +159,6 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
   }, [s.id]);
 
   async function decide(accept: boolean) {
-    if (accept && needsExpiry && !expiresOn) {
-      setError(ts.needExpiry);
-      return;
-    }
     if (accept && expiresOn && issuedOn && expiresOn < issuedOn) {
       setError(ts.beforeIssue);
       return;
@@ -238,7 +233,7 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
             <Field label={ts.issuedOn}>
               <DateField value={issuedOn} onChange={setIssuedOn} ariaLabel={ts.issuedOn} disabled={busy} />
             </Field>
-            <Field label={needsExpiry ? ts.expiresOn : ts.expiresOnOptional}>
+            <Field label={ts.expiresOnOptional}>
               <DateField value={expiresOn} onChange={setExpiresOn} ariaLabel={ts.expiresOn} disabled={busy} />
             </Field>
             <Field label={ts.reason} hint={ts.reasonHint}>

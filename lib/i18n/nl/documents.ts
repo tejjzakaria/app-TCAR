@@ -87,7 +87,6 @@ const nl: typeof en = {
     reasonHint: "De chauffeur ziet dit in de app.",
     reasonPh: "bijv. de foto is onscherp",
     replaces: "Goedkeuren vervangt het document in het dossier. Controleer daarna de laatste 4 cijfers op de pagina van de chauffeur.",
-    needExpiry: "Vul de datum in tot wanneer hij geldig is.",
     beforeIssue: "Geldig tot ligt voor de afgiftedatum.",
     needReason: "Zeg waarom je hem terugstuurt: de chauffeur ziet het.",
     alreadyReviewed: "Iemand heeft deze al gecontroleerd.",
