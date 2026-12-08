@@ -152,6 +152,10 @@ const nl: typeof en = {
     confirmed: "Toerekening bevestigd",
     toCheck: "Controleer wie die dag reed",
     allDeductions: "Alle inhoudingen",
+    openFile: "Boete openen (pdf)",
+    disputedOn: (date: string) => `De chauffeur heeft dit betwist op ${date}`,
+    disputeHow: "Zet de status op Kwijtgescholden om hem te laten vallen, of terug op Open om door te gaan met inhouden.",
+    fileFailed: "Het bestand van de boete kon niet worden geopend.",
   },
   manage: {
     add: "Toevoegen",

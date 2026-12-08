@@ -42,6 +42,8 @@ const en = {
   leaveKind: { Holiday: "Holiday", ATV: "ATV", Unpaid: "Unpaid" } as Record<string, string>,
   /** "Swap: Ahmed El Idrissi → Sara Bakker" */
   swapAsk: (from: string, to: string) => `Swap: ${from} → ${to}`,
+  /** "Ahmed El Idrissi disputes a fine of € 104,00" */
+  fineDispute: (driver: string, amount: string) => `${driver} disputes a fine of ${amount}`,
   docSent: (type: string) => `${type} sent for review`,
   docSentBody: (driver: string) => `${driver} photographed it in the driver app`,
   /** "New damage on V-482-TK" */

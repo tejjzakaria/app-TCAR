@@ -5,6 +5,7 @@
  */
 
 import "server-only";
+import { selfieFile } from "@/components/DriverPhoto";
 import { notFound } from "next/navigation";
 import { addDays, todayIso } from "@/lib/dates";
 import { docLabel, docOrder } from "@/lib/documents";
@@ -45,7 +46,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
   const PROFILE_SELECT =
     "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, available_days, " +
     "placements(id, depot_id, contract_type, starts_on, ends_on, route, partner_ref, depot:depots(city, partner:partners(id, name))), " +
-    "docs:driver_documents(id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, partner:partners(name)), " +
+    "docs:driver_documents(id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, file_path, partner:partners(name)), " +
     "flags:driver_flags(id, kind, source, message, resolved_at, created_at), " +
     "ids:driver_external_ids(id, system, external_id), " +
     "items:driver_items(id, item, size, quantity, issued_on, returned_on, deposit, charged, notes)";
@@ -96,9 +97,15 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, payments:driver_charge_payments(amount), vehicle:vehicles(id, plate)";
   const readCharges = (select: string) =>
     supabase.from("driver_charges").select(select).eq("driver_id", id).order("occurred_on", { ascending: false, nullsFirst: false });
-  // Without the pay-by date while the database has none yet (migration 20261208220000 not applied).
+  // Without the driver's dispute, then without the fine's file and time, then without the pay-by date,
+  // while the database has none yet (migrations 20261209040000, 20261209020000 and 20261208220000).
   const chargesQ = see.charges
-    ? readCharges(`${CHARGE_SELECT}, due_on`).then((res) => (res.error && /due_on/.test(res.error.message) ? readCharges(CHARGE_SELECT) : res))
+    ? readCharges(`${CHARGE_SELECT}, due_on, file_path, occurred_at, disputed_at, dispute_reason`)
+        .then((res) =>
+          res.error && /disputed_at|dispute_reason/.test(res.error.message) ? readCharges(`${CHARGE_SELECT}, due_on, file_path, occurred_at`) : res,
+        )
+        .then((res) => (res.error && /file_path|occurred_at/.test(res.error.message) ? readCharges(`${CHARGE_SELECT}, due_on`) : res))
+        .then((res) => (res.error && /due_on/.test(res.error.message) ? readCharges(CHARGE_SELECT) : res))
     : null;
   const leaveQ = see.leave
     ? supabase
@@ -203,6 +210,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     issued_on: string | null;
     expires_on: string | null;
     uploaded: boolean;
+    file_path: string | null;
     partner: One<{ name: string }>;
   };
   type FlagRow = DriverFlag & { resolved_at: string | null; created_at: string };
@@ -361,6 +369,10 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
       recorded_on: string | null;
       settled_on: string | null;
       due_on?: string | null;
+      file_path?: string | null;
+      occurred_at?: string | null;
+      disputed_at?: string | null;
+      dispute_reason?: string | null;
       payments: { amount: number }[];
       vehicle: One<{ id: string; plate: string }>;
     };
@@ -418,6 +430,9 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         recordedOn: c.recorded_on,
         settledOn: c.settled_on,
         dueOn: c.due_on ?? null,
+        occurredAt: c.occurred_at ? c.occurred_at.slice(0, 5) : null,
+        hasFile: !!c.file_path,
+        dispute: c.disputed_at ? { at: c.disputed_at, reason: c.dispute_reason ?? "" } : null,
         van: vanOnDay.get(c.id) ?? null,
         raw: pickRaw(c, [
           "kind",
@@ -673,6 +688,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
   const profile: Profile = {
     id: r.id as string,
     name: r.full_name as string,
+    photo: selfieFile((r.docs ?? []) as DocRow[]),
     phone: (r.phone as string | null) ?? null,
     email: (r.email as string | null) ?? null,
     status: r.status as Profile["status"],

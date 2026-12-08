@@ -4,11 +4,12 @@
  * Phone: +31682057991
  */
 
+import { parseNum } from "@/lib/dates";
 import { storedDocType } from "@/lib/documents";
 import type { Formatters } from "@/lib/i18n/format";
 import type { Messages } from "@/lib/i18n/messages";
 import { fold } from "@/lib/search";
-import { ID_KINDS, type DocChanges, type DriverDocContext, type FoundDocument } from "@/lib/upload-documents";
+import { ID_KINDS, normPlate, type DocChanges, type DriverDocContext, type FoundDocument, type FoundFine } from "@/lib/upload-documents";
 
 /** One document card in the Upload document dialog. */
 export type Card = FoundDocument & {
@@ -160,3 +161,38 @@ export function readyToSave(card: Card, ctx: DriverDocContext | undefined): bool
   if (card.issuedOn && card.expiresOn && card.expiresOn < card.issuedOn) return false;
   return !existingDoc(card, ctx) || card.replace !== null;
 }
+
+// ── Traffic fines ───────────────────────────────────────────────────────────
+
+/** One fine card in the Upload document dialog. */
+export type FineItem = FoundFine & {
+  status: "open" | "saving" | "saved" | "skipped";
+  error: string | null;
+  savedTo: string | null;
+  warnings: string[];
+  /** The plate, day and time the van and candidates were last looked up for. */
+  lookedUp: string;
+  looking: boolean;
+  /** The office picked the driver: a new lookup does not change it. */
+  byHand: boolean;
+};
+
+/** What a lookup depends on. */
+export const fineLookupKey = (f: Pick<FoundFine, "plate" | "occurredOn" | "occurredAt">) =>
+  [normPlate(f.plate), f.occurredOn, f.occurredAt].join("|");
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Why the fine cannot be recorded yet; null when it can. */
+export function fineMissing(f: FineItem, canSave: boolean): keyof Messages<"upload">["fineMissing"] | null {
+  if (!canSave) return "notAllowed";
+  if (!f.driverId) return "driver";
+  if (!f.occurredOn) return "date";
+  if (f.occurredAt && !TIME.test(f.occurredAt)) return "time";
+  const amount = parseNum(f.amount);
+  if (amount === null || amount <= 0) return "amount";
+  if (f.looking) return "looking";
+  return null;
+}
+
+export const fineReady = (f: FineItem, canSave: boolean) => f.status === "open" && fineMissing(f, canSave) === null;

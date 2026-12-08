@@ -7,7 +7,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment, Suspense, type CSSProperties } from "react";
-import { addDays, initials } from "@/lib/dates";
+import { addDays } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { loadDriverToday, loadDriverWeek, requireDriver, type DriverShift, type DriverTodayShift } from "@/lib/supabase/driver";
@@ -23,7 +23,7 @@ import { NotifyCard } from "./_ui/notify-card";
 import { SwapAsks } from "./_ui/swap-ask";
 import { nlHour, place } from "./_ui/shift";
 import { DriverSkeleton } from "./_ui/skeleton";
-import { avatar, badge, card, h2, kicker, muted, smallKicker, tile, tileLabel, tileValue } from "./_ui/styles";
+import { badge, card, h2, kicker, muted, smallKicker, tile, tileLabel, tileValue } from "./_ui/styles";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("driverApp")).today.pageTitle };
@@ -67,14 +67,9 @@ async function Today() {
 
   return (
     <main className="drv-main">
-      <header style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <span aria-hidden="true" style={avatar(46)}>
-          {initials(me.fullName) || "TC"}
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={smallKicker}>{`${f.weekday(today)} ${f.dayMonth(today)}`.toUpperCase()}</div>
-          <h1 style={{ margin: "3px 0 0", font: `700 21px ${F.display}`, letterSpacing: "-.02em" }}>{t.greeting(me.firstName, nlHour())}</h1>
-        </div>
+      <header style={{ minHeight: 44, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+        <div style={smallKicker}>{`${f.weekday(today)} ${f.dayMonth(today)}`.toUpperCase()}</div>
+        <h1 style={{ margin: "3px 0 0", font: `700 21px ${F.display}`, letterSpacing: "-.02em" }}>{t.greeting(me.firstName, nlHour())}</h1>
       </header>
 
       <InstallCard />

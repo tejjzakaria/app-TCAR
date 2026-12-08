@@ -42,7 +42,7 @@ const en = {
   addDriver: "Add driver",
   addDriverHint: "Fill in by hand or from a licence or ID",
   uploadDocument: "Upload document",
-  uploadDocumentHint: "Scans of one or several drivers, matched for you",
+  uploadDocumentHint: "Driver scans or a traffic fine, matched for you",
   // Profile menu
   account: "Account",
   accountOf: (name: string) => `Account: ${name}`,
@@ -75,7 +75,7 @@ const en = {
   markUnreadOf: (title: string) => `Mark as unread: ${title}`,
   cantSaveRead: "Read and unread can’t be saved yet.",
   updatesEvery: "Updates every two minutes.",
-  kinds: { doc: "Documents", application: "Applications", shift: "Shifts", invoice: "Invoices", flags: "Review flags", sick: "Sick", docSent: "Sent by driver", vanCheck: "Van checks", leave: "Leave", swap: "Swap", mfaReset: "Two-step sign-in" },
+  kinds: { doc: "Documents", application: "Applications", shift: "Shifts", invoice: "Invoices", flags: "Review flags", sick: "Sick", docSent: "Sent by driver", vanCheck: "Van checks", leave: "Leave", swap: "Swap", fineDispute: "Fines", mfaReset: "Two-step sign-in" },
   // Toasts
   dismiss: "Dismiss",
 };

@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { DriverPhoto } from "@/components/DriverPhoto";
 import { Icon, ICONS } from "@/components/Icon";
 import { Chip, DataTable, Mono, StatTiles, panelGlass, type Tone } from "@/components/ListKit";
 import { Pagination, usePagination } from "@/components/Pagination";
@@ -73,6 +74,12 @@ export type Charge = {
   settledOn: string | null;
   /** The last day to pay it; null when not on file. */
   dueOn: string | null;
+  /** Time of the offence, HH:MM; null when not on file. */
+  occurredAt: string | null;
+  /** The fine's PDF is kept with it (from Quick add → Upload document). */
+  hasFile: boolean;
+  /** The driver disputed it in the app: when and why. Null when never disputed. */
+  dispute: { at: string; reason: string } | null;
   /**
    * Who had the van on the day, from the van history: this driver, another
    * driver, no one on file, or a plate not in the fleet. Null when there is no
@@ -94,6 +101,8 @@ export type LeaveRow = {
 export type Profile = {
   id: string;
   name: string;
+  /** Their accepted selfie (profile photo), or null. */
+  photo: string | null;
   phone: string | null;
   email: string | null;
   status: Status;
@@ -1310,9 +1319,12 @@ function Header({
             background: "var(--tint)",
             color: "var(--green)",
             font: `700 24px ${F.display}`,
+            overflow: "hidden",
           }}
         >
-          {initials(p.name)}
+          <DriverPhoto driverId={p.id} file={p.photo}>
+            {initials(p.name)}
+          </DriverPhoto>
         </span>
         <div style={{ flex: 1, minWidth: 200 }}>
           <div style={{ font: `700 22px ${F.display}`, letterSpacing: "-.01em" }}>{p.name}</div>

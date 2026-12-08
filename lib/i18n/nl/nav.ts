@@ -41,7 +41,7 @@ const nl: typeof en = {
   addDriver: "Chauffeur toevoegen",
   addDriverHint: "Zelf invullen of vanaf een rijbewijs of ID",
   uploadDocument: "Document uploaden",
-  uploadDocumentHint: "Scans van een of meer chauffeurs, automatisch gekoppeld",
+  uploadDocumentHint: "Scans van chauffeurs of een verkeersboete, automatisch gekoppeld",
   account: "Account",
   accountOf: (name) => `Account: ${name}`,
   settings: "Instellingen",
@@ -72,7 +72,7 @@ const nl: typeof en = {
   markUnreadOf: (title) => `Markeren als ongelezen: ${title}`,
   cantSaveRead: "Gelezen en ongelezen kunnen nog niet worden opgeslagen.",
   updatesEvery: "Wordt elke twee minuten bijgewerkt.",
-  kinds: { doc: "Documenten", application: "Sollicitaties", shift: "Diensten", invoice: "Facturen", flags: "Controlemeldingen", sick: "Ziek", docSent: "Van chauffeur", vanCheck: "Buschecks", leave: "Verlof", swap: "Ruil", mfaReset: "Tweestapsverificatie" },
+  kinds: { doc: "Documenten", application: "Sollicitaties", shift: "Diensten", invoice: "Facturen", flags: "Controlemeldingen", sick: "Ziek", docSent: "Van chauffeur", vanCheck: "Buschecks", leave: "Verlof", swap: "Ruil", fineDispute: "Boetes", mfaReset: "Tweestapsverificatie" },
   dismiss: "Sluiten",
 };
 

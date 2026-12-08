@@ -202,11 +202,39 @@ export const UploadedDocuments = z.object({
       notes: text("What is unclear about this document, in one short sentence; null when all is clear."),
     }),
   ),
+  fines: z
+    .array(
+      z.object({
+        files: z.array(z.number().int()).describe("Numbers of the files (starting at 1) that show this fine: all its pages together."),
+        issuer: text("Who issued it, e.g. 'CJIB', 'Gemeente Amsterdam', 'Parkeerbeheer Rotterdam'."),
+        plate: text("The licence plate (kenteken) the fine is for, letters and digits as printed, e.g. 'VDB-14-R'."),
+        offence_date: date(),
+        offence_time: text("Time of the offence, 24-hour HH:MM; null when not printed."),
+        amount: z
+          .number()
+          .nullable()
+          .describe("The total to pay in euros, including administration costs ('te betalen bedrag'); null when not readable."),
+        reference: text(
+          "The fine's own number: CJIB number or beschikkingsnummer, or for a municipal parking fine the naheffingsaanslag/aanslag number.",
+        ),
+        description: text("What the offence was, short, as printed (e.g. 'Overschrijding maximumsnelheid met 14 km/h')."),
+        location: text("Where it happened (street, town or road), as printed."),
+        due_on: date(),
+        notes: text("What is unclear about this fine, in one short sentence; null when all is clear."),
+      }),
+    )
+    .describe("Traffic and parking fines for a vehicle. Empty when there are none."),
   notes: text("Files that are not a document of a person, or anything else to know, in one or two short sentences; null when nothing."),
 });
 export type ExtractedUpload = z.infer<typeof UploadedDocuments>;
 
 const UPLOAD_SYSTEM = `You sort scans of documents of delivery drivers for Team Cargo, a Dutch staffing company. You get one or more files (photos or PDFs), each labelled "File N". They can belong to different people. Kinds: driving licence (any EU country), ID card, passport, residence permit, BSN letter from a Dutch municipality or the RNI, VOG certificate, KIWA statement, NIWO certificate, dangerous goods (ADR) training certificate, a partner badge (a pass or badge from FedEx, Amazon, DPD, GLS or another delivery company). Anything else is "Other".
+
+A file can also be a traffic or parking fine for one of Team Cargo's vans: a CJIB decision ("Beschikking", "Inningscentrum"), a municipal parking fine ("naheffingsaanslag parkeerbelasting"), or a fine from another country. Fines go in fines, never in documents. For a fine:
+- plate is the vehicle's licence plate (kenteken). offence_date and offence_time are when it happened ("datum/tijd overtreding", "pleegdatum"), not the date of the letter.
+- amount is the total to pay in euros, with administration costs. due_on is the last day to pay ("uiterste betaaldatum", "betalen vóór").
+- reference is the fine's own number (CJIB number or beschikkingsnummer, aanslagnummer); never the payment reference or an IBAN.
+- A letter has no holder: the driver is found from the van.
 
 - List each document once. Front and back of one document are often separate files: give both file numbers. Never put pages of different people in one document.
 - holder is the person the document belongs to. On EU driving licences field 1 is the surname and field 2 the given names; split a Dutch or Belgian prefix off the surname. Use normal capitalisation.
@@ -215,9 +243,9 @@ const UPLOAD_SYSTEM = `You sort scans of documents of delivery drivers for Team 
 - Licence categories: leave out a category whose valid-until date is in the past; when no dates are shown, list them as printed.
 - Fill in only what is printed; null for anything you cannot read with confidence. Never guess a number or a date.
 - Do not return gender, place of birth, address, height, the photo or the signature.
-- A sample marked SPECIMEN or TEST counts as the document it shows (such samples are used to test this screen).`;
+- A sample marked SPECIMEN or TEST counts as the document or fine it shows (such samples are used to test this screen).`;
 
-/** Reads an upload of up to 20 files: which documents they are, and whose. */
+/** Reads an upload of up to 20 files: which documents they are, and whose, and any traffic fines among them. */
 export async function extractUploadedDocuments(files: IdFile[]): Promise<{ data: ExtractedUpload; model: string }> {
   const out = await run({
     schema: UploadedDocuments,
@@ -226,6 +254,8 @@ export async function extractUploadedDocuments(files: IdFile[]): Promise<{ data:
     content: asContent(files, `Sort these ${files.length} file(s) into documents.`),
     maxTokens: 20000,
   });
-  if (out.data.documents.length === 0) throw new IdExtractionError(out.data.notes ?? (await getT("extract")).noDocument);
+  if (out.data.documents.length === 0 && out.data.fines.length === 0) {
+    throw new IdExtractionError(out.data.notes ?? (await getT("extract")).noDocument);
+  }
   return out;
 }

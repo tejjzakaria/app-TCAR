@@ -25,7 +25,7 @@ const nl: typeof en = {
 
   title: "Documenten uploaden",
   intro:
-    "Scans van een of meer chauffeurs. Elk document wordt aan de juiste chauffeur gekoppeld; jij bevestigt voordat er iets wordt opgeslagen.",
+    "Scans van een of meer chauffeurs, of een verkeersboete. Elk document wordt aan de juiste chauffeur gekoppeld, elke boete aan wie de bus had; jij bevestigt voordat er iets wordt opgeslagen.",
   summary: (found: number, matched: number, saved: number) =>
     `${count(found, "document", "documenten")} gevonden · ${num(matched)} gekoppeld aan een chauffeur · ${num(saved)} opgeslagen`,
   firstOnly: (max: number) => `Alleen de eerste ${max} bestanden worden gelezen. Upload de rest daarna.`,
@@ -34,7 +34,7 @@ const nl: typeof en = {
   takesAMinute: "Veel bestanden kunnen een minuut duren.",
   drop: "Sleep de scans hierheen",
   accepted: (max: number) =>
-    `Rijbewijzen, ID-kaarten, paspoorten, verblijfsvergunningen, BSN-brieven, VOG-, KIWA-, NIWO- en ADR-certificaten, passen van partners. Foto’s of pdf’s, van een of meer chauffeurs; voor- en achterkant mogen aparte bestanden zijn. Maximaal ${max} bestanden, elk tot 10 MB.`,
+    `Rijbewijzen, ID-kaarten, paspoorten, verblijfsvergunningen, BSN-brieven, VOG-, KIWA-, NIWO- en ADR-certificaten, passen van partners, en verkeers- of parkeerboetes (CJIB, gemeente). Foto’s of pdf’s, van een of meer chauffeurs; voor- en achterkant mogen aparte bestanden zijn. Maximaal ${max} bestanden, elk tot 10 MB.`,
   notSavedSuffix: "Bestanden die geen document van een chauffeur zijn, worden niet opgeslagen.",
   unused: (n: number, names: string) =>
     `${count(n, "bestand is", "bestanden zijn")} niet herkend als document van een chauffeur (${names}). ${plural(n, "Het wordt", "Ze worden")} niet opgeslagen.`,
@@ -111,6 +111,47 @@ const nl: typeof en = {
     bsnDiffers: "Het BSN op het document is niet dat in het dossier. Het wordt alleen vervangen als je het aanvinkt.",
   },
 
+  fine: {
+    title: "Verkeersboete",
+    savedTo: (name: string) => `Als boete vastgelegd bij ${name}`,
+    skipped: "Overgeslagen: niet vastgelegd",
+    aria: (n: number) => `Document ${n}: verkeersboete`,
+    number: (ref: string) => `nr. ${ref}`,
+    fine: "BOETE",
+    plate: "Kenteken",
+    date: "Datum",
+    time: "Tijd",
+    timeFormat: "Gebruik UU:MM.",
+    amount: "Bedrag (€)",
+    amountFormat: "Geen bedrag.",
+    dueOn: "Betalen vóór",
+    reference: "Boetenummer",
+    description: "Overtreding",
+    location: "Locatie",
+    vanAndDriver: "BUS EN CHAUFFEUR",
+    inFleetAs: (label: string) => `In Wagenpark · ${label}`,
+    inFleet: "In Wagenpark",
+    noVehicle: (plate: string) => `Geen bus met kenteken ${plate} in Wagenpark. Controleer het kenteken of kies de chauffeur zelf.`,
+    noPlate: "Geen kenteken gelezen van de boete. Typ het in of kies de chauffeur zelf.",
+    looking: "Zoeken wie de bus had…",
+    nobodyOnDay: (plate: string, day: string) =>
+      `Niemand staat op ${day} met ${plate} geregistreerd: geen buscheck, planning, toewijzing of tankbeurt. Kies de chauffeur zelf.`,
+    noDate: "Geen datum gelezen van de boete. Vul hem in om te zien wie de bus had.",
+    several: (n: number) => `${num(n)} chauffeurs hadden deze bus die dag. Controleer wie er reed op het tijdstip van de boete.`,
+    pickByHand: "Geen chauffeur gevonden. Zoek de chauffeur op naam.",
+    notAllowed: "Je mag geen boetes vastleggen (Inhoudingen). Iemand van Finance kan dat wel.",
+    confirm: "Boete vastleggen",
+  },
+
+  fineMissing: {
+    notAllowed: "Je mag geen boetes vastleggen.",
+    driver: "Kies de chauffeur.",
+    date: "Vul de datum in.",
+    time: "Gebruik UU:MM voor de tijd.",
+    amount: "Vul het bedrag in.",
+    looking: "Chauffeur opzoeken…",
+  },
+
   picker: {
     matched: "Gekoppeld",
     check: "Controleer",
@@ -151,6 +192,24 @@ const nl: typeof en = {
     privateNotUpdated: (msg: string) => `De privégegevens zijn niet bijgewerkt: ${msg}`,
     encryptFailed:
       "Het ID-nummer of BSN kon niet worden versleuteld, dus de privégegevens zijn niet bijgewerkt. Controleer PII_ENCRYPTION_KEY.",
+    fineReasons: {
+      vanCheck: "heeft deze bus die dag gecheckt in de chauffeursapp",
+      planned: "die dag op deze bus gepland",
+      plannedRoute: (route: string) => `die dag op deze bus gepland (route ${route})`,
+      assigned: "had deze bus toen (bushistorie)",
+      filledUp: "heeft die dag met deze bus getankt",
+      thatMonth: "had deze bus die maand (maandoverzicht)",
+      onShiftAt: (time: string) => `aan het werk om ${time}`,
+    },
+    fineDate: "Vul de datum van de boete in.",
+    fineTime: "Gebruik UU:MM voor de tijd van de boete.",
+    fineAmount: "Vul het bedrag van de boete in.",
+    finesNotAllowed: "Je mag geen boetes vastleggen.",
+    checkFine: "Controleer de boete.",
+    fineExists: (ref: string, who: string) => `Boete ${ref} is al vastgelegd${who ? ` bij ${who}` : ""}.`,
+    fineFileNotKept: (msg: string) => `De boete is vastgelegd, maar de pdf kon niet worden bewaard: ${msg}`,
+    fineFileNotLinked: "De boete is vastgelegd zonder pdf en tijd: de database is daar nog niet voor bijgewerkt.",
+    couldNotSaveFine: (msg: string) => `De boete kon niet worden vastgelegd: ${msg}`,
   },
 };
 

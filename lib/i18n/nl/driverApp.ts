@@ -10,7 +10,16 @@ import type en from "../en/driverApp";
 const nl: typeof en = {
   appName: "Team Cargo Chauffeur",
   weekdays: ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"],
-  tabs: { label: "Hoofdmenu", today: "Vandaag", shifts: "Diensten", hours: "Uren", docs: "Documenten", me: "Ik" },
+  tabs: {
+    label: "Hoofdmenu",
+    today: "Vandaag",
+    shifts: "Diensten",
+    hours: "Uren",
+    docs: "Documenten",
+    me: "Ik",
+    fines: "Boetes",
+    profile: "Jouw profiel",
+  },
 
   signIn: {
     pageTitle: "Inloggen",
@@ -570,6 +579,48 @@ const nl: typeof en = {
     language: "Taal",
     signOut: "Uitloggen",
     signingOut: "Uitloggen…",
+  },
+
+  fines: {
+    pageTitle: "Boetes",
+    kicker: (open: string) => `${open} NOG TE BETALEN`,
+    kickerNone: "NIETS TE BETALEN",
+    intro: "Verkeersboetes en andere kosten die van je loon afgaan. Tik op een boete om de brief te zien.",
+    unavailable: "Boetes zijn nog niet beschikbaar. Probeer het later opnieuw.",
+    gone: "Die boete kon niet worden geopend. Misschien is hij verwijderd.",
+    none: "Geen boetes. Ga zo door!",
+    noneBody: "Als het kantoor een boete of andere kosten op jouw naam zet, zie je dat hier.",
+    open: "Nog te betalen",
+    disputed: "Betwist",
+    status: { Open: "Open", Deducting: "Wordt ingehouden", Settled: "Betaald", Waived: "Kwijtgescholden", Disputed: "Betwist" },
+    kinds: { "Traffic fine": "Verkeersboete", Damage: "Schade", Equipment: "Uitrusting", Uniform: "Kleding", Other: "Overig" } as Record<
+      string,
+      string
+    >,
+    when: "Wanneer",
+    plate: "Bus",
+    where: "Waar",
+    reference: "Boetenummer",
+    payBy: "Betalen vóór",
+    deducted: (paid: string, total: string) => `${paid} van ${total} ingehouden op je loon`,
+    viewFile: "Boete bekijken",
+    viewFileAria: (what: string) => `Bekijk de boetebrief: ${what}`,
+    dispute: "Betwisten",
+    disputeTitle: "Waarom betwist je deze boete?",
+    disputeHint: "Bijvoorbeeld: je reed die dag niet in deze bus, of je was vrij. Het kantoor controleert het en laat het je weten.",
+    disputePh: "Vertel het kantoor wat er niet klopt…",
+    disputeNote: "Zolang de boete betwist is, wordt er niets voor ingehouden.",
+    send: "Bezwaar versturen",
+    sending: "Versturen…",
+    cancel: "Annuleren",
+    sent: "Bezwaar verstuurd. Het kantoor kijkt ernaar.",
+    youDisputed: (when: string) => `Je hebt dit betwist op ${when}`,
+    waiting: "Het kantoor kijkt ernaar. Er wordt niets ingehouden tot ze een besluit nemen.",
+    errors: {
+      short: "Schrijf in een paar woorden waarom.",
+      late: "Deze boete kan niet meer worden betwist. Ververs de pagina.",
+      generic: "Versturen is mislukt. Controleer je internet en probeer het opnieuw.",
+    },
   },
 
   error: {

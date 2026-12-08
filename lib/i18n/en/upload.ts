@@ -27,7 +27,8 @@ const en = {
   },
 
   title: "Upload documents",
-  intro: "Scans of one or several drivers. Each document is matched to its driver; you confirm before anything is saved.",
+  intro:
+    "Scans of one or several drivers, or a traffic fine. Each document is matched to its driver, each fine to whoever had the van; you confirm before anything is saved.",
   summary: (found: number, matched: number, saved: number) =>
     `${count(found, "document", "documents")} found · ${num(matched)} matched to a driver · ${num(saved)} saved`,
   firstOnly: (max: number) => `Only the first ${max} files are read. Upload the rest afterwards.`,
@@ -36,7 +37,7 @@ const en = {
   takesAMinute: "Many files can take a minute.",
   drop: "Drop the scans here",
   accepted: (max: number) =>
-    `Driving licences, ID cards, passports, residence permits, BSN letters, VOG, KIWA, NIWO and ADR certificates, partner badges. Photos or PDFs, of one or several drivers; front and back may be separate files. Up to ${max} files, 10 MB each.`,
+    `Driving licences, ID cards, passports, residence permits, BSN letters, VOG, KIWA, NIWO and ADR certificates, partner badges, and traffic or parking fines (CJIB, municipality). Photos or PDFs, of one or several drivers; front and back may be separate files. Up to ${max} files, 10 MB each.`,
   notSavedSuffix: "Files that are not a driver document are not saved.",
   unused: (n: number, names: string) =>
     `${count(n, "file was", "files were")} not recognised as a driver document (${names}). ${plural(n, "It is", "They are")} not saved.`,
@@ -116,6 +117,49 @@ const en = {
     bsnDiffers: "The BSN on the document is not the one on file. It is only replaced when you tick it.",
   },
 
+  /** A traffic or parking fine found in the upload. */
+  fine: {
+    title: "Traffic fine",
+    savedTo: (name: string) => `Recorded as a fine on ${name}`,
+    skipped: "Skipped: not recorded",
+    aria: (n: number) => `Document ${n}: traffic fine`,
+    number: (ref: string) => `no. ${ref}`,
+    fine: "FINE",
+    plate: "Plate",
+    date: "Date",
+    time: "Time",
+    timeFormat: "Use HH:MM.",
+    amount: "Amount (€)",
+    amountFormat: "Not an amount.",
+    dueOn: "Pay by",
+    reference: "Fine number",
+    description: "Offence",
+    location: "Location",
+    vanAndDriver: "VAN AND DRIVER",
+    inFleetAs: (label: string) => `In Fleet · ${label}`,
+    inFleet: "In Fleet",
+    noVehicle: (plate: string) => `No van with plate ${plate} in Fleet. Check the plate, or pick the driver by hand.`,
+    noPlate: "No plate read from the fine. Type it in, or pick the driver by hand.",
+    looking: "Looking up who had the van…",
+    nobodyOnDay: (plate: string, day: string) =>
+      `Nobody is recorded with ${plate} on ${day}: no van check, plan, van assignment or fill-up. Pick the driver by hand.`,
+    noDate: "No date read from the fine. Fill it in to find who had the van.",
+    several: (n: number) => `${num(n)} drivers had this van that day. Check who drove it at the time of the fine.`,
+    pickByHand: "No driver matched. Search the driver by name.",
+    notAllowed: "You are not allowed to record fines (Deductions). Someone from Finance can.",
+    confirm: "Record fine",
+  },
+
+  /** Why Record fine is not available yet. */
+  fineMissing: {
+    notAllowed: "You are not allowed to record fines.",
+    driver: "Choose the driver.",
+    date: "Fill in the date.",
+    time: "Use HH:MM for the time.",
+    amount: "Fill in the amount.",
+    looking: "Looking up the driver…",
+  },
+
   picker: {
     matched: "Matched",
     check: "Check",
@@ -156,6 +200,25 @@ const en = {
     privateNotAllowed: "Private details were not updated: you are not allowed to edit them.",
     privateNotUpdated: (msg: string) => `The private details were not updated: ${msg}`,
     encryptFailed: "The ID number or BSN could not be encrypted, so the private details were not updated. Check PII_ENCRYPTION_KEY.",
+    /** Why a driver is suggested for a fine. */
+    fineReasons: {
+      vanCheck: "checked this van in the driver app that day",
+      planned: "planned on this van that day",
+      plannedRoute: (route: string) => `planned on this van that day (route ${route})`,
+      assigned: "had this van then (van history)",
+      filledUp: "filled up this van that day",
+      thatMonth: "had this van that month (monthly statement)",
+      onShiftAt: (time: string) => `on shift at ${time}`,
+    },
+    fineDate: "Fill in the date of the fine.",
+    fineTime: "Use HH:MM for the time of the fine.",
+    fineAmount: "Fill in the amount of the fine.",
+    finesNotAllowed: "You are not allowed to record fines.",
+    checkFine: "Check the fine.",
+    fineExists: (ref: string, who: string) => `Fine ${ref} is already recorded${who ? ` on ${who}` : ""}.`,
+    fineFileNotKept: (msg: string) => `The fine is recorded, but its PDF could not be kept: ${msg}`,
+    fineFileNotLinked: "The fine is recorded without its PDF and time: the database is not updated for that yet.",
+    couldNotSaveFine: (msg: string) => `Could not record the fine: ${msg}`,
   },
 };
 

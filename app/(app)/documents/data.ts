@@ -33,6 +33,7 @@ type Row = {
   issued_on: string | null;
   expires_on: string | null;
   uploaded: boolean;
+  file_path: string | null;
   renewal_requested_at: string | null;
   driver_id: string;
   driver: { full_name: string } | null;
@@ -49,11 +50,17 @@ export async function loadDocuments(): Promise<DocumentsData> {
     supabase
       .from("driver_documents")
       .select(
-        "id, driver_id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, renewal_requested_at, driver:drivers(full_name), partner:partners(name)",
+        "id, driver_id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, file_path, renewal_requested_at, driver:drivers(full_name), partner:partners(name)",
       ),
     loadArchived(supabase),
   ]);
   if (error) throw new Error(t.errors.loadFailed(error.message));
+
+  // Each driver's accepted selfie is their photo in the list.
+  const photos = new Map<string, string>();
+  for (const r of (data ?? []) as unknown as Row[]) {
+    if (r.doc_type === "Selfie" && r.uploaded && r.file_path) photos.set(r.driver_id, r.file_path);
+  }
 
   // Archived drivers' documents are left out.
   const all = ((data ?? []) as unknown as Row[])
@@ -69,6 +76,8 @@ export async function loadDocuments(): Promise<DocumentsData> {
     }
     const row: DocRow = {
       id: r.id,
+      driverId: r.driver_id,
+      photo: photos.get(r.driver_id) ?? null,
       name: r.driver?.full_name ?? tc.unknownDriver,
       doc: docLabel(r.doc_type, r.partner, t.badge),
       type: r.doc_type,

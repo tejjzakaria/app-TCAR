@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { Icon, ICONS } from "@/components/Icon";
+import { DriverPhoto } from "@/components/DriverPhoto";
 import { Chip } from "@/components/ListKit";
 import { CountUp } from "@/components/CountUp";
 import { Topbar } from "@/components/Topbar";
@@ -70,6 +71,8 @@ export type Driver = {
   /** When they were archived (hidden from the list and the pickers); null when current. */
   archivedAt: string | null;
   archivedReason: string | null;
+  /** Their accepted selfie (profile photo), or null. */
+  photo: string | null;
 };
 export type DriversData = {
   drivers: Driver[];
@@ -667,9 +670,12 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                               background: on ? "var(--btn)" : "var(--chip)",
                               color: on ? "#FFFFFF" : "var(--text)",
                               font: `600 12px ${F.body}`,
+                              overflow: "hidden",
                             }}
                           >
-                            {initials(r.name)}
+                            <DriverPhoto driverId={r.id} file={r.photo}>
+                              {initials(r.name)}
+                            </DriverPhoto>
                           </span>
                           <span>
                             <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
@@ -817,9 +823,12 @@ export function DriversView({ drivers, counts, startingTomorrow, partnerNames, c
                     background: "var(--brand)",
                     color: "#FFFFFF",
                     font: `700 18px ${F.display}`,
+                    overflow: "hidden",
                   }}
                 >
-                  {initials(p.name)}
+                  <DriverPhoto driverId={p.id} file={p.photo}>
+                    {initials(p.name)}
+                  </DriverPhoto>
                 </span>
                 <div style={{ minWidth: 0 }}>
                   <div

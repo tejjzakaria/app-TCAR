@@ -13,6 +13,8 @@ import { useRowKit, type RowKit } from "@/components/table/useRowKit";
 import { eur } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
+import { toast } from "@/lib/toast";
+import { fineFileLink } from "./fine-actions";
 import type { Charge } from "./view";
 
 const CHARGE_TONE: Record<string, Tone> = { Open: "warn", Deducting: "info", Settled: "ok", Waived: "neutral", Disputed: "crit" };
@@ -131,6 +133,19 @@ function FineDetail({ c, cell }: { c: Charge; cell: RowKit<Charge>["cell"] }) {
   const f = useFormat();
   const van = c.van;
   const vanLine = van && (van.state === "other" ? t.charges.van.other(van.who) : t.charges.van[van.state]);
+  const [opening, setOpening] = useState(false);
+  const openFile = async () => {
+    // Open the tab now: a window opened after an await is blocked as a pop-up.
+    const tab = window.open("", "_blank");
+    setOpening(true);
+    const res = await fineFileLink(c.id).catch(() => ({ ok: false as const }));
+    setOpening(false);
+    if (res.ok && tab) tab.location.href = res.url;
+    else {
+      tab?.close();
+      toast({ text: tf.fileFailed, tone: "crit" });
+    }
+  };
   return (
     <section style={{ ...panelGlass, padding: 18, display: "grid", gap: 12 }}>
       <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, font: `700 16px ${F.display}` }}>
@@ -159,15 +174,28 @@ function FineDetail({ c, cell }: { c: Charge; cell: RowKit<Charge>["cell"] }) {
           <Fact icon={ICONS.qr} label={tf.reference}>
             {cell(c, "reference", c.reference ? <Mono>{c.reference}</Mono> : "—")}
           </Fact>
+          {c.hasFile && (
+            <button type="button" onClick={() => void openFile()} disabled={opening} style={{ ...linkBtn, justifySelf: "start" }}>
+              <Icon d={ICONS.documents} size={14} />
+              {tf.openFile}
+            </button>
+          )}
         </div>
         <div style={{ display: "grid", gap: 10, minWidth: 0, fontSize: 13 }}>
           {vanLine && (
             <Check ok={van!.state === "this"} icon={ICONS.fleet}>
               {vanLine}
-              {c.plate && c.occurredOn ? ` (${c.plate}, ${f.date(c.occurredOn)})` : ""}
+              {c.plate && c.occurredOn ? ` (${c.plate}, ${f.date(c.occurredOn)}${c.occurredAt ? ` ${c.occurredAt}` : ""})` : ""}
             </Check>
           )}
           {van && <Check ok={van.state === "this"}>{van.state === "this" ? tf.confirmed : tf.toCheck}</Check>}
+          {c.dispute && (
+            <div style={{ padding: "8px 10px", borderRadius: 10, background: "var(--crit-bg)", color: "var(--text)" }}>
+              <div style={{ fontWeight: 600, color: "var(--crit)" }}>{tf.disputedOn(f.date(c.dispute.at.slice(0, 10)))}</div>
+              {c.dispute.reason && <div style={{ overflowWrap: "anywhere", marginTop: 2 }}>“{c.dispute.reason}”</div>}
+              {c.status === "Disputed" && <div style={{ color: "var(--muted)", marginTop: 4, fontSize: 12 }}>{tf.disputeHow}</div>}
+            </div>
+          )}
           {(c.location || c.description) && (
             <div style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{[c.description, c.location].filter(Boolean).join(" · ")}</div>
           )}

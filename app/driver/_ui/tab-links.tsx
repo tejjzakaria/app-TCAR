@@ -10,10 +10,13 @@ import { usePathname } from "next/navigation";
 import { useShellT } from "@/lib/i18n/client";
 import { D, Ic } from "./icons";
 
-/** The pages with the tab bar; the others (sign-in, sick, van check, messages) are full screen. */
-const TAB_PAGES = /^\/driver(?:\/(?:shifts|hours|documents|me)(?:\/|$)|\/?$)/;
+/** The pages with the tab bar and the profile button; the others (sign-in, sick, van check, messages) are full screen. */
+export const TAB_PAGES = /^\/driver(?:\/(?:shifts|hours|documents|fines|me)(?:\/|$)|\/?$)/;
 
-/** The five tabs. `docs` is how many documents need the driver (a red dot with the number). */
+/**
+ * The five tabs. `docs` is how many documents need the driver (a red dot with
+ * the number). Me is not a tab: it opens from the profile button at the top right.
+ */
 export function TabLinks({ docs }: { docs: number }) {
   // Shell texts: the bar is drawn in the page's prerendered shell, before the
   // request's language is known (both languages until hydrated, CSS shows one).
@@ -26,7 +29,7 @@ export function TabLinks({ docs }: { docs: number }) {
     { href: "/driver/shifts", label: tx((x) => x.tabs.shifts), d: D.shifts, on: path.startsWith("/driver/shifts") },
     { href: "/driver/hours", label: tx((x) => x.tabs.hours), d: D.clock, on: path.startsWith("/driver/hours") },
     { href: "/driver/documents", label: tx((x) => x.tabs.docs), d: D.doc, on: path.startsWith("/driver/documents"), badge: docs },
-    { href: "/driver/me", label: tx((x) => x.tabs.me), d: D.me, on: path.startsWith("/driver/me") },
+    { href: "/driver/fines", label: tx((x) => x.tabs.fines), d: D.fine, on: path.startsWith("/driver/fines") },
   ];
   return (
     <nav aria-label={t.label} className="drv-tabs">

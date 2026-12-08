@@ -27,6 +27,7 @@ const KIND_ICON: Record<NotificationKind, string> = {
   vanCheck: ICONS.fleet,
   leave: ICONS.leave,
   swap: ICONS.planning,
+  fineDispute: ICONS.deductions,
   mfaReset: ICONS.lock,
 };
 const TONE: Record<AppNotification["tone"], { bg: string; fg: string }> = {

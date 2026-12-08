@@ -26,6 +26,7 @@ const FOR: Record<Exclude<NotificationKind, "mfaReset">, [AreaKey, Level]> = {
   vanCheck: ["fleet", 2],
   leave: ["planning", 2],
   swap: ["planning", 2],
+  fineDispute: ["deductions", 2],
 };
 /** The Settings → Notifications switch that turns a kind off. */
 const PREF: Partial<Record<NotificationKind, NotifKey>> = {
@@ -59,7 +60,7 @@ export async function shellContext(): Promise<ShellData> {
   };
 
   const skip = Promise.resolve({ data: null, error: null, count: null });
-  const [docs, apps, roster, requests, invoices, flags, sick, leaveAsks, swapAsks, docSent, vanChecks, resets] = await Promise.all([
+  const [docs, apps, roster, requests, invoices, flags, sick, leaveAsks, swapAsks, docSent, vanChecks, resets, disputes] = await Promise.all([
     wants("doc")
       ? supabase
           .from("driver_documents")
@@ -169,6 +170,16 @@ export async function shellContext(): Promise<ShellData> {
           .not("mfa_reset_requested_at", "is", null)
           .order("mfa_reset_requested_at", { ascending: false })
           .limit(20)
+      : skip,
+    // Fines a driver disputed in the app, still Disputed (empty until migration 20261209040000: the error is ignored).
+    wants("fineDispute")
+      ? supabase
+          .from("driver_charges")
+          .select("id, driver_id, kind, amount, reference, disputed_at, dispute_reason, driver:drivers(full_name)")
+          .eq("status", "Disputed")
+          .not("disputed_at", "is", null)
+          .order("disputed_at", { ascending: false })
+          .limit(30)
       : skip,
   ]);
 
@@ -406,6 +417,27 @@ export async function shellContext(): Promise<ShellData> {
             tone: "warn",
           },
     );
+  }
+
+  for (const c of (disputes.error ? [] : (disputes.data ?? [])) as unknown as {
+    id: string;
+    driver_id: string;
+    kind: string;
+    amount: number | string;
+    reference: string | null;
+    disputed_at: string;
+    dispute_reason: string | null;
+    driver: { full_name: string } | null;
+  }[]) {
+    list.push({
+      key: `dispute:${c.id}:${c.disputed_at}`,
+      kind: "fineDispute",
+      title: t.fineDispute(one(c.driver)?.full_name ?? common.aDriver, eur(Number(c.amount), 2)),
+      body: c.dispute_reason ?? c.reference ?? c.kind,
+      href: `/drivers/${c.driver_id}?tab=fines`,
+      at: c.disputed_at,
+      tone: "warn",
+    });
   }
 
   // Newest first; nothing dated in the future.

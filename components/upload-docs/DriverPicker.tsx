@@ -27,6 +27,7 @@ export function DriverPicker({
   onChange,
   onAddNew,
   disabled,
+  noMatchText,
 }: {
   drivers: DriverOption[];
   candidates: Candidate[];
@@ -35,6 +36,8 @@ export function DriverPicker({
   onChange: (id: string) => void;
   onAddNew?: () => void;
   disabled?: boolean;
+  /** Shown when nothing matched; defaults to "no driver matches the name on the document". */
+  noMatchText?: string;
 }) {
   const [searching, setSearching] = useState(!value);
   const [q, setQ] = useState("");
@@ -188,7 +191,7 @@ export function DriverPicker({
           <span style={{ fontSize: 13, color: "var(--muted)", padding: "6px 10px" }}>{t.noneByName}</span>
         )}
         {!q.trim() && candidates.length === 0 && (
-          <span style={{ fontSize: 13, color: "var(--muted)", padding: "2px 2px" }}>{t.noMatch}</span>
+          <span style={{ fontSize: 13, color: "var(--muted)", padding: "2px 2px" }}>{noMatchText ?? t.noMatch}</span>
         )}
       </div>
       <div style={{ display: "flex", gap: 6 }}>

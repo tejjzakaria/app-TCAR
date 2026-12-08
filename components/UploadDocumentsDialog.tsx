@@ -9,8 +9,10 @@ import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import {
   discardUploads,
   driverDocContext,
+  lookupFineDriver,
   readUploads,
   saveUploadedDocument,
+  saveUploadedFine,
   uploadContext,
   type ReadUploadsResult,
   type UploadContext,
@@ -19,7 +21,17 @@ import { Icon, ICONS } from "@/components/Icon";
 import { Notice, primaryBtn, secondaryBtn, spinner } from "@/components/new-driver/ui";
 import { NewDriverDialog } from "@/components/NewDriverDialog";
 import { DocCard, type ScanFile } from "@/components/upload-docs/DocCard";
-import { chosenChanges, proposedChanges, readyToSave, type Card } from "@/components/upload-docs/state";
+import { FineCard } from "@/components/upload-docs/FineCard";
+import {
+  chosenChanges,
+  fineLookupKey,
+  fineReady,
+  proposedChanges,
+  readyToSave,
+  type Card,
+  type FineItem,
+} from "@/components/upload-docs/state";
+import { parseNum } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { fold } from "@/lib/search";
@@ -48,7 +60,9 @@ type Phase = { kind: "pick" } | { kind: "busy"; msg: string } | { kind: "review"
  * Quick add → Upload document. Drop up to 20 scans, of one or several
  * drivers. OpenAI sorts them into documents and reads whose each one is; the
  * portal finds the driver by name, date of birth and document numbers on file.
- * Nothing is saved until each document is confirmed.
+ * A traffic fine among them is matched by its plate to the van in Fleet and to
+ * whoever had that van on the day, and recorded as a fine on that driver.
+ * Nothing is saved until each document or fine is confirmed.
  */
 export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -68,6 +82,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
   /** The uploaded files themselves, to hand to the New driver dialog. */
   const [files, setFiles] = useState<Record<string, File>>({});
   const [cards, setCards] = useState<Card[]>([]);
+  const [fines, setFines] = useState<FineItem[]>([]);
   const [unused, setUnused] = useState<string[]>([]);
   const [notes, setNotes] = useState<string | null>(null);
   const [driverCtx, setDriverCtx] = useState<Record<string, DriverDocContext>>({});
@@ -83,7 +98,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
       d.showModal();
       uploadContext()
         .then(setCtx)
-        .catch(() => setCtx({ canUpload: false, canSavePrivate: false, drivers: [], partners: [] }));
+        .catch(() => setCtx({ canUpload: false, canSavePrivate: false, canSaveFines: false, drivers: [], partners: [] }));
     } else if (!open && d.open) d.close();
   }, [open]);
 
@@ -105,9 +120,14 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
     };
   }, [wantedKey]);
 
-  const busy = phase.kind === "busy" || bulk || cards.some((c) => c.status === "saving");
+  const busy = phase.kind === "busy" || bulk || cards.some((c) => c.status === "saving") || fines.some((f) => f.status === "saving");
   const openCards = cards.filter((c) => c.status === "open");
   const ready = openCards.filter((c) => readyToSave(c, c.driverId ? driverCtx[c.driverId] : undefined));
+  const canSaveFines = !!ctx?.canSaveFines;
+  const openFines = fines.filter((f) => f.status === "open");
+  const readyFines = openFines.filter((f) => fineReady(f, canSaveFines) && fineLookupKey(f) === f.lookedUp);
+  const openCount = openCards.length + openFines.length;
+  const readyCount = ready.length + readyFines.length;
 
   const reset = () => {
     Object.values(scans).forEach((s) => s.preview && URL.revokeObjectURL(s.preview));
@@ -117,6 +137,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
     setScans({});
     setFiles({});
     setCards([]);
+    setFines([]);
     setUnused([]);
     setNotes(null);
     setDriverCtx({});
@@ -131,7 +152,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
 
   const close = (force = false) => {
     if (busy) return;
-    if (!force && openCards.length > 0) return setConfirmClose(true);
+    if (!force && openCount > 0) return setConfirmClose(true);
     const rest = leftovers();
     if (rest.length) void discardUploads(rest);
     reset();
@@ -140,6 +161,8 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
 
   const patch = (key: string, p: Partial<Card>) =>
     setCards((cs) => cs.map((c) => (c.key === key ? { ...c, ...p, error: "error" in p ? (p.error ?? null) : null } : c)));
+  const patchFine = (key: string, p: Partial<FineItem>) =>
+    setFines((fs) => fs.map((f) => (f.key === key ? { ...f, ...p, error: "error" in p ? (p.error ?? null) : null } : f)));
 
   // ── Upload and read ───────────────────────────────────────────────────────
   const onFiles = async (list: File[]) => {
@@ -199,6 +222,18 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
       return setPhase({ kind: "pick" });
     }
     setCards(res.documents.map((d) => ({ ...d, status: "open", error: null, replace: null, toggled: [], savedTo: null, warnings: [] })));
+    setFines(
+      res.fines.map((f) => ({
+        ...f,
+        status: "open",
+        error: null,
+        savedTo: null,
+        warnings: [],
+        lookedUp: fineLookupKey(f),
+        looking: false,
+        byHand: false,
+      })),
+    );
     setUnused(res.unused);
     setNotes(res.notes);
     setPhase({ kind: "review" });
@@ -239,9 +274,51 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
     return true;
   };
 
+  // ── Fines ─────────────────────────────────────────────────────────────────
+  const lookupFine = async (fine: FineItem) => {
+    const key = fineLookupKey(fine);
+    patchFine(fine.key, { looking: true });
+    const m = await lookupFineDriver(fine.plate, fine.occurredOn, fine.occurredAt).catch(() => null);
+    setFines((fs) =>
+      fs.map((f) => {
+        // Typed on since: the newer lookup decides.
+        if (f.key !== fine.key || fineLookupKey(f) !== key) return f;
+        if (!m) return { ...f, looking: false, lookedUp: key, error: tf.offline };
+        const driverId = f.byHand ? f.driverId : m.confidence === "none" ? null : (m.candidates[0]?.id ?? null);
+        return { ...f, ...m, driverId, looking: false, lookedUp: key, error: null };
+      }),
+    );
+  };
+
+  const saveFine = async (fine: FineItem): Promise<boolean> => {
+    if (!fineReady(fine, canSaveFines) || !fine.driverId) return false;
+    patchFine(fine.key, { status: "saving" });
+    const res = await saveUploadedFine({
+      driverId: fine.driverId,
+      vehicleId: fine.vehicle?.id ?? null,
+      plate: fine.plate,
+      occurredOn: fine.occurredOn,
+      occurredAt: fine.occurredAt.trim(),
+      amount: parseNum(fine.amount) ?? 0,
+      reference: fine.reference,
+      description: fine.description,
+      location: fine.location,
+      dueOn: fine.dueOn,
+      scans: fine.scans,
+    }).catch(() => ({ ok: false as const, error: tf.offline }));
+    if (!res.ok) {
+      patchFine(fine.key, { status: "open", error: res.error });
+      return false;
+    }
+    const who = ctx?.drivers.find((d) => d.id === fine.driverId)?.name ?? "";
+    patchFine(fine.key, { status: "saved", savedTo: who, warnings: res.warnings });
+    return true;
+  };
+
   const confirmAll = async () => {
     setBulk(true);
     for (const c of ready) await saveCard(c);
+    for (const f of readyFines) await saveFine(f);
     setBulk(false);
   };
 
@@ -257,8 +334,9 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
   const unusedNames = unused.map((p) => scans[p]?.name ?? p);
   const unusedSaid = !!named && unusedNames.every((n) => named.includes(n));
 
-  const matched = cards.filter((c) => c.confidence === "high").length;
-  const saved = cards.filter((c) => c.status === "saved" || c.status === "newDriver").length;
+  const matched = cards.filter((c) => c.confidence === "high").length + fines.filter((f) => f.confidence === "high").length;
+  const saved =
+    cards.filter((c) => c.status === "saved" || c.status === "newDriver").length + fines.filter((f) => f.status === "saved").length;
 
   return (
     <dialog
@@ -294,7 +372,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
               {t.title}
             </h2>
             <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-              {phase.kind === "review" ? t.summary(cards.length, matched, saved) : t.intro}
+              {phase.kind === "review" ? t.summary(cards.length + fines.length, matched, saved) : t.intro}
             </div>
           </div>
           <button
@@ -430,6 +508,22 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
                   onAddNew={() => addNew(c)}
                 />
               ))}
+              {fines.map((f, i) => (
+                <FineCard
+                  key={f.key}
+                  fine={f}
+                  index={cards.length + i}
+                  scans={scans}
+                  drivers={ctx.drivers}
+                  canSave={canSaveFines}
+                  disabled={bulk}
+                  onChange={(p) => patchFine(f.key, p)}
+                  onLookup={() => void lookupFine(f)}
+                  onConfirm={() => void saveFine(f)}
+                  onSkip={() => patchFine(f.key, { status: "skipped" })}
+                  onUndo={() => patchFine(f.key, { status: "open" })}
+                />
+              ))}
             </>
           )}
         </div>
@@ -438,7 +532,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
           {confirmClose ? (
             <>
               <div role="alert" style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>
-                {t.confirmClose(openCards.length)}
+                {t.confirmClose(openCount)}
               </div>
               <button type="button" onClick={() => setConfirmClose(false)} style={secondaryBtn}>
                 {t.keepChecking}
@@ -450,9 +544,9 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
           ) : phase.kind === "review" ? (
             <>
               <div style={{ flex: 1, fontSize: 13, color: "var(--muted)" }}>
-                {openCards.length === 0 ? t.allHandled : t.toCheck(openCards.length, ready.length)}
+                {openCount === 0 ? t.allHandled : t.toCheck(openCount, readyCount)}
               </div>
-              {openCards.length === 0 ? (
+              {openCount === 0 ? (
                 <>
                   <button
                     type="button"
@@ -477,11 +571,11 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
                   <button
                     type="button"
                     onClick={(e) => e.detail <= 1 && void confirmAll()}
-                    disabled={busy || ready.length === 0}
-                    style={{ ...primaryBtn, opacity: !busy && ready.length ? 1 : 0.5 }}
+                    disabled={busy || readyCount === 0}
+                    style={{ ...primaryBtn, opacity: !busy && readyCount ? 1 : 0.5 }}
                   >
                     {bulk && <span className="spin" aria-hidden="true" style={{ ...spinner, borderTopColor: "#fff" }} />}
-                    {bulk ? tc.saving : t.confirmAll(ready.length)}
+                    {bulk ? tc.saving : t.confirmAll(readyCount)}
                   </button>
                 </>
               )}

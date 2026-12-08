@@ -7,6 +7,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { CountUp } from "@/components/CountUp";
+import { DriverPhoto } from "@/components/DriverPhoto";
 import { Topbar } from "@/components/Topbar";
 import { EmptyAction, EmptyRow } from "@/components/EmptyState";
 import { ICONS } from "@/components/Icon";
@@ -26,6 +27,9 @@ import { DOC_TYPES as ALL_DOC_TYPES } from "@/lib/documents";
 export type DocKind = "crit" | "warn" | "expired" | "missing" | "valid";
 export type DocRow = {
   id: string;
+  driverId: string;
+  /** The driver's accepted selfie (profile photo), or null. */
+  photo: string | null;
   name: string;
   /** As shown: "FedEx badge". */
   doc: string;
@@ -451,9 +455,12 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
                             placeItems: "center",
                             background: "var(--chip)",
                             font: `600 12px ${F.body}`,
+                            overflow: "hidden",
                           }}
                         >
-                          {initials(r.name)}
+                          <DriverPhoto driverId={r.driverId} file={r.photo}>
+                            {initials(r.name)}
+                          </DriverPhoto>
                         </span>
                         <span style={{ fontWeight: 600 }}>{r.name}</span>
                       </div>

@@ -9,7 +9,7 @@ const en = {
   appName: "Team Cargo Driver",
   /** Monday first, as the office settings count them (1 = Monday). */
   weekdays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-  tabs: { label: "Main", today: "Today", shifts: "Shifts", hours: "Hours", docs: "Documents", me: "Me" },
+  tabs: { label: "Main", today: "Today", shifts: "Shifts", hours: "Hours", docs: "Documents", me: "Me", fines: "Fines", profile: "Your profile" },
 
   signIn: {
     pageTitle: "Sign in",
@@ -627,6 +627,48 @@ const en = {
     language: "Language",
     signOut: "Sign out",
     signingOut: "Signing out…",
+  },
+
+  fines: {
+    pageTitle: "Fines",
+    kicker: (open: string) => `${open} STILL TO PAY`,
+    kickerNone: "NOTHING TO PAY",
+    intro: "Traffic fines and other costs that come off your pay. Tap a fine to see the letter.",
+    unavailable: "Fines are not available yet. Try again later.",
+    gone: "That fine could not be opened. It may have been removed.",
+    none: "No fines. Keep it up!",
+    noneBody: "When the office records a fine or other cost on your name, you see it here.",
+    open: "Still to pay",
+    disputed: "Disputed",
+    status: { Open: "Open", Deducting: "Being deducted", Settled: "Paid", Waived: "Waived", Disputed: "Disputed" },
+    kinds: { "Traffic fine": "Traffic fine", Damage: "Damage", Equipment: "Equipment", Uniform: "Uniform", Other: "Other" } as Record<
+      string,
+      string
+    >,
+    when: "When",
+    plate: "Van",
+    where: "Where",
+    reference: "Fine number",
+    payBy: "Pay by",
+    deducted: (paid: string, total: string) => `${paid} of ${total} deducted from your pay`,
+    viewFile: "View the fine",
+    viewFileAria: (what: string) => `View the fine letter: ${what}`,
+    dispute: "Dispute",
+    disputeTitle: "Why do you dispute this fine?",
+    disputeHint: "For example: you were not driving this van that day, or you were off work. The office checks it and lets you know.",
+    disputePh: "Tell the office what is wrong…",
+    disputeNote: "While it is disputed, nothing is deducted for this fine.",
+    send: "Send dispute",
+    sending: "Sending…",
+    cancel: "Cancel",
+    sent: "Dispute sent. The office will look at it.",
+    youDisputed: (when: string) => `You disputed this on ${when}`,
+    waiting: "The office is looking at it. Nothing is deducted until they decide.",
+    errors: {
+      short: "Write a few words about why.",
+      late: "This fine can no longer be disputed. Refresh the page.",
+      generic: "Could not send. Check your internet and try again.",
+    },
   },
 
   error: {

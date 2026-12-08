@@ -4,6 +4,7 @@
  * Phone: +31682057991
  */
 
+import { selfieFile } from "@/components/DriverPhoto";
 import "server-only";
 import { addDays, daysBetween, todayIso } from "@/lib/dates";
 import { docLabel, docOrder } from "@/lib/documents";
@@ -35,7 +36,7 @@ const DRIVER_FIELDS = [
 const WARN_DAYS = 30;
 
 type FlagRow = DriverFlag & { resolved_at: string | null; created_at: string };
-type DocRow = { doc_type: string; expires_on: string | null; uploaded: boolean; partner?: { name: string } | null };
+type DocRow = { doc_type: string; expires_on: string | null; uploaded: boolean; file_path?: string | null; partner?: { name: string } | null };
 type PlacementRow = {
   starts_on: string;
   ends_on: string | null;
@@ -75,7 +76,7 @@ export async function loadDrivers(): Promise<DriversData> {
   const [t, f, tn] = await Promise.all([getT("drivers"), getFormat(), getT("notify")]);
 
   const DRIVER_SELECT =
-    "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, placements(starts_on, ends_on, route, depot:depots(city, partner:partners(id, name, sort))), docs:driver_documents(doc_type, expires_on, uploaded, partner:partners(name)), flags:driver_flags(id, kind, source, message, resolved_at, created_at)";
+    "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, placements(starts_on, ends_on, route, depot:depots(city, partner:partners(id, name, sort))), docs:driver_documents(doc_type, expires_on, uploaded, file_path, partner:partners(name)), flags:driver_flags(id, kind, source, message, resolved_at, created_at)";
   const readDrivers = (select: string) => supabase.from("drivers").select(select).order("full_name");
   const [firstRes, partnersRes] = await Promise.all([
     readDrivers(`${DRIVER_SELECT}, archived_at, archived_reason`),
@@ -108,6 +109,7 @@ export async function loadDrivers(): Promise<DriversData> {
     const driver: Driver = {
       id: r.id,
       name: r.full_name,
+      photo: selfieFile(docRows),
       phone: r.phone ?? "—",
       partners,
       lic: r.licences,

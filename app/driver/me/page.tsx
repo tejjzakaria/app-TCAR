@@ -12,10 +12,12 @@ import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { e164, prettyPhone } from "@/lib/phone";
 import { requireDriver } from "@/lib/supabase/driver";
+import { loadDriverPhoto, photoUrl } from "@/lib/supabase/driver-fines";
 import { HelpCard } from "../_ui/help-card";
+import { DriverAvatar } from "../_ui/profile";
 import { LanguageSwitch } from "../_ui/language";
 import { DriverSkeleton } from "../_ui/skeleton";
-import { avatar, badge, card, listCard, muted, row } from "../_ui/styles";
+import { badge, card, listCard, muted, row } from "../_ui/styles";
 import { NotificationsSwitch } from "./notifications";
 import { RemindersSwitch } from "./reminders";
 import { SignOutButton } from "./sign-out";
@@ -35,7 +37,7 @@ export default function DriverMePage() {
 }
 
 async function Me() {
-  const [{ me }, tAll, f] = await Promise.all([requireDriver(), getT("driverApp"), getFormat()]);
+  const [{ me }, tAll, f, photo] = await Promise.all([requireDriver(), getT("driverApp"), getFormat(), loadDriverPhoto()]);
   const t = tAll.me;
   const works = me.placements.map((p) => (p.depot.toLowerCase().startsWith(p.partner.toLowerCase()) ? p.depot : `${p.partner} ${p.depot}`));
   const phone = e164(me.phone);
@@ -51,9 +53,7 @@ async function Me() {
   return (
     <main className="drv-main">
       <section className="glass" style={{ ...card, flexDirection: "row", alignItems: "center" }}>
-        <span aria-hidden="true" style={avatar(64)}>
-          {initials(me.fullName) || "TC"}
-        </span>
+        <DriverAvatar size={64} initials={initials(me.fullName) || "TC"} photo={photo ? photoUrl(photo) : null} />
         <div style={{ minWidth: 0 }}>
           <h1 style={{ margin: 0, font: `700 20px ${F.display}`, letterSpacing: "-.02em", overflowWrap: "anywhere" }}>{me.fullName}</h1>
           <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 3 }}>

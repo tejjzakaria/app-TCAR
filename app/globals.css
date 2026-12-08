@@ -1534,6 +1534,26 @@ article[data-sel] {
   flex-direction: column;
   gap: 14px;
 }
+/* The profile button at the top right of the tab pages (it opens Me); page headers keep clear of it. */
+.drv-profile {
+  position: absolute;
+  z-index: 5;
+  top: calc(env(safe-area-inset-top) + 20px);
+  left: 0;
+  right: 0;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 18px;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.drv .drv-profile a {
+  pointer-events: auto;
+}
+.drv-main > header:first-child {
+  padding-right: 56px;
+}
 .drv-main.bare {
   min-height: 100dvh;
   padding-bottom: calc(env(safe-area-inset-bottom) + 28px);

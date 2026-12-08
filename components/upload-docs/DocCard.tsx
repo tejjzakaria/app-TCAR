@@ -64,21 +64,7 @@ export function DocCard({
         t.badge,
       )
     : t.unknownDoc;
-  const thumbs = (
-    <span style={{ display: "flex", gap: 6, flex: "none" }}>
-      {card.scans.map((p) => {
-        const s = scans[p];
-        return s?.preview ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a local blob preview, not a page image
-          <img key={p} src={s.preview} alt={s.name} title={s.name} style={{ ...thumb, objectFit: "cover" }} />
-        ) : (
-          <span key={p} title={s?.name} style={{ ...thumb, font: `600 10px ${F.mono}` }}>
-            {s?.pdf ? "PDF" : "IMG"}
-          </span>
-        );
-      })}
-    </span>
-  );
+  const thumbs = <Thumbs paths={card.scans} scans={scans} />;
 
   // Done or skipped: one line.
   if (card.status === "saved" || card.status === "skipped" || card.status === "newDriver") {
@@ -310,6 +296,25 @@ export function DocCard({
   );
 }
 
+/** Small previews of the files a card was read from. */
+export function Thumbs({ paths, scans }: { paths: string[]; scans: Record<string, ScanFile> }) {
+  return (
+    <span style={{ display: "flex", gap: 6, flex: "none" }}>
+      {paths.map((p) => {
+        const s = scans[p];
+        return s?.preview ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a local blob preview, not a page image
+          <img key={p} src={s.preview} alt={s.name} title={s.name} style={{ ...thumb, objectFit: "cover" }} />
+        ) : (
+          <span key={p} title={s?.name} style={{ ...thumb, font: `600 10px ${F.mono}` }}>
+            {s?.pdf ? "PDF" : "IMG"}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 /** "Daan already has a driving licence": an ID card or passport is the ID document, a BSN letter the BSN registration. */
 function hasText(t: Messages<"upload">["card"], driver: string, kind: UploadDocKind): string {
   if (kind === "Partner badge") return t.hasBadge(driver);
@@ -327,7 +332,7 @@ function missing(t: Messages<"upload">["missing"], card: Card, ctx: DriverDocCon
   return t.dates;
 }
 
-const colTitle = { font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--faint)" } as const;
+export const colTitle = { font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--faint)" } as const;
 const thumb = {
   width: 60,
   height: 40,

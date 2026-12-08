@@ -10,6 +10,7 @@ import { z } from "zod";
 import { encryptPii, last4, normalizePii } from "@/lib/crypto/pii";
 import { IDENTITY_TYPES, storedDocType } from "@/lib/documents";
 import { fetchAll } from "@/lib/fetch-all";
+import { matchFine } from "@/lib/fines/match";
 import { extractUploadedDocuments, IdExtractionError, type IdFile } from "@/lib/id-documents/extract";
 import { LICENCE_CATEGORIES } from "@/lib/new-driver";
 import { getT } from "@/lib/i18n/server";
@@ -22,10 +23,14 @@ import {
   MAX_UPLOAD_FILES,
   UPLOAD_DOC_KINDS,
   UPLOAD_PATH,
+  normPlate,
   type Candidate,
   type DriverDocContext,
+  type FineMatch,
   type FoundDocument,
+  type FoundFine,
   type SaveDocumentInput,
+  type SaveFineInput,
   type UploadDocKind,
 } from "@/lib/upload-documents";
 import { isBsn } from "@/lib/validate";
@@ -40,6 +45,8 @@ type Supabase = Awaited<ReturnType<typeof requireUser>>["supabase"];
 export type UploadContext = {
   canUpload: boolean;
   canSavePrivate: boolean;
+  /** May record fines on drivers (Deductions, edit). */
+  canSaveFines: boolean;
   drivers: { id: string; name: string; employment: string }[];
   partners: { id: string; name: string }[];
 };
@@ -57,6 +64,7 @@ export async function uploadContext(): Promise<UploadContext> {
   return {
     canUpload: may(user, "documents", 2),
     canSavePrivate: may(user, "private", 2),
+    canSaveFines: may(user, "deductions", 2),
     drivers: drivers.map((d) => ({ id: d.id, name: d.full_name, employment: d.employment })),
     partners: (partners.data ?? []) as { id: string; name: string }[],
   };
@@ -65,7 +73,7 @@ export async function uploadContext(): Promise<UploadContext> {
 // ── Reading and cross-referencing ───────────────────────────────────────────
 
 export type ReadUploadsResult =
-  { ok: true; documents: FoundDocument[]; unused: string[]; notes: string | null } | { ok: false; error: string };
+  { ok: true; documents: FoundDocument[]; fines: FoundFine[]; unused: string[]; notes: string | null } | { ok: false; error: string };
 
 const validPaths = (paths: unknown): paths is string[] =>
   Array.isArray(paths) &&
@@ -75,6 +83,10 @@ const validPaths = (paths: unknown): paths is string[] =>
   new Set(paths.map((p) => p.split("/")[1])).size === 1;
 
 const iso = (v: string | null) => (v && ISO.test(v) ? v : null);
+const hhmm = (v: string | null) => {
+  const m = v ? /^(\d{1,2})[:.h](\d{2})/.exec(v.trim()) : null;
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? `${m[1].padStart(2, "0")}:${m[2]}` : "";
+};
 const clean = (v: string | null, max = 80) => (v && v.trim() ? v.trim().slice(0, max) : null);
 /** Name words of 2+ letters, without accents. */
 const words = (s: string | null | undefined) =>
@@ -158,7 +170,49 @@ export async function readUploads(paths: string[]): Promise<ReadUploadsResult> {
     });
   }
 
-  return { ok: true, documents, unused: paths.filter((_, i) => !claimed.has(i + 1)), notes: clean(x.notes, 400) };
+  // Traffic fines: the driver is whoever had the van that day.
+  const fines: FoundFine[] = [];
+  for (const f of x.fines) {
+    const idx = [...new Set(f.files)].filter((n) => n >= 1 && n <= paths.length && !claimed.has(n));
+    if (idx.length === 0) continue;
+    idx.forEach((n) => claimed.add(n));
+    const occurredOn = iso(f.offence_date) ?? "";
+    const occurredAt = hhmm(f.offence_time);
+    const plate = normPlate(f.plate ?? "");
+    // A failed lookup leaves the fine unmatched: the office picks the driver.
+    const m = await matchFine(supabase, plate, occurredOn || null, occurredAt || null, t.server.fineReasons).catch((): FineMatch => ({
+      vehicle: null,
+      candidates: [],
+      confidence: "none",
+    }));
+    fines.push({
+      key: crypto.randomUUID(),
+      scans: idx.sort((a, b) => a - b).map((n) => paths[n - 1]),
+      issuer: clean(f.issuer, 80),
+      plate,
+      occurredOn,
+      occurredAt,
+      amount: f.amount && f.amount > 0 ? f.amount.toFixed(2).replace(".", ",") : "",
+      reference: clean(f.reference, 60) ?? "",
+      description: clean(f.description, 300) ?? "",
+      location: clean(f.location, 120) ?? "",
+      dueOn: iso(f.due_on) ?? "",
+      notes: clean(f.notes, 300),
+      ...m,
+      driverId: m.confidence === "none" ? null : (m.candidates[0]?.id ?? null),
+    });
+  }
+
+  return { ok: true, documents, fines, unused: paths.filter((_, i) => !claimed.has(i + 1)), notes: clean(x.notes, 400) };
+}
+
+/** Looks the driver up again after the office corrected a fine's plate, date or time. */
+export async function lookupFineDriver(plate: string, day: string, time: string): Promise<FineMatch | null> {
+  const { supabase, user } = await requireUser();
+  if (!may(user, "documents", 2)) return null;
+  if (typeof plate !== "string" || typeof day !== "string" || typeof time !== "string") return null;
+  const t = await getT("upload");
+  return matchFine(supabase, plate.slice(0, 20), iso(day), hhmm(time) || null, t.server.fineReasons);
 }
 
 type MatchData = {
@@ -469,6 +523,113 @@ export async function saveUploadedDocument(input: SaveDocumentInput): Promise<Sa
 
   revalidatePath("/documents");
   revalidatePath("/drivers");
+  revalidatePath(`/drivers/${v.driverId}`);
+  revalidatePath("/dashboard");
+  return { ok: true, warnings };
+}
+
+// ── Saving one confirmed fine ───────────────────────────────────────────────
+
+const fineSchema = (t: Messages<"upload">["server"]) =>
+  z.object({
+    driverId: z.string().regex(UUID, t.chooseDriver),
+    vehicleId: z.string().regex(UUID).nullable(),
+    plate: z.string().transform(normPlate).pipe(z.string().max(12)),
+    occurredOn: z.string().regex(ISO, t.fineDate),
+    occurredAt: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, t.fineTime)
+      .or(z.literal(""))
+      .transform((v) => v || null),
+    amount: z.number(t.fineAmount).positive(t.fineAmount).max(100000, t.fineAmount),
+    reference: z
+      .string()
+      .trim()
+      .max(60)
+      .transform((v) => v || null),
+    description: z
+      .string()
+      .trim()
+      .max(300)
+      .transform((v) => v || null),
+    location: z
+      .string()
+      .trim()
+      .max(120)
+      .transform((v) => v || null),
+    dueOn: day,
+    scans: z.array(z.string().regex(UPLOAD_PATH)).min(1).max(MAX_UPLOAD_FILES),
+  });
+
+export type SaveFineResult = { ok: true; warnings: string[] } | { ok: false; error: string };
+
+/**
+ * Records a fine the office confirmed as a traffic fine on the driver
+ * (driver_charges, status Open), with its file copied to fines/<id>.<ext> so
+ * it stays when the upload is cleared. Refuses a fine number already on file.
+ */
+export async function saveUploadedFine(input: SaveFineInput): Promise<SaveFineResult> {
+  const { supabase, user } = await requireUser();
+  const tu = await getT("upload");
+  const t = tu.server;
+  if (!may(user, "deductions", 2)) return { ok: false, error: t.finesNotAllowed };
+  const parsed = fineSchema(t).safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? t.checkFine };
+  const v = parsed.data;
+  if (new Set(v.scans.map((p) => p.split("/")[1])).size !== 1) return { ok: false, error: tu.files.invalid };
+
+  if (v.reference) {
+    const { data: dup } = await supabase
+      .from("driver_charges")
+      .select("id, driver:drivers(full_name)")
+      .eq("reference", v.reference)
+      .limit(1)
+      .maybeSingle();
+    if (dup) {
+      const d = (dup as unknown as { driver: { full_name: string } | { full_name: string }[] | null }).driver;
+      const who = (Array.isArray(d) ? d[0] : d)?.full_name ?? "";
+      return { ok: false, error: t.fineExists(v.reference, who) };
+    }
+  }
+
+  const id = crypto.randomUUID();
+  const warnings: string[] = [];
+  const source = v.scans[0];
+  const file = `fines/${id}.${source.slice(source.lastIndexOf(".") + 1)}`;
+  const { error: copyError } = await supabase.storage.from(BUCKET).copy(source, file);
+  if (copyError) warnings.push(t.fineFileNotKept(copyError.message));
+
+  const today = new Date().toISOString().slice(0, 10);
+  const row = {
+    id,
+    driver_id: v.driverId,
+    kind: "Traffic fine",
+    occurred_on: v.occurredOn,
+    amount: Math.round(v.amount * 100) / 100,
+    description: v.description,
+    location: v.location,
+    reference: v.reference,
+    vehicle_id: v.vehicleId,
+    plate: v.plate || null,
+    status: "Open",
+    recorded_on: today,
+    due_on: v.dueOn,
+  };
+  let { error } = await supabase
+    .from("driver_charges")
+    .insert({ ...row, occurred_at: v.occurredAt, ...(copyError ? {} : { file_path: file }) });
+  if (error && /file_path|occurred_at/.test(error.message)) {
+    // The database is not migrated yet (20261209020000_fine_files.sql): save the fine without its file and time.
+    ({ error } = await supabase.from("driver_charges").insert(row));
+    if (!error && !copyError) warnings.push(t.fineFileNotLinked);
+  }
+  if (error) {
+    if (!copyError) await supabase.storage.from(BUCKET).remove([file]);
+    if (error.code === "42501") return { ok: false, error: t.finesNotAllowed };
+    return { ok: false, error: t.couldNotSaveFine(error.message) };
+  }
+
+  revalidatePath("/deductions");
   revalidatePath(`/drivers/${v.driverId}`);
   revalidatePath("/dashboard");
   return { ok: true, warnings };

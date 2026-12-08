@@ -156,6 +156,10 @@ const en = {
     confirmed: "Attribution confirmed",
     toCheck: "Check who drove that day",
     allDeductions: "All deductions",
+    openFile: "Open the fine (PDF)",
+    disputedOn: (date: string) => `The driver disputed this on ${date}`,
+    disputeHow: "Change the status to Waived to drop it, or back to Open to keep deducting it.",
+    fileFailed: "The fine's file could not be opened.",
   },
   /** Adding and handing things over from the profile. */
   manage: {

@@ -36,6 +36,7 @@ const nl: typeof en = {
   leaveAskBody: (kind, range) => `${kind} · ${range}`,
   leaveKind: { Holiday: "Vakantie", ATV: "ATV", Unpaid: "Onbetaald" },
   swapAsk: (from, to) => `Ruil: ${from} → ${to}`,
+  fineDispute: (driver, amount) => `${driver} betwist een boete van ${amount}`,
   docSent: (type) => `${type} verstuurd ter controle`,
   docSentBody: (driver) => `${driver} heeft hem gefotografeerd in de chauffeursapp`,
   vanDamage: (plate) => `Nieuwe schade aan ${plate}`,

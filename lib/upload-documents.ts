@@ -98,3 +98,53 @@ export type SaveDocumentInput = {
   replace: boolean;
   changes: DocChanges;
 };
+
+// ── Traffic fines ───────────────────────────────────────────────────────────
+
+/** The van a fine's plate belongs to, when it is in Fleet. */
+export type FineVehicle = { id: string; plate: string; label: string };
+
+/** Who had the van on the day, from the van history, the planning, the driver app and fill-ups. */
+export type FineMatch = {
+  vehicle: FineVehicle | null;
+  candidates: Candidate[];
+  /** high: preselected and clear; medium: preselected, check it; none: pick a driver. */
+  confidence: "high" | "medium" | "none";
+};
+
+/** One traffic or parking fine found in the upload. Text fields are as the office edits them. */
+export type FoundFine = FineMatch & {
+  key: string;
+  scans: string[];
+  issuer: string | null;
+  plate: string;
+  occurredOn: string;
+  /** HH:MM, or "". */
+  occurredAt: string;
+  /** As typed: "104,00". */
+  amount: string;
+  reference: string;
+  description: string;
+  location: string;
+  dueOn: string;
+  notes: string | null;
+  driverId: string | null;
+};
+
+export type SaveFineInput = {
+  driverId: string;
+  vehicleId: string | null;
+  plate: string;
+  occurredOn: string;
+  occurredAt: string;
+  amount: number;
+  reference: string;
+  description: string;
+  location: string;
+  dueOn: string;
+  /** The fine's uploaded file (its first page or photo is kept with the fine). */
+  scans: string[];
+};
+
+/** A plate as stored in Fleet: "VDB-14-R" → "VDB14R". */
+export const normPlate = (plate: string) => plate.replace(/[^0-9a-z]/gi, "").toUpperCase();
