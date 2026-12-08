@@ -48,6 +48,12 @@ export const daysBetween = (a: string, b: string) => Math.round((toUtc(b) - toUt
 export const addDays = (iso: string, n: number) => fromUtc(toUtc(iso) + n * MS_DAY);
 /** Monday of the week containing `iso`. */
 export const mondayOf = (iso: string) => addDays(iso, -((new Date(toUtc(iso)).getUTCDay() + 6) % 7));
+
+/** ISO week number of the week containing `iso` (weeks start on Monday). */
+export function isoWeek(iso: string) {
+  const thursday = addDays(mondayOf(iso), 3);
+  return Math.floor(daysBetween(`${thursday.slice(0, 4)}-01-01`, thursday) / 7) + 1;
+}
 /** 0 = Sunday … 6 = Saturday. */
 export const dayOfWeek = (iso: string) => new Date(toUtc(iso)).getUTCDay();
 

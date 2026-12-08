@@ -35,6 +35,7 @@ const en = {
   },
   standardWeek: "Standard week",
   copyDay: "Copy a day",
+  copyWeeksButton: "Copy weeks",
   publish: "Publish week",
   /** "Publish 3 changes" */
   publishChanges: (n: number) => `Publish ${count(n, "change", "changes")}`,
@@ -226,6 +227,65 @@ const en = {
     /** "· 5 days picked" */
     picked: (n: number) => `${count(n, "day", "days")} picked`,
     tooMany: (max: number) => `Pick at most ${max} days at once.`,
+  },
+  copyWeeks: {
+    title: "Copy weeks",
+    intro:
+      "Copy a whole week, or a block of up to four weeks, onto later weeks. Drivers on leave, off sick, who said no or are already planned elsewhere are left out.",
+    from: "Copy from",
+    block: "Weeks in the block",
+    blockOf: (n: number) => count(n, "week", "weeks"),
+    to: "Paste from",
+    repeats: "How often",
+    /** "Once" / "3 times": how often the block is pasted, one after another. */
+    times: (n: number) => (n === 1 ? "Once" : `${n} times`),
+    quick: "Quick",
+    nextWeek: "Next week",
+    /** "Next 4 weeks" */
+    nextWeeks: (n: number) => `Next ${n} weeks`,
+    /** "Week 51 · 14 Dec – 20 Dec" */
+    weekOption: (n: number, range: string) => `Week ${n} · ${range}`,
+    /** "Week 51" */
+    weekShort: (n: number) => `Week ${n}`,
+    /** "Week 50: 70 needed, 64 planned." */
+    holds: (week: string, needed: number, planned: number) => `${week}: ${needed} needed, ${planned} planned.`,
+    whatDrivers: "The planned drivers",
+    goesTo: "Goes to",
+    preview: "What happens",
+    checking: "Checking…",
+    colWeek: "Week",
+    colAdded: "Planned",
+    colBusy: "Already planned",
+    colAway: "Away",
+    colReplaced: "Taken off",
+    colNoVan: "No van",
+    /** The preview table's total row: "Total, 4 weeks" */
+    total: (weeks: number) => `Total, ${count(weeks, "week", "weeks")}`,
+    awayHint: "Away: on leave, off sick or said no that day.",
+    noVanHint: "No van: their van is driven by someone else that day, so they are planned without one.",
+    busyHint: "Already planned: the driver works somewhere else that day.",
+    draft: "Draft",
+    published: "Published",
+    publishedWarning: (n: number) => `${count(n, "week is", "weeks are")} published: drivers see the changes at once.`,
+    /** Only drivers needed and times copied: "Drivers needed and times go to 4 weeks." */
+    daysOnly: (weeks: number) => `Drivers needed and times go to ${count(weeks, "week", "weeks")}.`,
+    nothingPlanned: "No drivers are planned in the block at these depots.",
+    button: (n: number) => `Copy to ${count(n, "week", "weeks")}`,
+    copying: "Copying…",
+    done: (weeks: number, added: number, alreadyPlanned: number, unavailable: number, replaced: number, noVan: number) =>
+      [
+        `Copied to ${count(weeks, "week", "weeks")}: ${count(added, "shift", "shifts")} planned.`,
+        replaced ? `${count(replaced, "shift", "shifts")} taken off first.` : "",
+        alreadyPlanned ? `${count(alreadyPlanned, "was", "were")} skipped: the driver was already planned.` : "",
+        unavailable ? `${count(unavailable, "was", "were")} skipped: the driver is away.` : "",
+        noVan ? `${count(noVan, "driver has", "drivers have")} no van: someone else drives it.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    doneDays: (weeks: number) => `Drivers needed and times copied to ${count(weeks, "week", "weeks")}.`,
+    badBlock: (max: number) => `A block holds 1 to ${max} weeks.`,
+    tooMany: (max: number) => `Copy to at most ${max} weeks at once.`,
+    overlap: "The weeks copied to overlap the weeks copied from.",
   },
   standard: {
     title: "Standard week",

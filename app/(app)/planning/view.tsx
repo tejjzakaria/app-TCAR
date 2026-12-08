@@ -21,6 +21,7 @@ import { addShift, publishWeek, updateShift, type TextKind } from "./actions";
 import { Board } from "./Board";
 import { ConfirmHoursDialog } from "./ConfirmHoursDialog";
 import { CopyDayDialog } from "./CopyDay";
+import { CopyWeeksDialog } from "./CopyWeeks";
 import { DayDialog } from "./DayDialog";
 import { DriverWeekDialog } from "./DriverWeekDialog";
 import { ALL_DEPOTS, DEPOT_COOKIE, dayKey, dayMap, defaultsFor, freeVanFor, inputOf, run, vanOn } from "./plan";
@@ -36,6 +37,7 @@ type Open =
   | { kind: "standard" }
   | { kind: "driver"; driverId: string }
   | { kind: "copy" }
+  | { kind: "copyWeeks" }
   | { kind: "publish" }
   | { kind: "text"; textKind: TextKind }
   | { kind: "confirm" }
@@ -332,9 +334,14 @@ function PlanningBoard({
             {t.standardWeek}
           </button>
           {canEdit && (
-            <button type="button" className="btn2" onClick={() => setOpen({ kind: "copy" })} style={toolBtn}>
-              {t.copyDay}
-            </button>
+            <>
+              <button type="button" className="btn2" onClick={() => setOpen({ kind: "copy" })} style={toolBtn}>
+                {t.copyDay}
+              </button>
+              <button type="button" className="btn2" onClick={() => setOpen({ kind: "copyWeeks" })} style={toolBtn}>
+                {t.copyWeeksButton}
+              </button>
+            </>
           )}
           {data.canConfirm && week.monday <= week.today && (
             <button
@@ -458,6 +465,15 @@ function PlanningBoard({
           depotId={depot === ALL_DEPOTS ? null : depot}
           days={data.days}
           shifts={data.shifts}
+          onClose={() => setOpen(null)}
+          onDone={done}
+        />
+      )}
+      {open?.kind === "copyWeeks" && (
+        <CopyWeeksDialog
+          week={week}
+          depots={all.depots}
+          depotId={depot === ALL_DEPOTS ? null : depot}
           onClose={() => setOpen(null)}
           onDone={done}
         />

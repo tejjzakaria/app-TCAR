@@ -5,7 +5,7 @@
  */
 
 import "server-only";
-import { addDays, capFirst, daysBetween, mondayOf } from "@/lib/dates";
+import { addDays, capFirst, mondayOf } from "@/lib/dates";
 import type { Formatters } from "@/lib/i18n/format";
 import { getT } from "@/lib/i18n/server";
 import type { requireUser } from "@/lib/supabase/server";
@@ -14,11 +14,7 @@ type Supabase = Awaited<ReturnType<typeof requireUser>>["supabase"];
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** ISO week number of the week containing `iso` (weeks start on Monday). */
-export function isoWeek(iso: string) {
-  const thursday = addDays(mondayOf(iso), 3);
-  return Math.floor(daysBetween(`${thursday.slice(0, 4)}-01-01`, thursday) / 7) + 1;
-}
+export { isoWeek } from "@/lib/dates";
 
 /**
  * "Mon 7 – Sun 13 December 2026" / "Ma 7 – zo 13 december 2026" (month and

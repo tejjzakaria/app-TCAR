@@ -10,7 +10,7 @@ import { Checkbox, Segmented } from "@/components/Choice";
 import { Select } from "@/components/Select";
 import { addDays } from "@/lib/dates";
 import { useFormat, useT } from "@/lib/i18n/client";
-import { copyDay } from "./actions";
+import { copyDay, type CopyOptions } from "./actions";
 import { btn1, btn2, label, PlanDialog } from "./Dialog";
 import { run } from "./plan";
 import type { PlanDay, PlanDepot, PlanShift, PlanWeek } from "./types";
@@ -169,7 +169,71 @@ export function DayTargets({
 }
 
 /** "Every depot" in the depot choice. */
-const EVERY = "*";
+export const EVERY = "*";
+
+/** What a copy takes along, as the copy dialogs ask it. */
+export type CopyChoice = { days: boolean; drivers: boolean; vans: boolean; routes: boolean; mode: "add" | "replace" };
+export const FULL_COPY: CopyChoice = { days: true, drivers: true, vans: true, routes: true, mode: "add" };
+
+export const copyOptions = (c: CopyChoice): CopyOptions => ({
+  days: c.days,
+  drivers: c.drivers,
+  vans: c.vans,
+  routes: c.routes,
+  replace: c.drivers && c.mode === "replace",
+});
+
+/**
+ * The choices both copy dialogs share: what goes along (drivers needed and
+ * times, the drivers with their vans and routes) and whether the drivers
+ * already planned on the days copied to stay or are replaced.
+ */
+export function CopyWhat({
+  choice,
+  onChange,
+  driversLabel,
+}: {
+  choice: CopyChoice;
+  onChange: (choice: CopyChoice) => void;
+  driversLabel: string;
+}) {
+  const t = useT("planning");
+  const set = (patch: Partial<CopyChoice>) => onChange({ ...choice, ...patch });
+  return (
+    <>
+      <div style={{ ...label, gap: 10 }}>
+        <span>{t.copy.what}</span>
+        <Checkbox checked={choice.days} onChange={(days) => set({ days })} label={t.copy.whatDays} />
+        <Checkbox checked={choice.drivers} onChange={(drivers) => set({ drivers })} label={driversLabel} />
+        {choice.drivers && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingLeft: 30 }}>
+            <Checkbox checked={choice.vans} onChange={(vans) => set({ vans })} label={t.copy.whatVans} hint={t.copy.whatVansHint} />
+            <Checkbox checked={choice.routes} onChange={(routes) => set({ routes })} label={t.copy.whatRoutes} />
+          </div>
+        )}
+      </div>
+
+      {choice.drivers && (
+        <div style={{ ...label, gap: 8 }}>
+          <span>{t.copy.existing}</span>
+          <Segmented
+            label={t.copy.existing}
+            value={choice.mode}
+            onChange={(v) => set({ mode: v === "replace" ? "replace" : "add" })}
+            options={[
+              { value: "add", label: t.copy.keepExisting },
+              { value: "replace", label: t.copy.replaceExisting },
+            ]}
+            height={38}
+          />
+          <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)", lineHeight: 1.45 }}>
+            {choice.mode === "replace" ? t.copy.replaceHint : t.copy.keepHint}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
 
 /**
  * Copies one day of the week to as many other days as picked, for one depot
@@ -203,11 +267,7 @@ export function CopyDayDialog({
   const [from, setFrom] = useState(() => (week.days.some((d) => d.iso === week.today) ? week.today : week.monday));
   const [depot, setDepot] = useState(depotId ?? (depots.length === 1 ? depots[0].id : EVERY));
   const [targets, setTargets] = useState<string[]>([]);
-  const [withDays, setWithDays] = useState(true);
-  const [withDrivers, setWithDrivers] = useState(true);
-  const [withVans, setWithVans] = useState(true);
-  const [withRoutes, setWithRoutes] = useState(true);
-  const [mode, setMode] = useState<"add" | "replace">("add");
+  const [choice, setChoice] = useState<CopyChoice>(FULL_COPY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -215,7 +275,7 @@ export function CopyDayDialog({
   const onFrom = new Set(ids);
   const needed = days.filter((d) => d.day === from && onFrom.has(d.depotId)).reduce((n, d) => n + d.needed, 0);
   const planned = shifts.filter((s) => s.day === from && onFrom.has(s.depotId)).length;
-  const nothing = !withDays && !withDrivers;
+  const nothing = !choice.days && !choice.drivers;
   const tooMany = targets.length > MAX_TARGETS;
   const blocked = busy || targets.length === 0 || nothing || tooMany;
 
@@ -224,20 +284,10 @@ export function CopyDayDialog({
     if (nothing) return setError(t.copy.pickWhat);
     if (tooMany) return setError(t.copy.tooMany(MAX_TARGETS));
     setBusy(true);
-    const res = await run(
-      () =>
-        copyDay(from, targets, ids, {
-          days: withDays,
-          drivers: withDrivers,
-          vans: withVans,
-          routes: withRoutes,
-          replace: withDrivers && mode === "replace",
-        }),
-      t.unreachable,
-    );
+    const res = await run(() => copyDay(from, targets, ids, copyOptions(choice)), t.unreachable);
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    onDone(withDrivers ? t.copy.done(res.added, res.alreadyPlanned, res.unavailable, res.replaced) : t.copy.doneDays(targets.length));
+    onDone(choice.drivers ? t.copy.done(res.added, res.alreadyPlanned, res.unavailable, res.replaced) : t.copy.doneDays(targets.length));
   };
 
   return (
@@ -292,36 +342,7 @@ export function CopyDayDialog({
         </div>
         <p style={{ margin: "-6px 0 0", fontSize: 13, color: "var(--muted)" }}>{t.copy.holds(f.weekdayDay(from), needed, planned)}</p>
 
-        <div style={{ ...label, gap: 10 }}>
-          <span>{t.copy.what}</span>
-          <Checkbox checked={withDays} onChange={setWithDays} label={t.copy.whatDays} />
-          <Checkbox checked={withDrivers} onChange={setWithDrivers} label={t.copy.whatDrivers(planned)} />
-          {withDrivers && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingLeft: 30 }}>
-              <Checkbox checked={withVans} onChange={setWithVans} label={t.copy.whatVans} hint={t.copy.whatVansHint} />
-              <Checkbox checked={withRoutes} onChange={setWithRoutes} label={t.copy.whatRoutes} />
-            </div>
-          )}
-        </div>
-
-        {withDrivers && (
-          <div style={{ ...label, gap: 8 }}>
-            <span>{t.copy.existing}</span>
-            <Segmented
-              label={t.copy.existing}
-              value={mode}
-              onChange={(v) => setMode(v === "replace" ? "replace" : "add")}
-              options={[
-                { value: "add", label: t.copy.keepExisting },
-                { value: "replace", label: t.copy.replaceExisting },
-              ]}
-              height={38}
-            />
-            <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)", lineHeight: 1.45 }}>
-              {mode === "replace" ? t.copy.replaceHint : t.copy.keepHint}
-            </span>
-          </div>
-        )}
+        <CopyWhat choice={choice} onChange={setChoice} driversLabel={t.copy.whatDrivers(planned)} />
 
         <div style={{ ...label, gap: 8 }}>
           <span>
@@ -343,7 +364,7 @@ export function CopyDayDialog({
   );
 }
 
-const chip = (on: boolean): CSSProperties => ({
+export const chip = (on: boolean): CSSProperties => ({
   height: 30,
   padding: "0 10px",
   borderRadius: 8,

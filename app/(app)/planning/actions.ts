@@ -8,13 +8,13 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { may, mayPlan, planningLimit } from "@/lib/access";
-import { addDays, mondayOf } from "@/lib/dates";
+import { addDays, mondayOf, todayIso } from "@/lib/dates";
 import type { Permissions } from "@/lib/access";
 import type { Messages } from "@/lib/i18n/messages";
 import { getT } from "@/lib/i18n/server";
 import { isoWeekday } from "@/lib/planning/coverage";
 import { requireUser } from "@/lib/supabase/server";
-import { joinRoutes, splitRoutes, workedHours } from "./plan";
+import { joinRoutes, MAX_COPY_BLOCK, MAX_COPY_WEEKS, splitRoutes, workedHours } from "./plan";
 
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -193,7 +193,26 @@ export async function settleShifts(items: SettleItem[]): Promise<ActionResult<{ 
   return { ok: true, count: Number(data) || 0 };
 }
 
-export type CopyDayResult = { added: number; alreadyPlanned: number; unavailable: number; replaced: number };
+export type CopyDayResult = {
+  added: number;
+  alreadyPlanned: number;
+  unavailable: number;
+  replaced: number;
+  /** Copied without their van: someone else drives it that day. */
+  noVan: number;
+};
+
+/** What a copy does to one week it goes to. */
+export type CopyWeekCount = CopyDayResult & {
+  monday: string;
+  /** Drivers see a published week on their links and in the app. */
+  published: boolean;
+};
+
+/** One week copied from: drivers needed and drivers planned at the depots copied. */
+export type CopySourceCount = { monday: string; needed: number; planned: number };
+
+export type CopyPlanResult = CopyDayResult & { weeks: CopyWeekCount[]; sources: CopySourceCount[] };
 
 /** What a copy takes along; everything but `replace` is on unless switched off. */
 export type CopyOptions = {
@@ -209,73 +228,87 @@ export type CopyOptions = {
   replace?: boolean;
 };
 
+type Supabase = Awaited<ReturnType<typeof requireUser>>["supabase"];
+/** One day copied onto another. Each target day has one source day. */
+type CopyPair = { from: string; to: string };
+
+const INSERT_CHUNK = 500;
+
 /**
- * Copies a day of one or more depots to other days: drivers needed, times and
- * note, and the drivers planned with their route, van and times. Drivers
- * already planned that day (anywhere), on leave or who said no are left out.
- * A driver takes the van they have on the new day, else the copied one, unless
- * someone else drives it then. Past days can be copied to as well. `options`
- * leaves parts out, or replaces the drivers planned there first.
+ * The copy behind Copy a day and Copy weeks: each pair copies a day of the
+ * depots onto another day. Drivers needed, times and note go along, and the
+ * drivers planned with their route, van and times. Left out: drivers already
+ * planned that day (anywhere), on leave (marked so, or an approved leave
+ * request), off sick or who said no; the same rules the team leader's
+ * voorman_shift_save keeps. A driver takes the van they have on the new day,
+ * else the copied one, unless someone else drives it then. `replace` first
+ * takes off the drivers planned at those depots (not worked or clocked in):
+ * cancelled in a published week, deleted in a draft one. `dryRun` only counts.
  */
-export async function copyDay(
-  from: string,
-  to: string[],
+async function copyPlan(
+  supabase: Supabase,
+  t: Messages<"planning">,
+  limit: string[] | null,
+  pairs: CopyPair[],
   depotIds: string[],
-  options: CopyOptions = {},
-): Promise<ActionResult<CopyDayResult>> {
-  const { supabase, user, t, denied } = await editor();
-  if (denied) return { ok: false, error: denied };
+  options: CopyOptions,
+  dryRun: boolean,
+): Promise<ActionResult<CopyPlanResult>> {
   const withDays = options.days !== false;
   const withDrivers = options.drivers !== false;
   const withVans = options.vans !== false;
   const withRoutes = options.routes !== false;
   const replace = withDrivers && options.replace === true;
-  if (!withDays && !withDrivers) return { ok: false, error: t.copy.pickWhat };
-  if (!isDay(from)) return { ok: false, error: t.errors.invalidDay };
-  if (!Array.isArray(depotIds) || depotIds.length === 0 || depotIds.length > 200 || !depotIds.every(isDepot))
-    return { ok: false, error: t.errors.unknownDepot };
-  if (!depotIds.every((d) => mayPlan(user, d, 2))) return { ok: false, error: t.errors.depotNotAllowed };
-  const targets = [...new Set(Array.isArray(to) ? to : [])];
-  if (targets.length === 0 || targets.length > 31 || !targets.every((d) => isDay(d) && d !== from))
-    return { ok: false, error: t.errors.invalidDay };
+  const targets = pairs.map((p) => p.to);
+  const sources = [...new Set(pairs.map((p) => p.from))];
   const first = targets.reduce((a, b) => (a < b ? a : b));
   const last = targets.reduce((a, b) => (a > b ? a : b));
-  const limit = planningLimit(user);
-  const mondays = [...new Set(targets.map(mondayOf))];
+  const mondays = [...new Set(targets.map(mondayOf))].sort();
+  const today = todayIso();
 
-  const [standardRes, sourceDayRes, sourceRes, targetRes, availRes, vansRes, leaveRes, ...elsewhere] = await Promise.all([
-    supabase.from("depot_week").select("depot_id, needed, starts_at, ends_at").in("depot_id", depotIds).eq("weekday", isoWeekday(from)),
-    supabase.from("roster_days").select("depot_id, needed, starts_at, ends_at, note").in("depot_id", depotIds).eq("day", from),
-    supabase
-      .from("plan_shifts")
-      .select("depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note")
-      .in("depot_id", depotIds)
-      .eq("day", from)
-      .neq("status", "cancelled")
-      .order("created_at"),
-    supabase
-      .from("plan_shifts")
-      .select("id, day, depot_id, driver_id, vehicle_id, status, clock:shift_clocks(clock_in_at)")
-      .in("day", targets)
-      .neq("status", "cancelled"),
-    supabase.from("driver_availability").select("driver_id, day").in("day", targets).eq("available", false),
-    supabase
-      .from("vehicle_assignments")
-      .select("vehicle_id, driver_id, starts_on, ends_on")
-      .not("driver_id", "is", null)
-      .lte("starts_on", last)
-      .or(`ends_on.is.null,ends_on.gte.${first}`)
-      .order("starts_on"),
-    supabase.from("drivers").select("id").eq("status", "On leave"),
-    // Drivers planned at depots this person cannot see count as busy.
-    ...(limit ? mondays.map((m) => supabase.rpc("planning_busy_elsewhere", { week_start: m })) : []),
-  ]);
-  for (const r of [standardRes, sourceDayRes, sourceRes, targetRes, availRes, vansRes, leaveRes, ...elsewhere])
+  const [standardRes, sourceDayRes, sourceRes, targetRes, availRes, vansRes, leaveRes, requestRes, sickRes, weeksRes, ...elsewhere] =
+    await Promise.all([
+      supabase.from("depot_week").select("depot_id, weekday, needed, starts_at, ends_at").in("depot_id", depotIds),
+      supabase.from("roster_days").select("depot_id, day, needed, starts_at, ends_at, note").in("depot_id", depotIds).in("day", sources),
+      supabase
+        .from("plan_shifts")
+        .select("day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note")
+        .in("depot_id", depotIds)
+        .in("day", sources)
+        .neq("status", "cancelled")
+        .order("created_at"),
+      supabase
+        .from("plan_shifts")
+        .select("id, day, depot_id, driver_id, vehicle_id, status, clock:shift_clocks(clock_in_at)")
+        .in("day", targets)
+        .neq("status", "cancelled"),
+      supabase.from("driver_availability").select("driver_id, day").in("day", targets).eq("available", false),
+      supabase
+        .from("vehicle_assignments")
+        .select("vehicle_id, driver_id, starts_on, ends_on")
+        .not("driver_id", "is", null)
+        .lte("starts_on", last)
+        .or(`ends_on.is.null,ends_on.gte.${first}`)
+        .order("starts_on"),
+      supabase.from("drivers").select("id").eq("status", "On leave"),
+      supabase
+        .from("leave_requests")
+        .select("driver_id, starts_on, ends_on")
+        .eq("status", "approved")
+        .lte("starts_on", last)
+        .gte("ends_on", first),
+      supabase.from("sick_reports").select("driver_id, starts_on, back_on").is("withdrawn_at", null).lte("starts_on", last),
+      supabase.from("plan_weeks").select("week_start, published_at").in("week_start", mondays),
+      // Drivers planned at depots this person cannot see count as busy.
+      ...(limit ? mondays.map((m) => supabase.rpc("planning_busy_elsewhere", { week_start: m })) : []),
+    ]);
+  for (const r of [standardRes, sourceDayRes, sourceRes, targetRes, availRes, vansRes, leaveRes, requestRes, sickRes, weeksRes, ...elsewhere])
     if (r.error) return { ok: false, error: t.errors.save(r.error.message) };
 
   type Times = { depot_id: string; needed: number; starts_at: string | null; ends_at: string | null; note?: string | null };
-  const standard = new Map(((standardRes.data ?? []) as Times[]).map((r) => [r.depot_id, r]));
-  const changed = new Map(((sourceDayRes.data ?? []) as Times[]).map((r) => [r.depot_id, r]));
+  const standard = new Map(((standardRes.data ?? []) as (Times & { weekday: number })[]).map((r) => [`${r.depot_id}|${r.weekday}`, r]));
+  const changed = new Map(((sourceDayRes.data ?? []) as (Times & { day: string })[]).map((r) => [`${r.depot_id}|${r.day}`, r]));
+  const timesOf = (depotId: string, day: string) => changed.get(`${depotId}|${day}`) ?? standard.get(`${depotId}|${isoWeekday(day)}`);
   type TargetRow = {
     id: string;
     day: string;
@@ -303,14 +336,27 @@ export async function copyDay(
     for (const s of (r.data ?? []) as { driver_id: string; day: string }[]) busyDrivers.add(`${s.driver_id}|${s.day}`);
   const saidNo = new Set(((availRes.data ?? []) as { driver_id: string; day: string }[]).map((a) => `${a.driver_id}|${a.day}`));
   const onLeave = new Set(((leaveRes.data ?? []) as { id: string }[]).map((d) => d.id));
+  const requests = (requestRes.data ?? []) as { driver_id: string; starts_on: string; ends_on: string }[];
+  // An open sick report counts until tomorrow (as driver_busy_reason): the driver may be back by then.
+  const sick = ((sickRes.data ?? []) as { driver_id: string; starts_on: string; back_on: string | null }[]).map((s) => ({
+    driver_id: s.driver_id,
+    from: s.starts_on,
+    until: s.back_on ?? [addDays(s.starts_on, 1), addDays(today, 1)].reduce((a, b) => (a > b ? a : b)),
+  }));
+  const away = (driverId: string, day: string) =>
+    onLeave.has(driverId) ||
+    saidNo.has(`${driverId}|${day}`) ||
+    requests.some((r) => r.driver_id === driverId && r.starts_on <= day && r.ends_on >= day) ||
+    sick.some((s) => s.driver_id === driverId && s.from <= day && day < s.until);
+  const published = new Set(
+    ((weeksRes.data ?? []) as { week_start: string; published_at: string | null }[]).filter((w) => w.published_at).map((w) => w.week_start),
+  );
   const vans = (vansRes.data ?? []) as { vehicle_id: string; driver_id: string; starts_on: string; ends_on: string | null }[];
   const vanOn = (driverId: string, day: string) =>
     vans.filter((a) => a.driver_id === driverId && a.starts_on <= day && (!a.ends_on || a.ends_on >= day)).at(-1)?.vehicle_id;
 
-  const days: Record<string, unknown>[] = [];
-  const rows: Record<string, unknown>[] = [];
-  const result: CopyDayResult = { added: 0, alreadyPlanned: 0, unavailable: 0, replaced: replacing.length };
-  const source = (sourceRes.data ?? []) as {
+  type SourceRow = {
+    day: string;
     depot_id: string;
     driver_id: string;
     route: string | null;
@@ -318,66 +364,184 @@ export async function copyDay(
     starts_at: string | null;
     ends_at: string | null;
     note: string | null;
-  }[];
-  for (const day of targets) {
+  };
+  const sourceOn = new Map<string, SourceRow[]>();
+  for (const s of (sourceRes.data ?? []) as SourceRow[]) sourceOn.set(s.day, [...(sourceOn.get(s.day) ?? []), s]);
+
+  const zero = (): CopyDayResult => ({ added: 0, alreadyPlanned: 0, unavailable: 0, replaced: 0, noVan: 0 });
+  const perWeek = new Map(mondays.map((m) => [m, { ...zero(), monday: m, published: published.has(m) }]));
+  for (const r of replacing) perWeek.get(mondayOf(r.day))!.replaced++;
+  const days: Record<string, unknown>[] = [];
+  const rows: Record<string, unknown>[] = [];
+  for (const { from, to: day } of pairs) {
+    const week = perWeek.get(mondayOf(day))!;
     for (const depotId of depotIds) {
-      const times = changed.get(depotId) ?? standard.get(depotId);
+      const times = timesOf(depotId, from);
       days.push({
         depot_id: depotId,
         day,
         needed: times?.needed ?? 0,
         starts_at: times?.starts_at ?? null,
         ends_at: times?.ends_at ?? null,
-        note: changed.get(depotId)?.note ?? null,
+        note: changed.get(`${depotId}|${from}`)?.note ?? null,
       });
     }
-    for (const s of withDrivers ? source : []) {
+    for (const s of withDrivers ? (sourceOn.get(from) ?? []) : []) {
       const key = `${s.driver_id}|${day}`;
       if (busyDrivers.has(key)) {
-        result.alreadyPlanned++;
+        week.alreadyPlanned++;
         continue;
       }
-      if (onLeave.has(s.driver_id) || saidNo.has(key)) {
-        result.unavailable++;
+      if (away(s.driver_id, day)) {
+        week.unavailable++;
         continue;
       }
       const wanted = withVans ? (vanOn(s.driver_id, day) ?? s.vehicle_id) : null;
       const vehicleId = wanted && !busyVans.has(`${wanted}|${day}`) ? wanted : null;
-      rows.push({ ...s, day, vehicle_id: vehicleId, route: withRoutes ? s.route : null });
+      if (wanted && !vehicleId) week.noVan++;
+      rows.push({
+        day,
+        depot_id: s.depot_id,
+        driver_id: s.driver_id,
+        route: withRoutes ? s.route : null,
+        vehicle_id: vehicleId,
+        starts_at: s.starts_at,
+        ends_at: s.ends_at,
+        note: s.note,
+      });
+      busyDrivers.add(key);
       if (vehicleId) busyVans.add(`${vehicleId}|${day}`);
-      result.added++;
+      week.added++;
     }
   }
 
+  const weeks = [...perWeek.values()];
+  const total = zero();
+  for (const w of weeks) for (const k of Object.keys(total) as (keyof CopyDayResult)[]) total[k] += w[k];
+  const bySource = new Map<string, CopySourceCount>();
+  for (const day of sources) {
+    const m = mondayOf(day);
+    const c = bySource.get(m) ?? { monday: m, needed: 0, planned: 0 };
+    for (const depotId of depotIds) c.needed += timesOf(depotId, day)?.needed ?? 0;
+    c.planned += sourceOn.get(day)?.length ?? 0;
+    bySource.set(m, c);
+  }
+  const result: CopyPlanResult = { ...total, weeks, sources: [...bySource.values()].sort((a, b) => a.monday.localeCompare(b.monday)) };
+  if (dryRun) return { ok: true, ...result };
+
   if (replacing.length) {
     // As removing one by one: cancelled in a published week (drivers saw it), else deleted.
-    const weeks = [...new Set(replacing.map((r) => mondayOf(r.day)))];
-    const { data: pub, error: pubError } = await supabase.from("plan_weeks").select("week_start, published_at").in("week_start", weeks);
-    if (pubError) return { ok: false, error: t.errors.save(pubError.message) };
-    const published = new Set(
-      ((pub ?? []) as { week_start: string; published_at: string | null }[]).filter((w) => w.published_at).map((w) => w.week_start),
-    );
     const cancel = replacing.filter((r) => published.has(mondayOf(r.day))).map((r) => r.id);
     const drop = replacing.filter((r) => !published.has(mondayOf(r.day))).map((r) => r.id);
-    if (cancel.length) {
-      const { error } = await supabase.from("plan_shifts").update({ status: "cancelled" }).in("id", cancel).eq("status", "planned");
+    for (let i = 0; i < cancel.length; i += INSERT_CHUNK) {
+      const ids = cancel.slice(i, i + INSERT_CHUNK);
+      const { error } = await supabase.from("plan_shifts").update({ status: "cancelled" }).in("id", ids).eq("status", "planned");
       if (error) return { ok: false, error: t.errors.save(error.message) };
     }
-    if (drop.length) {
-      const { error } = await supabase.from("plan_shifts").delete().in("id", drop).eq("status", "planned");
+    for (let i = 0; i < drop.length; i += INSERT_CHUNK) {
+      const ids = drop.slice(i, i + INSERT_CHUNK);
+      const { error } = await supabase.from("plan_shifts").delete().in("id", ids).eq("status", "planned");
       if (error) return { ok: false, error: t.errors.save(error.message) };
     }
   }
   if (withDays) {
-    const { error: dayError } = await supabase.from("roster_days").upsert(days, { onConflict: "depot_id,day" });
-    if (dayError) return { ok: false, error: t.errors.save(dayError.message) };
+    for (let i = 0; i < days.length; i += INSERT_CHUNK) {
+      const { error } = await supabase.from("roster_days").upsert(days.slice(i, i + INSERT_CHUNK), { onConflict: "depot_id,day" });
+      if (error) return { ok: false, error: t.errors.save(error.message) };
+    }
   }
-  if (rows.length) {
-    const { error } = await supabase.from("plan_shifts").insert(rows);
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+    const { error } = await supabase.from("plan_shifts").insert(rows.slice(i, i + INSERT_CHUNK));
     if (error) return { ok: false, error: shiftError(error, t) };
   }
   refresh();
   return { ok: true, ...result };
+}
+
+/** The depots of a copy, each one this person plans, or the error to show. */
+function copyDepots(depotIds: unknown, user: Permissions, t: Messages<"planning">) {
+  if (!Array.isArray(depotIds) || depotIds.length === 0 || depotIds.length > 200 || !depotIds.every(isDepot))
+    return { error: t.errors.unknownDepot };
+  if (!depotIds.every((d) => mayPlan(user, d, 2))) return { error: t.errors.depotNotAllowed };
+  return { ids: depotIds as string[] };
+}
+
+/**
+ * Copies a day of one or more depots to other days (past days too); see
+ * copyPlan for what goes along and who is left out.
+ */
+export async function copyDay(
+  from: string,
+  to: string[],
+  depotIds: string[],
+  options: CopyOptions = {},
+): Promise<ActionResult<CopyDayResult>> {
+  const { supabase, user, t, denied } = await editor();
+  if (denied) return { ok: false, error: denied };
+  if (options.days === false && options.drivers === false) return { ok: false, error: t.copy.pickWhat };
+  if (!isDay(from)) return { ok: false, error: t.errors.invalidDay };
+  const depots = copyDepots(depotIds, user, t);
+  if (!depots.ids) return { ok: false, error: depots.error };
+  const targets = [...new Set(Array.isArray(to) ? to : [])];
+  if (targets.length === 0 || targets.length > 31 || !targets.every((d) => isDay(d) && d !== from))
+    return { ok: false, error: t.errors.invalidDay };
+  const res = await copyPlan(
+    supabase,
+    t,
+    planningLimit(user),
+    targets.map((day) => ({ from, to: day })),
+    depots.ids,
+    options,
+    false,
+  );
+  if (!res.ok) return res;
+  return { ok: true, added: res.added, alreadyPlanned: res.alreadyPlanned, unavailable: res.unavailable, replaced: res.replaced, noVan: res.noVan };
+}
+
+/**
+ * A week copy: `span` weeks from the Monday `from` (the block), pasted
+ * `repeats` times one after another from the Monday `to`. The weeks copied
+ * to may not overlap the block.
+ */
+export type CopyWeeksInput = { from: string; span: number; to: string; repeats: number };
+
+function weekPairs(input: CopyWeeksInput, t: Messages<"planning">): { pairs: CopyPair[] } | { error: string } {
+  const { from, span, to, repeats } = input ?? {};
+  if (!isMonday(from) || !isMonday(to)) return { error: t.errors.invalidDay };
+  if (!Number.isInteger(span) || span < 1 || span > MAX_COPY_BLOCK) return { error: t.copyWeeks.badBlock(MAX_COPY_BLOCK) };
+  if (!Number.isInteger(repeats) || repeats < 1 || span * repeats > MAX_COPY_WEEKS) return { error: t.copyWeeks.tooMany(MAX_COPY_WEEKS) };
+  const blockEnd = addDays(from, 7 * span);
+  const targetEnd = addDays(to, 7 * span * repeats);
+  if (to < blockEnd && from < targetEnd) return { error: t.copyWeeks.overlap };
+  const pairs: CopyPair[] = [];
+  for (let r = 0; r < repeats; r++)
+    for (let d = 0; d < 7 * span; d++) pairs.push({ from: addDays(from, d), to: addDays(to, 7 * span * r + d) });
+  return { pairs };
+}
+
+async function weeksCopy(input: CopyWeeksInput, depotIds: string[], options: CopyOptions, dryRun: boolean) {
+  const { supabase, user, t, denied } = await editor();
+  if (denied) return { ok: false as const, error: denied };
+  if (options?.days === false && options?.drivers === false) return { ok: false as const, error: t.copy.pickWhat };
+  const depots = copyDepots(depotIds, user, t);
+  if (!depots.ids) return { ok: false as const, error: depots.error };
+  const w = weekPairs(input, t);
+  if ("error" in w) return { ok: false as const, error: w.error };
+  return copyPlan(supabase, t, planningLimit(user), w.pairs, depots.ids, options ?? {}, dryRun);
+}
+
+/** What a week copy would do, week by week, without saving anything. */
+export async function previewCopyWeeks(
+  input: CopyWeeksInput,
+  depotIds: string[],
+  options: CopyOptions = {},
+): Promise<ActionResult<CopyPlanResult>> {
+  return weeksCopy(input, depotIds, options, true);
+}
+
+/** Copies a week, or a block of up to four weeks, onto the weeks after `to`. */
+export async function copyWeeks(input: CopyWeeksInput, depotIds: string[], options: CopyOptions = {}): Promise<ActionResult<CopyPlanResult>> {
+  return weeksCopy(input, depotIds, options, false);
 }
 
 // ── Days and the standard week ────────────────────────────────────────────
