@@ -5,7 +5,6 @@
  * Phone: +31682057991
  */
 
-import jsQR from "jsqr";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { F } from "@/lib/fonts";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
@@ -14,6 +13,7 @@ import { looksLikeVanQr, showPlate } from "@/lib/van-check";
 import { D, Ic } from "../_ui/icons";
 import { explain } from "./errors";
 import { errorBox, h1, intro, type CheckT } from "./flow";
+import { qrReader } from "./qr-reader";
 
 /** What the scan told us beyond the check itself, for the message under the van. */
 export type VanInfo = { planned: string | null; offRoad: boolean };
@@ -29,6 +29,7 @@ export function ScanStep({
   shift,
   check,
   info,
+  rescan = false,
   t,
   onStarted,
   onContinue,
@@ -36,11 +37,13 @@ export function ScanStep({
   shift: DriverTodayShift;
   check: DriverCheck | null;
   info: VanInfo | null;
+  /** Open straight on the camera, also when a van was checked (the office changed the van). */
+  rescan?: boolean;
   t: CheckT;
   onStarted: (c: DriverCheck, i: VanInfo) => void;
   onContinue: () => void;
 }) {
-  const [scanning, setScanning] = useState(!check);
+  const [scanning, setScanning] = useState(!check || rescan);
   const [camera, setCamera] = useState<"starting" | "on" | "off">("starting");
   // Bumped by "Try the camera again" to ask for the camera once more.
   const [attempt, setAttempt] = useState(0);
@@ -98,6 +101,12 @@ export function ScanStep({
           video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         });
         if (stopped) return stream.getTracks().forEach((tr) => tr.stop());
+        // Keep focusing while the phone moves, where the camera can.
+        const track = stream.getVideoTracks()[0];
+        const caps = (track?.getCapabilities?.() ?? {}) as { focusMode?: string[] };
+        if (caps.focusMode?.includes("continuous")) {
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => {});
+        }
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = stream;
@@ -118,35 +127,40 @@ export function ScanStep({
     };
   }, [live, attempt]);
 
-  // Look for a QR code in the picture a few times a second. A code that was
-  // just refused is left alone for a few seconds, so the message stays put.
+  // Read QR codes from the picture continuously, many times a second,
+  // pausing while the database checks one. A code that was just refused is
+  // left alone for a few seconds, so its message stays put.
   useEffect(() => {
     if (!live || camera !== "on") return;
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    let stopped = false;
     let wrong = { text: "", at: 0 };
     const refuse = (text: string) => (wrong = { text, at: Date.now() });
-    const id = setInterval(() => {
-      const video = videoRef.current;
-      if (!video || !ctx || busyRef.current || video.readyState < 2) return;
-      const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
-      canvas.width = Math.round(video.videoWidth * scale);
-      canvas.height = Math.round(video.videoHeight * scale);
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
-      if (!code?.data || (code.data === wrong.text && Date.now() - wrong.at < 4000)) return;
-      const seen = code.data;
-      if (!looksLikeVanQr(seen)) {
-        refuse(seen);
-        setError(t.errors.notQr);
-        return;
+    void (async () => {
+      const read = await qrReader();
+      while (!stopped) {
+        const began = performance.now();
+        const video = videoRef.current;
+        if (video && !busyRef.current && video.readyState >= 2) {
+          const text = await read(video).catch(() => null);
+          if (!stopped && text && !(text === wrong.text && Date.now() - wrong.at < 4000)) {
+            if (!looksLikeVanQr(text)) {
+              refuse(text);
+              setError(t.errors.notQr);
+            } else {
+              navigator.vibrate?.(30);
+              void start(text).then((ok) => {
+                if (!ok) refuse(text);
+              });
+            }
+          }
+        }
+        // A short breather between reads, so the page stays smooth.
+        await new Promise((r) => setTimeout(r, Math.max(16, 50 - (performance.now() - began))));
       }
-      void start(seen).then((ok) => {
-        if (!ok) refuse(seen);
-      });
-    }, 300);
-    return () => clearInterval(id);
+    })();
+    return () => {
+      stopped = true;
+    };
   }, [live, camera, start, t.errors.notQr]);
 
   const done = !scanning && check;
@@ -156,7 +170,7 @@ export function ScanStep({
     <>
       <div>
         <h1 style={h1}>{t.scanTitle}</h1>
-        <p style={intro}>{t.scanBody}</p>
+        <p style={intro}>{shift.vehicle ? t.scanBodyPlanned(showPlate(shift.vehicle)) : t.scanBody}</p>
       </div>
 
       {/* The camera, or the van once scanned. */}

@@ -5,9 +5,10 @@
  */
 
 import type { Messages } from "@/lib/i18n/messages";
+import { showPlate } from "@/lib/van-check";
 
 type Errors = Messages<"driverApp">["check"]["errors"];
-type DbError = { code?: string; message?: string } | null | undefined;
+type DbError = { code?: string; message?: string; details?: string | null; hint?: string | null } | null | undefined;
 
 /** A database function's refusal, in words a driver understands. */
 export function explain(error: DbError, t: Errors): string {
@@ -22,7 +23,12 @@ export function explain(error: DbError, t: Errors): string {
       if (/no longer in use/i.test(msg)) return t.vanRetired;
       if (/did not arrive/i.test(msg)) return t.upload;
       return t.notYours;
+    case "P0001":
+      // The scanned van in the detail, the planned one in the hint.
+      if (/not the van planned/i.test(msg)) return t.wrongVan(showPlate(error.details ?? ""), showPlate(error.hint ?? ""));
+      return t.unknown;
     case "55000":
+      if (/planned van changed/i.test(msg)) return t.vanChanged(showPlate(error.hint ?? ""));
       if (/settled/i.test(msg)) return t.settled;
       if (/Check the van/i.test(msg)) return t.photos;
       return t.clocked;

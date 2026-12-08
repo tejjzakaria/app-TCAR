@@ -266,6 +266,7 @@ const nl: typeof en = {
 
     scanTitle: "Scan je bus",
     scanBody: "Richt je camera op de QR-sticker op de voorruit van de bus.",
+    scanBodyPlanned: (plate: string) => `Scan de QR-sticker op de voorruit van ${plate}, de bus die voor jou is ingepland.`,
     camera: "Camerabeeld",
     hintQr: "Zet een van de QR-codes midden in het kader",
     checking: "Controleren…",
@@ -275,7 +276,7 @@ const nl: typeof en = {
     matchedBody: (route: string | null) => (route ? `Dit is je bus voor ${route}` : "Dit is je ingeplande bus"),
     noPlannedBody: "Er was geen bus voor je ingepland. Kantoor ziet welke je hebt genomen.",
     otherVan: (plate: string) => `${plate} · niet de ingeplande bus`,
-    otherVanBody: (planned: string) => `Je stond ingepland op ${planned}. Je kunt doorgaan; kantoor ziet de wijziging.`,
+    otherVanBody: (planned: string) => `Je bent ingepland op ${planned}. Scan die bus, of vraag kantoor je bus te wijzigen.`,
     offRoad: "Deze bus staat als buiten gebruik. Overleg met kantoor voordat je ermee rijdt.",
     continuePhotos: "Verder naar foto's",
     scanAgain: "Opnieuw scannen",
@@ -300,6 +301,7 @@ const nl: typeof en = {
     damage: "Ik zie nieuwe schade",
     damagePlaceholder: "Waar zit de schade? bijv. kras op de rechter achterdeur",
     damageHint: "Je foto's en opmerking gaan naar kantoor voordat je vertrekt.",
+    scanNewVan: "Scan de nieuwe bus",
     continueClock: "Verder naar inklokken",
 
     readyTitle: "Klaar. Klok in.",
@@ -343,6 +345,9 @@ const nl: typeof en = {
       oldSticker: "Dit is een oude sticker. Scan de nieuwe QR-sticker op de voorruit, of bel kantoor.",
       vanRetired: "Deze bus is niet meer in gebruik. Bel kantoor.",
       qrOnly: "Werk de app bij en scan de QR-code op de bus.",
+      wrongVan: (scanned: string, planned: string) =>
+        `Dit is ${scanned}, maar je bent ingepland op ${planned}. Neem die bus, of vraag kantoor je bus te wijzigen.`,
+      vanChanged: (planned: string) => `Kantoor heeft je bus gewijzigd naar ${planned}. Scan die bus voordat je inklokt.`,
       upload: "De foto is niet geüpload. Controleer je internet en tik om opnieuw te proberen.",
       photos: "Maak eerst alle zes de foto's.",
       describe: "Beschrijf eerst de schade.",

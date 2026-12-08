@@ -281,6 +281,8 @@ const en = {
 
     scanTitle: "Scan your van",
     scanBody: "Point your camera at the QR sticker on the van's windshield.",
+    /** "Scan the QR sticker on the windshield of V-482-TK, the van planned for you." */
+    scanBodyPlanned: (plate: string) => `Scan the QR sticker on the windshield of ${plate}, the van planned for you.`,
     camera: "Camera view",
     hintQr: "Centre one of the QR codes in the frame",
     checking: "Checking…",
@@ -293,7 +295,7 @@ const en = {
     noPlannedBody: "No van was planned for you. The office sees which one you took.",
     /** "Not the planned van (V-123-AB)" */
     otherVan: (plate: string) => `${plate} · not the planned van`,
-    otherVanBody: (planned: string) => `You were planned on ${planned}. You can go on; the office sees the change.`,
+    otherVanBody: (planned: string) => `You are planned on ${planned}. Scan that van, or ask the office to change your van.`,
     offRoad: "This van is marked off the road. Check with the office before you drive it.",
     continuePhotos: "Continue to photos",
     scanAgain: "Scan again",
@@ -321,6 +323,7 @@ const en = {
     damagePlaceholder: "Where is the damage? e.g. scratch on the rear right door",
     damageHint: "Your photos and note go to the office before you leave.",
     continueClock: "Continue to clock in",
+    scanNewVan: "Scan the new van",
 
     readyTitle: "All set. Clock in.",
     readyBody: "Your van check is complete.",
@@ -367,6 +370,11 @@ const en = {
       oldSticker: "This is an old sticker. Scan the new QR sticker on the windshield, or call the office.",
       vanRetired: "This van is no longer in use. Call the office.",
       qrOnly: "Update the app, then scan the QR code on the van.",
+      /** "This is V-123-AB, but you are planned on V-482-TK. …" */
+      wrongVan: (scanned: string, planned: string) =>
+        `This is ${scanned}, but you are planned on ${planned}. Take that van, or ask the office to change your van.`,
+      /** The office changed the van after the check. */
+      vanChanged: (planned: string) => `The office changed your van to ${planned}. Scan that van before you clock in.`,
       upload: "The photo did not upload. Check your internet and tap to try again.",
       photos: "Take all six photos first.",
       describe: "Describe the damage first.",

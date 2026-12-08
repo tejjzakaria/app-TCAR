@@ -44,6 +44,8 @@ export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; first
   const [info, setInfo] = useState<VanInfo | null>(null);
   const [clock, setClock] = useState<DriverClock | null>(shift.clock);
   const [step, setStep] = useState<Step>(() => (!shift.check ? "scan" : !shift.check.completedAt ? "photos" : "clock"));
+  // The office changed the van after the check: back to the camera for the new one.
+  const [rescan, setRescan] = useState(false);
 
   if (clock) {
     return (
@@ -88,10 +90,12 @@ export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; first
           shift={shift}
           check={check}
           info={info}
+          rescan={rescan}
           t={t}
           onStarted={(c, i) => {
             setCheck(c);
             setInfo(i);
+            setRescan(false);
           }}
           onContinue={() => setStep("photos")}
         />
@@ -107,7 +111,18 @@ export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; first
           }}
         />
       )}
-      {step === "clock" && check && <ClockIn shift={shift} check={check} t={t} onIn={setClock} />}
+      {step === "clock" && check && (
+        <ClockIn
+          shift={shift}
+          check={check}
+          t={t}
+          onIn={setClock}
+          onRescan={() => {
+            setRescan(true);
+            setStep("scan");
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -152,15 +167,29 @@ export function SumRow({ title, sub, warn }: { title: string; sub: string; warn?
 }
 
 /** Step 3: the summary, the time now, and the slider that clocks in. */
-function ClockIn({ shift, check, t, onIn }: { shift: DriverTodayShift; check: DriverCheck; t: CheckT; onIn: (c: DriverClock) => void }) {
+function ClockIn({
+  shift,
+  check,
+  t,
+  onIn,
+  onRescan,
+}: {
+  shift: DriverTodayShift;
+  check: DriverCheck;
+  t: CheckT;
+  onIn: (c: DriverClock) => void;
+  onRescan: () => void;
+}) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [vanChanged, setVanChanged] = useState(false);
 
   const clockIn = async () => {
     setError(null);
     const { data, error: err } = await createDriverBrowserClient().rpc("driver_clock_in", { shift: shift.id });
     if (err) {
       setError(explain(err, t.errors));
+      setVanChanged(/planned van changed/i.test(err.message ?? ""));
       return false;
     }
     onIn({ in: data as string, out: null, breakMinutes: null });
@@ -198,7 +227,14 @@ function ClockIn({ shift, check, t, onIn }: { shift: DriverTodayShift; check: Dr
         </p>
       )}
       <div style={{ marginTop: "auto" }}>
-        <SlideButton label={t.slideClockIn} busyLabel={t.clockingIn} icon={D.power} onComplete={clockIn} />
+        {vanChanged ? (
+          <button type="button" className="drv-cta press" onClick={onRescan}>
+            <Ic d={D.qr} size={18} />
+            {t.scanNewVan}
+          </button>
+        ) : (
+          <SlideButton label={t.slideClockIn} busyLabel={t.clockingIn} icon={D.power} onComplete={clockIn} />
+        )}
       </div>
     </>
   );
