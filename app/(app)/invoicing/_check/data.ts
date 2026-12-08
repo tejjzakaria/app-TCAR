@@ -25,6 +25,7 @@ import {
   type OffKey,
 } from "@/lib/statement-pay";
 import { PAYABLE_LINE } from "@/lib/statements/fedex";
+import { readMatching, splitLine, weightsFor } from "@/lib/statements/matching";
 import { requireUser } from "@/lib/supabase/server";
 import { hoursByRoute, hoursOnDays, payMethodsFor } from "./hours";
 import type { CheckRoute, DriverCheckData, LineRate } from "./types";
@@ -140,6 +141,8 @@ export type RouteRow = {
   label: string | null;
   driver_id: string | null;
   entered?: Record<string, unknown> | null;
+  /** Who drove it as matched from the partner's daily report: pay splits each line between them by their work. */
+  matching?: unknown;
   lines: LineRow[];
 };
 
@@ -148,17 +151,18 @@ const STATEMENT =
 const LINE = "position, description, quantity, unit_price, amount";
 const ROUTE = `id, position, code, label, driver_id, lines:partner_statement_lines(${LINE})`;
 const ROUTE_DAYS = `id, position, code, label, driver_id, entered, lines:partner_statement_lines(${LINE}, line_date, driver_id)`;
+const ROUTE_MATCHED = `id, position, code, label, driver_id, entered, matching, lines:partner_statement_lines(${LINE}, line_date, driver_id)`;
 
-/** A statement with its routes and lines; `entered` and drivers per day only once the database has them. */
+/** A statement with its routes and lines; `entered`, drivers per day and matching only once the database has them. */
 async function readStatement(supabase: SupabaseClient, id: string) {
-  const tries = [ROUTE_DAYS, `${ROUTE}, entered`, ROUTE] as const;
+  const tries = [ROUTE_MATCHED, ROUTE_DAYS, `${ROUTE}, entered`, ROUTE] as const;
   for (const [i, route] of tries.entries()) {
     const res = await supabase
       .from("partner_statements")
       .select(`${STATEMENT}, routes:partner_statement_routes(${route})`)
       .eq("id", id)
       .maybeSingle();
-    if (!res.error) return { data: res.data, ready: i < 2 };
+    if (!res.error) return { data: res.data, ready: i < 3 };
     if (!missing(res.error.code) || i === tries.length - 1) throw new Error(res.error.message);
   }
   throw new Error("unreachable");
@@ -169,8 +173,41 @@ const sortedLines = (r: RouteRow) => r.lines.slice().sort((a, b) => a.position -
 /**
  * A route's lines by who drove them, the route's driver first: a line's own
  * driver, else the route's. A route without lines is its driver's alone.
+ * A route matched from a daily report splits every line between the people
+ * on it by their work (a Saturday surcharge by Saturday work); the part of
+ * someone not matched to a driver is no one's.
  */
 export function partsOf(r: RouteRow): Map<string, LineRow[]> {
+  const matching = readMatching(r.matching);
+  if (matching?.people.length) {
+    const out = new Map<string, LineRow[]>();
+    const main = matching.people.find((p) => p.driver_id)?.driver_id;
+    if (main) out.set(main, []);
+    for (const p of matching.people) if (p.driver_id && !out.has(p.driver_id)) out.set(p.driver_id, []);
+    for (const l of sortedLines(r)) {
+      const parts = splitLine(num(l.quantity), Number(l.amount), weightsFor(matching, l.description));
+      // One driver can stand behind two names in the report: their parts add up.
+      const mine = new Map<string, { quantity: number | null; amount: number }>();
+      parts.forEach((part, i) => {
+        const who = matching.people[i].driver_id;
+        if (!who) return;
+        const had = mine.get(who);
+        mine.set(
+          who,
+          had
+            ? {
+                quantity: had.quantity === null ? null : had.quantity + (part.quantity ?? 0),
+                amount: Math.round((had.amount + part.amount) * 100) / 100,
+              }
+            : part,
+        );
+      });
+      for (const [who, part] of mine)
+        if (part.amount !== 0 || (part.quantity ?? 0) !== 0) out.get(who)!.push({ ...l, quantity: part.quantity, amount: part.amount });
+    }
+    for (const [who, lines] of out) if (!lines.length && r.lines.length) out.delete(who);
+    return out;
+  }
   const out = new Map<string, LineRow[]>();
   if (r.driver_id) out.set(r.driver_id, []);
   for (const l of sortedLines(r)) {
@@ -187,8 +224,16 @@ const dayCount = (lines: LineRow[]) => new Set(lines.map((l) => l.line_date ?? "
 
 /** The part of a route one driver drove: their lines, and their days of all when they did not drive it all. */
 function partOf(r: RouteRow, driverId: string): (RouteRow & { share: CheckRoute["share"] }) | null {
-  const lines = partsOf(r).get(driverId);
+  const parts = partsOf(r);
+  const lines = parts.get(driverId);
   if (!lines) return null;
+  const matching = readMatching(r.matching);
+  if (matching?.people.length) {
+    const all = new Set(matching.people.flatMap((p) => p.days));
+    const mine = new Set(matching.people.filter((p) => p.driver_id === driverId).flatMap((p) => p.days));
+    const shared = mine.size < all.size;
+    return { ...r, lines, share: shared ? { days: mine.size, of: all.size } : null };
+  }
   const shared = lines.length < r.lines.length;
   return { ...r, lines, share: shared ? { days: dayCount(lines), of: dayCount(r.lines) } : null };
 }
@@ -461,7 +506,12 @@ export async function statementPays(
     created_at: string;
   },
   routes: RouteRow[],
-): Promise<{ pay: Map<string, number | null>; off: Map<string, number>; checked: Set<string> }> {
+): Promise<{
+  pay: Map<string, number | null>;
+  payBy: Map<string, { driverId: string; pay: number | null }[]>;
+  off: Map<string, number>;
+  checked: Set<string>;
+}> {
   const ids = driversInOrder(routes);
   const period = periodOf(statement);
   const { end } = period;
@@ -512,7 +562,10 @@ export async function statementPays(
   }
   const zero = Object.fromEntries(OFF.map((k) => [k, 0])) as Record<OffKey, number>;
   const pay = new Map<string, number | null>();
+  // Each driver's own part of a route's pay, for routes several drivers share.
+  const payBy = new Map<string, { driverId: string; pay: number | null }[]>();
   for (const r of routes) {
+    const parts: { driverId: string; pay: number | null }[] = [];
     // Each driver's days at their own rates (or their hours, per hour); null while no line of any has a rate.
     let total: number | null = null;
     for (const id of partsOf(r).keys()) {
@@ -522,14 +575,19 @@ export async function statementPays(
         ? paidCounts(route.counts, "hour", share[r.id] ?? 0)
         : paidCounts(withEntered(route.counts, route.entered), "stop", 0);
       const result = statementPay(counts, ratesOnly(rateRes.rates.get(id) ?? {}), zero);
-      if (result.rows.some((x) => x.rate !== null)) total = Math.round(((total ?? 0) + result.pay) * 100) / 100;
+      const priced = result.rows.some((x) => x.rate !== null);
+      if (priced) total = Math.round(((total ?? 0) + result.pay) * 100) / 100;
+      parts.push({ driverId: id, pay: priced ? Math.round(result.pay * 100) / 100 : null });
     }
-    if (partsOf(r).size) pay.set(r.id, total);
+    if (partsOf(r).size) {
+      pay.set(r.id, total);
+      payBy.set(r.id, parts);
+    }
   }
   const checked = new Set(
     checkedRes.error
       ? []
       : ((checkedRes.data ?? []) as { driver_id: string; checked_at: string | null }[]).filter((x) => x.checked_at).map((x) => x.driver_id),
   );
-  return { pay, off, checked };
+  return { pay, payBy, off, checked };
 }

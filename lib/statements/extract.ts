@@ -80,8 +80,8 @@ How to read:
 
 export class ExtractionError extends Error {}
 
-/** Reads a partner statement PDF into routes and lines. */
-export async function extractStatement(pdf: Buffer): Promise<{ data: ExtractedStatement; model: string }> {
+/** Reads a partner statement PDF into routes and lines; `partnerInstructions` describe that partner's layout. */
+export async function extractStatement(pdf: Buffer, partnerInstructions?: string): Promise<{ data: ExtractedStatement; model: string }> {
   const t = await getT("extract");
   let response;
   try {
@@ -90,7 +90,7 @@ export async function extractStatement(pdf: Buffer): Promise<{ data: ExtractedSt
       model: EXTRACTION_MODEL,
       max_output_tokens: 64000,
       reasoning: { effort: "medium" },
-      instructions: SYSTEM,
+      instructions: partnerInstructions ? `${SYSTEM}\n\n${partnerInstructions}` : SYSTEM,
       text: { format: zodTextFormat(Statement, "partner_statement") },
       input: [
         {

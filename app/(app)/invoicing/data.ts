@@ -12,6 +12,8 @@ import type { Formatters } from "@/lib/i18n/format";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
 import type { RouteDetails } from "@/lib/statements/fedex";
+import { readMatching } from "@/lib/statements/matching";
+import { readerFor } from "@/lib/statements/readers";
 import { partsOf, statementPays, type RouteRow } from "./_check/data";
 import type { StatementDay, StatementDetail, StatementDriver, StatementsData, StatementSummary } from "./statements";
 
@@ -35,6 +37,26 @@ type StatementRow = {
   model: string | null;
   routes: { amount: number | string; driver_id: string | null; payable?: number | string | null }[];
 };
+
+/** What the import could not match, as stored; null when there is nothing. */
+function readReview(f: Formatters, v: unknown): StatementDetail["review"] {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const tours = Array.isArray(o.tours_not_billed)
+    ? (o.tours_not_billed as Record<string, unknown>[])
+        .filter((x) => x && typeof x.code === "string")
+        .map((x) => ({
+          code: x.code as string,
+          days: Number(x.days) || 0,
+          names: Array.isArray(x.names) ? x.names.filter((n): n is string => typeof n === "string") : [],
+        }))
+    : [];
+  const period = o.period as { from?: unknown; to?: unknown } | null | undefined;
+  return {
+    toursNotBilled: tours,
+    period: period && typeof period.from === "string" && typeof period.to === "string" ? periodLabel(f, period.from, period.to) : null,
+  };
+}
 
 /** "1 Nov – 30 Nov 2026", or the one date that is known. */
 function periodLabel(f: Formatters, start: string | null, end: string | null) {
@@ -72,7 +94,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
   const { supabase, user } = await requireUser();
   const [t, f] = await Promise.all([getT("invoicing"), getFormat()]);
 
-  const [listRes, driverRes] = await Promise.all([
+  const [listRes, driverRes, partnerRes] = await Promise.all([
     supabase
       .from("partner_statements")
       .select(
@@ -86,6 +108,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
       const res = await read(", archived_at");
       return res.error && /archived/.test(res.error.message) ? read("") : res;
     })(),
+    supabase.from("partners").select("id, name").order("name"),
   ]);
   if (listRes.error) throw new Error(t.couldNotLoadStatements(listRes.error.message));
   if (driverRes.error) throw new Error(t.couldNotLoadDrivers(driverRes.error.message));
@@ -129,19 +152,46 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
 
   let selected: StatementDetail | null = null;
   if (selectedId && UUID.test(selectedId)) {
-    // Drivers per day and route details only once the database has them.
-    const read = (days: boolean) =>
-      supabase
-        .from("partner_statements")
-        .select(
-          `id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, currency, group_label, total_excl_vat, vat_rate, vat_amount, total_incl_vat, notes, file_path, file_name, model, created_at, partner:partners(name), routes:partner_statement_routes(id, position, code, label, printed_subtotal, amount, driver_id${days ? ", details" : ""}, lines:partner_statement_lines(position, description, line_date, quantity, unit_price, amount, remark${days ? ", driver_id" : ""}))`,
-        )
-        .eq("id", selectedId)
-        .maybeSingle();
-    let res = await read(true);
-    if (res.error && (res.error.code === "42703" || res.error.code === "PGRST204")) res = await read(false);
-    const { data, error } = res;
+    // Drivers per day, route details and matched drivers only once the database has them.
+    const read = (level: 0 | 1 | 2) => {
+      const days = level >= 1;
+      const matched = level >= 2;
+      // A plain string: the typed parser cannot follow the parts that come and go.
+      const cols: string = `id, partner_id, partner_name, invoice_number, invoice_date, period_start, period_end, currency, group_label, total_excl_vat, vat_rate, vat_amount, total_incl_vat, notes, file_path, file_name, model, created_at${matched ? ", review, daily_file_path, daily_file_name" : ""}, partner:partners(name), routes:partner_statement_routes(id, position, code, label, printed_subtotal, amount, driver_id${days ? ", details" : ""}${matched ? ", matching" : ""}, lines:partner_statement_lines(position, description, line_date, quantity, unit_price, amount, remark${days ? ", driver_id" : ""}))`;
+      return supabase.from("partner_statements").select(cols).eq("id", selectedId).maybeSingle();
+    };
+    const old = (e: { code?: string } | null) => !!e && (e.code === "42703" || e.code === "PGRST204");
+    let res = await read(2);
+    if (old(res.error)) res = await read(1);
+    if (old(res.error)) res = await read(0);
+    const { error } = res;
     if (error) throw new Error(t.couldNotLoadStatement(error.message));
+    type FullRow = {
+      id: string;
+      partner_id: string | null;
+      partner_name: string;
+      invoice_number: string | null;
+      invoice_date: string | null;
+      period_start: string | null;
+      period_end: string | null;
+      currency: string;
+      group_label: string | null;
+      total_excl_vat: unknown;
+      vat_rate: unknown;
+      vat_amount: unknown;
+      total_incl_vat: unknown;
+      notes: string | null;
+      file_path: string;
+      file_name: string;
+      model: string | null;
+      created_at: string;
+      review?: unknown;
+      daily_file_path?: string | null;
+      daily_file_name?: string | null;
+      partner: unknown;
+      routes: unknown;
+    };
+    const data = res.data as unknown as FullRow | null;
     if (data) {
       const partner = data.partner as unknown as { name: string } | null;
       type LineRow = {
@@ -166,7 +216,7 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
       const enteredBy = new Map(
         entered.error ? [] : (entered.data ?? []).map((x) => [x.id as string, x.entered as Record<string, unknown> | null]),
       );
-      const { pay, off, checked } = await statementPays(
+      const { pay, payBy, off, checked } = await statementPays(
         supabase,
         data,
         routes.map((r) => ({ ...r, entered: enteredBy.get(r.id) ?? null })),
@@ -191,6 +241,9 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
         imported: f.date((data.created_at as string).slice(0, 10)),
         checked: [...checked],
         deductions: Object.fromEntries(off),
+        review: readReview(f, data.review),
+        dailyFile: data.daily_file_path ? { path: data.daily_file_path, name: data.daily_file_name ?? "daily.xlsx" } : null,
+        reader: readerFor(partner ? { id: data.partner_id ?? "", name: partner.name } : null),
         routes: routes.map((r) => ({
           id: r.id,
           code: r.code,
@@ -201,7 +254,9 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
           drivers: [...partsOf(r).keys()],
           days: daysOf(f, r.lines),
           details: r.details ?? null,
+          matching: readMatching(r.matching),
           pay: pay.get(r.id) ?? null,
+          payBy: payBy.get(r.id) ?? [],
           lines: r.lines
             .slice()
             .sort((a, b) => a.position - b.position)
@@ -218,5 +273,6 @@ export async function loadStatements(selectedId: string | null): Promise<Stateme
     }
   }
 
-  return { list, selected, drivers, canEdit: may(user, "invoicing", 2) };
+  const partners = ((partnerRes.data ?? []) as { id: string; name: string }[]).map((p) => ({ ...p, reader: readerFor(p) }));
+  return { list, selected, drivers, partners, canEdit: may(user, "invoicing", 2) };
 }

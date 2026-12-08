@@ -32,6 +32,8 @@ const nl: typeof en = {
     couldNotSaveDrivers: "De chauffeurs konden niet worden opgeslagen. Probeer het opnieuw.",
     couldNotDelete: "Het overzicht kon niet worden verwijderd. Probeer het opnieuw.",
     notFound: "Overzicht niet gevonden.",
+    unknownPartner: "Kies van welke partner dit overzicht is.",
+    unknownDaily: (partner) => `Het dagrapport kon niet worden gelezen. Upload de Excel-export die ${partner} bij de factuur stuurt.`,
     unknownExport: "Dit spreadsheet is geen export die we kunnen lezen. Voorlopig is dat de pakketexport van FedEx (Excel).",
   },
 
@@ -64,6 +66,30 @@ const nl: typeof en = {
     chooseFile: "kies een bestand",
     dropHint: "Pdf of .xlsx, maximaal 20 MB. Het bestand wordt bij het overzicht bewaard.",
 
+    // Upload: choose the partner first
+    choosePartner: "Van welke partner is dit overzicht?",
+    choosePartnerHint: "Kies eerst de partner: elke factuur wordt op zijn eigen manier gelezen.",
+    ownReader: "Eigen lezer",
+    generalReader: "Algemene lezer",
+    otherPartner: "Andere partner",
+    otherPartnerHint: "Elke andere factuur of de pakketexport van FedEx",
+    changePartner: "Andere partner kiezen",
+    readerHelp: {
+      dpd: "Voeg de pdf-factuur toe en het Excel-dagrapport dat DPD erbij stuurt. Chauffeurs worden gekoppeld via de kolommen Tour en Driver, en gedeelde routes worden verdeeld naar het werk dat elke chauffeur deed. Je kunt alles achteraf aanpassen.",
+    },
+    invoiceFile: "Factuur",
+    invoiceHint: "De pdf-factuur",
+    dailyFile: "Dagrapport",
+    dailyHint: "De Excel met elke dag per tour",
+    optional: "optioneel",
+    onlyPdfHere: "Hier kan alleen een pdf-bestand.",
+    onlyXlsxHere: "Hier kan alleen een Excel-bestand (.xlsx).",
+    readStatement: "Overzicht lezen",
+    noDailyNote: "Zonder dagrapport komen de chauffeurs uit Planning of het overzicht van vorige maand.",
+    readHint: "Lezen duurt ongeveer een minuut. Je kunt elke koppeling daarna controleren.",
+    readingMatching: "Elke route en regel wordt gelezen, daarna worden chauffeurs gekoppeld via het dagrapport.",
+    removeFile: (name) => `${name} verwijderen`,
+
     // History
     openStatement: "Overzicht openen",
     importedTitle: "Geïmporteerde overzichten",
@@ -95,6 +121,12 @@ const nl: typeof en = {
     colDriverPay: "Te betalen excl. btw",
     colActions: "Acties",
     driverPayTile: "Te betalen aan chauffeurs, na inhoudingen",
+    colMargin: "Marge",
+    marginTile: "Marge, voor inhoudingen",
+    marginOfBilled: (pct) => `${pct} van gefactureerd`,
+    marginTitle:
+      "Wat de partner betaalt min wat de chauffeurs verdienen, voor inhoudingen (huur bus, brandstof, boetes…). Alleen routes met een chauffeur en tarieven tellen mee.",
+    payByTitle: "Het deel van elke chauffeur op deze route, voor inhoudingen, en hun aandeel in het chauffeursloon.",
     payLessOff: (pay, off) => `${pay} − ${off}`,
     offTitle:
       "Chauffeursloon min inhoudingen (huur bus, brandstof, boetes…). Die gaan er één keer per chauffeur af, op hun eerste route op dit overzicht.",
@@ -186,6 +218,55 @@ const nl: typeof en = {
     confirmDelete: (partner, number) => `Overzicht${number ? ` ${number}` : ""} van ${partner} verwijderen?`,
     deleteStatement: "Overzicht verwijderen",
     deleteBody: "De pdf en alle routes en regels worden verwijderd. Dit kun je niet ongedaan maken.",
+
+    // Drivers from the daily report
+    inReport: (name) => `In rapport: ${name}`,
+    personDays: (days, saturdays) => `${count(days, "dag", "dagen")}${saturdays ? ` (${count(saturdays, "zaterdag", "zaterdagen")})` : ""}`,
+    notInDrivers: "Niet in Chauffeurs",
+    notInDriversTitle: "Geen chauffeur in de app heeft deze naam of dit telefoonnummer. Kies er een, of voeg de chauffeur eerst toe.",
+    checkName: "Naam controleren",
+    similarTitle: "Gekoppeld op een vergelijkbare naam. Controleer of het de juiste chauffeur is.",
+    driverForName: (name, unit, code) => (unit ? `Chauffeur voor "${name}" op ${unit} ${code}` : `Chauffeur voor "${name}" (${code})`),
+    fromPlanning: "Uit Planning",
+    fromPrevious: "Van vorige maand",
+    dailyReport: "Dagrapport",
+    payFromReport:
+      "Chauffeurs komen uit het dagrapport: een gedeelde route wordt verdeeld naar het werk dat elke chauffeur deed (stopregels naar stops, pakketten naar pakketten, afhalingen naar afhalingen; de zaterdagtoeslag gaat naar wie de zaterdagen reed). Elk deel wordt betaald tegen het eigen tarief van de chauffeur, of het standaardtarief van de partner. Inhoudingen (huur bus, brandstof, boetes…) gaan er één keer per chauffeur af, op hun eerste route. Pas een chauffeur aan in de tabel en open Details bekijken om werk en loon te controleren.",
+
+    // Suggestions after reading
+    checkMatches: "Controleer de gekoppelde chauffeurs",
+    toCheck: (n) => `${n} te controleren`,
+    checkMatchesSub: (period) =>
+      `Namen uit het dagrapport van ${period} die een blik nodig hebben. Een keuze wordt onthouden voor de volgende overzichten.`,
+    checkMatchesSubNoPeriod: "Namen uit het dagrapport die een blik nodig hebben. Een keuze wordt onthouden voor de volgende overzichten.",
+    saveFirst: "Sla eerst je wijzigingen in de tabel op of verwerp ze.",
+    notFoundLine: (days, routes) =>
+      `reed ${count(days, "dag", "dagen")} op ${routes}, maar staat niet in Chauffeurs. Die dagen hebben nog geen chauffeur.`,
+    similarLine: (driver, routes) => `op ${routes} lijkt op ${driver}.`,
+    thatsRight: "Klopt",
+    otherDriver: "Andere chauffeur…",
+    addDriver: "Chauffeur toevoegen",
+    noDriverRoutes: (codes) => `Nog geen chauffeur op ${codes}. Kies er een in de tabel hieronder.`,
+    fromPlanningLine: (code, driver) => `${code} staat niet in het dagrapport: ${driver} komt uit Planning.`,
+    fromPreviousLine: (code, driver) =>
+      `${code} staat niet in het dagrapport of in Planning: ${driver} komt van het overzicht van vorige maand.`,
+    notBilledLine: (code, days, names) =>
+      `Tour ${code} staat in het dagrapport (${count(days, "dag", "dagen")}${names ? `, ${names}` : ""}) maar niet op de factuur.`,
+    nameSaved: (name, driver) => `"${name}" is nu ${driver}.`,
+    nameCleared: (name) => `"${name}" heeft nu geen chauffeur.`,
+    noOne: "Niemand",
+    closeNames: "Vergelijkbare namen",
+
+    // Who drove a route
+    whoDrove: "Wie reed er, volgens het dagrapport",
+    colInReport: "In rapport",
+    colDays: "Dagen",
+    colSaturdays: "Zaterdagen",
+    colParcels: "Pakketten",
+    colPickups: "Afhalingen",
+    colShare: "Deel van stops",
+    splitNote: "Elke regel wordt verdeeld naar het werk dat hij betaalt. De zaterdagtoeslag gaat naar wie de zaterdagen reed.",
+    reportNote: "Eén chauffeur reed elke dag van deze route.",
 
     // Lines of one route
     colDate: "Datum",

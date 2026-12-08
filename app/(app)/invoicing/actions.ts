@@ -8,7 +8,11 @@
 import { revalidatePath } from "next/cache";
 import { getT } from "@/lib/i18n/server";
 import { ExtractionError, extractStatement, type ExtractedStatement } from "@/lib/statements/extract";
+import { assignDrivers, saveAssigned } from "@/lib/statements/assign";
+import { DPD_INSTRUCTIONS, readDpdDaily, type DpdDay } from "@/lib/statements/dpd";
 import { readFedexExport } from "@/lib/statements/fedex";
+import { mainDriver, nameKey, readMatching } from "@/lib/statements/matching";
+import { readerFor } from "@/lib/statements/readers";
 import { readFirstSheet, XlsxError } from "@/lib/statements/xlsx";
 import { requireUser } from "@/lib/supabase/server";
 
@@ -17,6 +21,8 @@ export type ImportResult = { ok: true; id: string } | { ok: false; error: string
 export type DriverAssignment = { routeId: string; driverId: string | null };
 /** Who drove one day of a route, where not the route's driver (null: the route's driver). */
 export type DayAssignment = { routeId: string; date: string; driverId: string | null };
+/** Which driver a name in the partner's daily report is, on one route (null: no one). */
+export type PersonAssignment = { routeId: string; name: string; driverId: string | null };
 
 const BUCKET = "partner-statements";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,26 +79,68 @@ function fromExcel(file: Buffer, partners: { id: string; name: string }[]) {
   };
 }
 
+/** What the upload says besides the file: the partner chosen, and that partner's daily report. */
+export type ImportOptions = { partnerId?: string | null; dailyPath?: string | null; dailyName?: string | null };
+
 /**
  * Reads an uploaded partner statement and saves the routes and lines: a PDF
- * with OpenAI, a partner's Excel export (FedEx's package list) as it is. The
- * browser uploads the file to Storage first and passes its path.
+ * with OpenAI (with the partner's own instructions when it has a reader), a
+ * partner's Excel export (FedEx's package list) as it is. With the partner's
+ * daily report (DPD), each route's drivers are matched from it; routes it does
+ * not have get the driver planned on them, else last month's. The browser
+ * uploads the files to Storage first and passes their paths.
  */
-export async function importStatement(path: string, fileName: string): Promise<ImportResult> {
+export async function importStatement(path: string, fileName: string, options: ImportOptions = {}): Promise<ImportResult> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).actions;
   if (typeof path !== "string" || !PATH.test(path)) return { ok: false, error: t.invalidUpload };
+  const dailyPath = typeof options.dailyPath === "string" && options.dailyPath ? options.dailyPath : null;
+  if (dailyPath && (!PATH.test(dailyPath) || !dailyPath.toLowerCase().endsWith(".xlsx"))) return { ok: false, error: t.invalidUpload };
   const excel = path.toLowerCase().endsWith(".xlsx");
   const name = typeof fileName === "string" && fileName.trim() ? fileName.trim().slice(0, 200) : excel ? "statement.xlsx" : "statement.pdf";
+  const dailyName =
+    dailyPath && typeof options.dailyName === "string" && options.dailyName.trim() ? options.dailyName.trim().slice(0, 200) : "daily.xlsx";
 
   const storage = supabase.storage.from(BUCKET);
-  const discard = () => storage.remove([path]);
+  const discard = () => storage.remove(dailyPath ? [path, dailyPath] : [path]);
+
+  const { data: partners } = await supabase.from("partners").select("id, name");
+  const chosen =
+    typeof options.partnerId === "string" && options.partnerId ? ((partners ?? []).find((p) => p.id === options.partnerId) ?? null) : null;
+  if (options.partnerId && !chosen) {
+    await discard();
+    return { ok: false, error: t.unknownPartner };
+  }
+  const reader = readerFor(chosen);
 
   const { data: file, error: dlError } = await storage.download(path);
-  if (dlError || !file) return { ok: false, error: t.fileNotFound };
+  if (dlError || !file) {
+    await discard();
+    return { ok: false, error: t.fileNotFound };
+  }
+
+  // The partner's daily report: who drove which tour on which day.
+  let daily: { days: DpdDay[]; fileName: string } | null = null;
+  if (dailyPath) {
+    const { data: dailyFile, error } = await storage.download(dailyPath);
+    if (error || !dailyFile) {
+      await discard();
+      return { ok: false, error: t.fileNotFound };
+    }
+    let days: DpdDay[] | null = null;
+    try {
+      days = reader === "dpd" ? readDpdDaily(readFirstSheet(Buffer.from(await dailyFile.arrayBuffer()))) : null;
+    } catch (error) {
+      if (!(error instanceof XlsxError)) console.error("Reading daily report failed", error);
+    }
+    if (!days?.length) {
+      await discard();
+      return { ok: false, error: t.unknownDaily(chosen?.name ?? "") };
+    }
+    daily = { days, fileName: dailyName };
+  }
 
   if (excel) {
-    const { data: partners } = await supabase.from("partners").select("id, name");
     let read: ReturnType<typeof fromExcel>;
     try {
       read = fromExcel(Buffer.from(await file.arrayBuffer()), partners ?? []);
@@ -105,7 +153,7 @@ export async function importStatement(path: string, fileName: string): Promise<I
       return { ok: false, error: t.unknownExport };
     }
     const { data: id, error } = await supabase.rpc("import_partner_statement", {
-      payload: { ...read, file_path: path, file_name: name },
+      payload: { ...read, partner_id: chosen?.id ?? read.partner_id, file_path: path, file_name: name },
     });
     if (error || typeof id !== "string") {
       await discard();
@@ -119,7 +167,10 @@ export async function importStatement(path: string, fileName: string): Promise<I
   let extracted: ExtractedStatement;
   let model: string;
   try {
-    ({ data: extracted, model } = await extractStatement(Buffer.from(await file.arrayBuffer())));
+    ({ data: extracted, model } = await extractStatement(
+      Buffer.from(await file.arrayBuffer()),
+      reader === "dpd" ? DPD_INSTRUCTIONS : undefined,
+    ));
   } catch (error) {
     await discard();
     if (error instanceof ExtractionError) return { ok: false, error: error.message };
@@ -127,9 +178,9 @@ export async function importStatement(path: string, fileName: string): Promise<I
     return { ok: false, error: t.unreadable };
   }
 
-  const { data: partners } = await supabase.from("partners").select("id, name");
+  const routes = mergeRoutes(extracted.routes);
   const payload = {
-    partner_id: matchPartner(extracted.partner_name, partners ?? []),
+    partner_id: chosen?.id ?? matchPartner(extracted.partner_name, partners ?? []),
     partner_name: extracted.partner_name,
     invoice_number: extracted.invoice_number,
     invoice_date: isoOrNull(extracted.invoice_date),
@@ -145,7 +196,7 @@ export async function importStatement(path: string, fileName: string): Promise<I
     file_path: path,
     file_name: name,
     model,
-    routes: mergeRoutes(extracted.routes).map((r) => ({
+    routes: routes.map((r) => ({
       code: r.code,
       label: r.label,
       printed_subtotal: r.printed_subtotal,
@@ -161,17 +212,63 @@ export async function importStatement(path: string, fileName: string): Promise<I
     return { ok: false, error: t.notSaved };
   }
 
+  // Who drove each route. The statement is saved already: when this fails, the drivers can still be set by hand.
+  if (reader) {
+    try {
+      const { routes: assigned, review } = await assignDrivers(
+        supabase,
+        { id, partnerId: payload.partner_id, periodStart: payload.period_start, periodEnd: payload.period_end },
+        routes,
+        daily,
+      );
+      await saveAssigned(supabase, id, assigned, daily ? review : null);
+      if (dailyPath) {
+        const res = await supabase
+          .from("partner_statements")
+          .update({ daily_file_path: dailyPath, daily_file_name: dailyName })
+          .eq("id", id);
+        if (res.error) await storage.remove([dailyPath]);
+      }
+    } catch (error) {
+      console.error("Matching drivers failed", error);
+    }
+  } else if (dailyPath) await storage.remove([dailyPath]);
+
   revalidatePath("/invoicing");
   return { ok: true, id };
 }
 
 /** Saves who drove each route, and who drove the days someone else drove. */
-export async function saveStatement(statementId: string, drivers: DriverAssignment[], days: DayAssignment[] = []): Promise<ActionResult> {
+export async function saveStatement(
+  statementId: string,
+  drivers: DriverAssignment[],
+  days: DayAssignment[] = [],
+  people: PersonAssignment[] = [],
+): Promise<ActionResult> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).actions;
   if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: t.invalidStatement };
-  if (!Array.isArray(drivers) || !Array.isArray(days) || drivers.length + days.length === 0 || drivers.length + days.length > 5000)
+  if (
+    !Array.isArray(drivers) ||
+    !Array.isArray(days) ||
+    !Array.isArray(people) ||
+    drivers.length + days.length + people.length === 0 ||
+    drivers.length + days.length + people.length > 5000
+  )
     return { ok: false, error: t.nothingToSave };
+  for (const a of people) {
+    if (!a || typeof a.routeId !== "string" || !UUID.test(a.routeId) || typeof a.name !== "string")
+      return { ok: false, error: t.invalidRoute };
+    if (a.driverId !== null && (typeof a.driverId !== "string" || !UUID.test(a.driverId))) return { ok: false, error: t.invalidDriver };
+  }
+  if (people.length) {
+    const res = await setPeople(supabase, statementId, people);
+    if (!res.ok) return { ok: false, error: res.code === "42501" ? t.notAllowedDrivers : t.couldNotSaveDrivers };
+    if (drivers.length + days.length === 0) {
+      revalidatePath("/invoicing");
+      return { ok: true };
+    }
+  }
 
   const driverRows = [];
   for (const a of drivers) {
@@ -202,16 +299,103 @@ export async function saveStatement(statementId: string, drivers: DriverAssignme
   return { ok: true };
 }
 
+type Supabase = Awaited<ReturnType<typeof requireUser>>["supabase"];
+
+/**
+ * Sets which driver names in the daily report stand for, route by route
+ * (marked as set by hand), and each route's driver to the one who drove most
+ * of its days.
+ */
+async function setPeople(
+  supabase: Supabase,
+  statementId: string,
+  people: PersonAssignment[],
+): Promise<{ ok: true; routes: number } | { ok: false; code?: string }> {
+  const { data, error } = await supabase
+    .from("partner_statement_routes")
+    .select("id, matching")
+    .eq("statement_id", statementId)
+    .in("id", [...new Set(people.map((p) => p.routeId))]);
+  if (error) return { ok: false, code: error.code };
+  let n = 0;
+  for (const row of data ?? []) {
+    const m = readMatching(row.matching);
+    if (!m?.people.length) continue;
+    let changed = false;
+    for (const a of people.filter((x) => x.routeId === row.id)) {
+      const p = m.people.find((x) => nameKey(x.name) === nameKey(a.name));
+      if (!p) continue;
+      p.driver_id = a.driverId;
+      p.how = "manual";
+      changed = true;
+    }
+    if (!changed) continue;
+    const res = await supabase
+      .from("partner_statement_routes")
+      .update({ matching: m, driver_id: mainDriver(m) })
+      .eq("id", row.id as string);
+    if (res.error) return { ok: false, code: res.error.code };
+    n++;
+  }
+  if (n) await supabase.from("partner_statements").update({ updated_at: new Date().toISOString() }).eq("id", statementId);
+  return { ok: true, routes: n };
+}
+
+/**
+ * One name in the partner's daily report is this driver (or no one) on every
+ * route of the statement. A driver chosen here is remembered for the partner,
+ * so next month's report matches the name again; choosing no one forgets it.
+ */
+export async function setReportName(statementId: string, name: string, driverId: string | null): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  const t = (await getT("invoicing")).actions;
+  if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: t.invalidStatement };
+  if (typeof name !== "string" || !name.trim() || name.length > 200) return { ok: false, error: t.invalidRoute };
+  if (driverId !== null && (typeof driverId !== "string" || !UUID.test(driverId))) return { ok: false, error: t.invalidDriver };
+
+  const { data: statement, error } = await supabase
+    .from("partner_statements")
+    .select("partner_id, routes:partner_statement_routes(id, matching)")
+    .eq("id", statementId)
+    .maybeSingle();
+  if (error) return { ok: false, error: t.couldNotSaveDrivers };
+  if (!statement) return { ok: false, error: t.notFound };
+  const routes = (statement.routes ?? []) as { id: string; matching: unknown }[];
+  const assignments = routes
+    .filter((r) => readMatching(r.matching)?.people.some((p) => nameKey(p.name) === nameKey(name)))
+    .map((r) => ({ routeId: r.id, name, driverId }));
+  if (!assignments.length) return { ok: false, error: t.notFound };
+
+  const res = await setPeople(supabase, statementId, assignments);
+  if (!res.ok) return { ok: false, error: res.code === "42501" ? t.notAllowedDrivers : t.couldNotSaveDrivers };
+
+  const key = nameKey(name);
+  if (statement.partner_id && key) {
+    const remember = driverId
+      ? await supabase
+          .from("partner_driver_names")
+          .upsert({ partner_id: statement.partner_id, name_key: key, driver_id: driverId, updated_at: new Date().toISOString() })
+      : await supabase.from("partner_driver_names").delete().eq("partner_id", statement.partner_id).eq("name_key", key);
+    if (remember.error) console.error("Remembering a driver name failed", remember.error);
+  }
+
+  revalidatePath("/invoicing");
+  return { ok: true };
+}
+
 /** Deletes a statement, its routes and lines, and the stored PDF. */
 export async function deleteStatement(statementId: string): Promise<ActionResult> {
   const { supabase } = await requireUser();
   const t = (await getT("invoicing")).actions;
   if (typeof statementId !== "string" || !UUID.test(statementId)) return { ok: false, error: t.invalidStatement };
 
+  // The daily report's file, once the database has the column.
+  const daily = await supabase.from("partner_statements").select("daily_file_path").eq("id", statementId).maybeSingle();
   const { data, error } = await supabase.from("partner_statements").delete().eq("id", statementId).select("file_path");
   if (error) return { ok: false, error: t.couldNotDelete };
   if (!data || data.length === 0) return { ok: false, error: t.notFound };
-  await supabase.storage.from(BUCKET).remove([data[0].file_path as string]);
+  const dailyPath = daily.error ? null : (daily.data?.daily_file_path as string | null | undefined);
+  await supabase.storage.from(BUCKET).remove(dailyPath ? [data[0].file_path as string, dailyPath] : [data[0].file_path as string]);
 
   revalidatePath("/invoicing");
   return { ok: true };

@@ -6,6 +6,7 @@
 
 import { capFirst, num } from "@/lib/dates";
 import { count, plural } from "@/lib/i18n/count";
+import type { ReaderKey } from "@/lib/statements/readers";
 
 /** English: Invoicing and partner statements. Dutch is in ../nl/invoicing.ts with the same keys. */
 const en = {
@@ -28,6 +29,8 @@ const en = {
     couldNotSaveDrivers: "Could not save the drivers. Try again.",
     couldNotDelete: "Could not delete the statement. Try again.",
     notFound: "Statement not found.",
+    unknownPartner: "Choose the partner this statement is from.",
+    unknownDaily: (partner: string) => `The daily report could not be read. Upload the Excel export ${partner} sends with the invoice.`,
     unknownExport: "This spreadsheet is not an export we can read. For now that is FedEx's package export (Excel).",
   },
 
@@ -62,6 +65,30 @@ const en = {
     chooseFile: "choose a file",
     dropHint: "PDF or .xlsx, up to 20 MB. The file is kept with the statement.",
 
+    // Upload: choose the partner first
+    choosePartner: "Which partner is this statement from?",
+    choosePartnerHint: "Choose the partner first: each partner's invoice is read its own way.",
+    ownReader: "Own reader",
+    generalReader: "General reader",
+    otherPartner: "Other partner",
+    otherPartnerHint: "Any other invoice or FedEx's package export",
+    changePartner: "Change partner",
+    readerHelp: {
+      dpd: "Add the invoice PDF and the daily Excel report DPD sends with it. Drivers are matched from the report's Tour and Driver columns, and shared routes are split by the work each driver did. You can change everything afterwards.",
+    } as Record<ReaderKey, string>,
+    invoiceFile: "Invoice",
+    invoiceHint: "The PDF invoice",
+    dailyFile: "Daily report",
+    dailyHint: "The Excel with every day per tour",
+    optional: "optional",
+    onlyPdfHere: "Only a PDF file can go here.",
+    onlyXlsxHere: "Only an Excel file (.xlsx) can go here.",
+    readStatement: "Read statement",
+    noDailyNote: "Without the daily report, drivers come from Planning or last month's statement.",
+    readHint: "Reading takes about a minute. You can check every match afterwards.",
+    readingMatching: "Reading every route and line, then matching drivers from the daily report.",
+    removeFile: (name: string) => `Remove ${name}`,
+
     // History
     openStatement: "Open statement",
     importedTitle: "Imported statements",
@@ -94,6 +121,12 @@ const en = {
     colDriverPay: "To pay excl. VAT",
     colActions: "Actions",
     driverPayTile: "To pay drivers, after deductions",
+    colMargin: "Margin",
+    marginTile: "Margin, before deductions",
+    marginOfBilled: (pct: string) => `${pct} of billed`,
+    marginTitle:
+      "What the partner pays minus what the drivers earn, before deductions (van rent, fuel, fines…). Only routes with a driver and rates count.",
+    payByTitle: "Each driver's part of this route, before deductions, and their share of its driver pay.",
     payLessOff: (pay: string, off: string) => `${pay} − ${off}`,
     offTitle:
       "Driver pay minus deductions (van rent, fuel, fines…). They come off once per driver, on their first route on this statement.",
@@ -191,6 +224,57 @@ const en = {
     confirmDelete: (partner: string, number: string | null) => `Delete ${partner} statement${number ? ` ${number}` : ""}?`,
     deleteStatement: "Delete statement",
     deleteBody: "The PDF and every route and line are removed. This cannot be undone.",
+
+    // Drivers from the daily report
+    inReport: (name: string) => `In report: ${name}`,
+    personDays: (days: number, saturdays: number) =>
+      `${count(days, "day", "days")}${saturdays ? ` (${count(saturdays, "Saturday", "Saturdays")})` : ""}`,
+    notInDrivers: "Not in Drivers",
+    notInDriversTitle: "No driver in the app has this name or phone number. Pick one, or add the driver first.",
+    checkName: "Check name",
+    similarTitle: "Matched on a similar name. Check that it's the right driver.",
+    driverForName: (name: string, unit: string, code: string) =>
+      unit ? `Driver for "${name}" on ${unit} ${code}` : `Driver for "${name}" (${code})`,
+    fromPlanning: "From Planning",
+    fromPrevious: "From last month",
+    dailyReport: "Daily report",
+    payFromReport:
+      "Drivers come from the daily report: a shared route is split by the work each driver did (stops lines by stops, parcels by parcels, pickups by pickups; the Saturday surcharge goes to whoever drove the Saturdays). Each share is paid at the driver's own rate, or the partner's standard rate. Deductions (van rent, fuel, fines…) come off once per driver, on their first route. Change any driver in the table, and open View details to check their work and pay.",
+
+    // Suggestions after reading
+    checkMatches: "Check the driver matches",
+    toCheck: (n: number) => `${n} to check`,
+    checkMatchesSub: (period: string) =>
+      `Names from the daily report for ${period} that need a look. A choice is remembered for the next statements.`,
+    checkMatchesSubNoPeriod: "Names from the daily report that need a look. A choice is remembered for the next statements.",
+    saveFirst: "Save or discard your changes in the table first.",
+    notFoundLine: (days: number, routes: string) =>
+      `drove ${count(days, "day", "days")} on ${routes}, but isn't in Drivers. Those days have no driver yet.`,
+    similarLine: (driver: string, routes: string) => `on ${routes} looks like ${driver}.`,
+    thatsRight: "That's right",
+    otherDriver: "Other driver…",
+    addDriver: "Add driver",
+    noDriverRoutes: (codes: string) => `No driver yet on ${codes}. Pick one in the table below.`,
+    fromPlanningLine: (code: string, driver: string) => `${code} isn't in the daily report: ${driver} comes from Planning.`,
+    fromPreviousLine: (code: string, driver: string) =>
+      `${code} isn't in the daily report or Planning: ${driver} comes from last month's statement.`,
+    notBilledLine: (code: string, days: number, names: string) =>
+      `Tour ${code} is in the daily report (${count(days, "day", "days")}${names ? `, ${names}` : ""}) but not on the invoice.`,
+    nameSaved: (name: string, driver: string) => `"${name}" is now ${driver}.`,
+    nameCleared: (name: string) => `"${name}" has no driver now.`,
+    noOne: "No one",
+    closeNames: "Close names",
+
+    // Who drove a route
+    whoDrove: "Who drove it, from the daily report",
+    colInReport: "In report",
+    colDays: "Days",
+    colSaturdays: "Saturdays",
+    colParcels: "Parcels",
+    colPickups: "Pickups",
+    colShare: "Share of stops",
+    splitNote: "Each line is split by the work it pays for. The Saturday surcharge goes to whoever drove the Saturdays.",
+    reportNote: "One driver drove every day of this route.",
 
     // Driver share per kind of line
 
