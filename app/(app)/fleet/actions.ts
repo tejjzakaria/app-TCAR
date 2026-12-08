@@ -414,3 +414,27 @@ export async function importRdw(file: string): Promise<RdwImportResult> {
     skipped: records.filter((r) => !updated.has(r.plate) && !added.has(r.plate)).map((r) => r.label),
   };
 }
+
+/**
+ * The windshield QR codes' contents for these vans (vehicles.qr_code), for
+ * the sticker PDF. Fleet "view" may print them. "missing" while the database
+ * has no codes yet (migration 20261209030000 not applied).
+ */
+export async function vanQrCodes(
+  ids: string[],
+): Promise<{ ok: true; codes: Record<string, string> } | { ok: false; reason: "denied" | "missing" | "failed" }> {
+  const { supabase, allowed } = await requireAccess("fleet", 1);
+  if (!allowed || !Array.isArray(ids) || ids.length > 2000 || !ids.every((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id))) {
+    return { ok: false, reason: "denied" };
+  }
+  const codes: Record<string, string> = {};
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase
+      .from("vehicles")
+      .select("id, qr_code")
+      .in("id", ids.slice(i, i + 150));
+    if (error) return { ok: false, reason: /qr_code/.test(error.message) ? "missing" : "failed" };
+    for (const v of (data ?? []) as { id: string; qr_code: string }[]) codes[v.id] = v.qr_code;
+  }
+  return { ok: true, codes };
+}

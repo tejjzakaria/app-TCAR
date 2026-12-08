@@ -9,7 +9,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getT } from "@/lib/i18n/server";
 import { loadDriverToday, requireDriver } from "@/lib/supabase/driver";
-import { cleanPlate } from "@/lib/van-check";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { card, muted } from "../_ui/styles";
 import { CheckFlow } from "./flow";
@@ -19,21 +18,19 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * The van check and the clock: scan the van, take six photos, clock in, and
- * later clock out. `?van=PLATE` comes from the QR sticker in the van.
+ * The van check and the clock: scan the QR sticker in the van, take six
+ * photos, clock in, and later clock out.
  */
-export default function DriverCheckPage({ searchParams }: PageProps<"/driver/check">) {
+export default function DriverCheckPage() {
   return (
     <Suspense fallback={<DriverSkeleton cards={[44, 300, 120]} bare />}>
-      <Check searchParams={searchParams} />
+      <Check />
     </Suspense>
   );
 }
 
-async function Check({ searchParams }: { searchParams: PageProps<"/driver/check">["searchParams"] }) {
-  const [{ me }, { shift }, t, params] = await Promise.all([requireDriver(), loadDriverToday(), getT("driverApp"), searchParams]);
-  const raw = typeof params.van === "string" ? cleanPlate(params.van) : "";
-  const van = /^[A-Z0-9]{4,10}$/.test(raw) ? raw : null;
+async function Check() {
+  const [{ me }, { shift }, t] = await Promise.all([requireDriver(), loadDriverToday(), getT("driverApp")]);
 
   if (!shift) {
     return (
@@ -47,5 +44,5 @@ async function Check({ searchParams }: { searchParams: PageProps<"/driver/check"
       </main>
     );
   }
-  return <CheckFlow key={shift.id} shift={shift} firstName={me.firstName} van={van} />;
+  return <CheckFlow key={shift.id} shift={shift} firstName={me.firstName} />;
 }

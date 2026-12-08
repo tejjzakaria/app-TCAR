@@ -10,14 +10,16 @@ type Errors = Messages<"driverApp">["check"]["errors"];
 type DbError = { code?: string; message?: string } | null | undefined;
 
 /** A database function's refusal, in words a driver understands. */
-export function explain(error: DbError, t: Errors, plate = ""): string {
+export function explain(error: DbError, t: Errors): string {
   if (!error) return t.unknown;
   const msg = error.message ?? "";
   if (/fetch|network|Failed to/i.test(msg) && !error.code) return t.network;
   switch (error.code) {
     case "P0002":
       if (/van check/i.test(msg)) return t.notYours;
-      if (/know this van/i.test(msg)) return t.unknownVan(plate);
+      if (/does not belong to a van/i.test(msg)) return t.unknownQr;
+      if (/old sticker/i.test(msg)) return t.oldSticker;
+      if (/no longer in use/i.test(msg)) return t.vanRetired;
       if (/did not arrive/i.test(msg)) return t.upload;
       return t.notYours;
     case "55000":
@@ -25,7 +27,8 @@ export function explain(error: DbError, t: Errors, plate = ""): string {
       if (/Check the van/i.test(msg)) return t.photos;
       return t.clocked;
     case "22023":
-      if (/number plate/i.test(msg)) return t.notPlate;
+      if (/van QR code/i.test(msg)) return t.notQr;
+      if (/Scan the QR code/i.test(msg)) return t.qrOnly;
       if (/six photos/i.test(msg)) return t.photos;
       if (/Describe/i.test(msg)) return t.describe;
       if (/longer than/i.test(msg)) return t.breakTooLong;

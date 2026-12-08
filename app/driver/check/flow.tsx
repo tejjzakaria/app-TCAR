@@ -38,15 +38,12 @@ export const errorBox: CSSProperties = {
 };
 
 /** The van check (three steps), then the running shift and clocking out. */
-export function CheckFlow({ shift, firstName, van }: { shift: DriverTodayShift; firstName: string; van: string | null }) {
+export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; firstName: string }) {
   const t = useT("driverApp").check;
   const [check, setCheck] = useState<DriverCheck | null>(shift.check);
   const [info, setInfo] = useState<VanInfo | null>(null);
   const [clock, setClock] = useState<DriverClock | null>(shift.clock);
-  const [step, setStep] = useState<Step>(() =>
-    // A QR link for another van than the one checked starts at the scan.
-    !shift.check || (van && van !== shift.check.plate) ? "scan" : !shift.check.completedAt ? "photos" : "clock",
-  );
+  const [step, setStep] = useState<Step>(() => (!shift.check ? "scan" : !shift.check.completedAt ? "photos" : "clock"));
 
   if (clock) {
     return (
@@ -91,7 +88,6 @@ export function CheckFlow({ shift, firstName, van }: { shift: DriverTodayShift; 
           shift={shift}
           check={check}
           info={info}
-          van={van}
           t={t}
           onStarted={(c, i) => {
             setCheck(c);

@@ -10,24 +10,25 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { F } from "@/lib/fonts";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import type { DriverCheck, DriverTodayShift } from "@/lib/supabase/driver";
-import { cleanPlate, plateFromQr, showPlate, type CheckMethod } from "@/lib/van-check";
+import { looksLikeVanQr, showPlate } from "@/lib/van-check";
 import { D, Ic } from "../_ui/icons";
-import { readPlateAction } from "./actions";
 import { explain } from "./errors";
 import { errorBox, h1, intro, type CheckT } from "./flow";
-import { frameToBase64 } from "./image";
 
 /** What the scan told us beyond the check itself, for the message under the van. */
 export type VanInfo = { planned: string | null; offRoad: boolean };
 
 type StartResult = { id: string; plate: string; make: string; matched: boolean; planned: string | null; off_road: boolean };
 
-/** Step 1: the driver scans the plate or the QR sticker (or types the plate). */
+/**
+ * Step 1: the driver scans the QR sticker on the windshield. Only a sticker
+ * from Fleet starts the check (driver_van_check_scan decides); there is no
+ * reading the plate or typing it.
+ */
 export function ScanStep({
   shift,
   check,
   info,
-  van,
   t,
   onStarted,
   onContinue,
@@ -35,42 +36,39 @@ export function ScanStep({
   shift: DriverTodayShift;
   check: DriverCheck | null;
   info: VanInfo | null;
-  van: string | null;
   t: CheckT;
   onStarted: (c: DriverCheck, i: VanInfo) => void;
   onContinue: () => void;
 }) {
-  const [mode, setMode] = useState<"plate" | "qr">(van ? "qr" : "plate");
-  const [manual, setManual] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [scanning, setScanning] = useState(!check || Boolean(van && van !== check.plate));
+  const [scanning, setScanning] = useState(!check);
   const [camera, setCamera] = useState<"starting" | "on" | "off">("starting");
-  const [busy, setBusy] = useState<null | "reading" | "checking">(null);
+  // Bumped by "Try the camera again" to ask for the camera once more.
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const busyRef = useRef(false);
 
   const start = useCallback(
-    async (plate: string, method: CheckMethod) => {
-      if (busyRef.current) return;
+    async (code: string) => {
+      if (busyRef.current) return false;
       busyRef.current = true;
-      setBusy("checking");
+      setBusy(true);
       setError(null);
-      const { data, error: err } = await createDriverBrowserClient().rpc("driver_van_check_start", {
-        shift: shift.id,
-        plate,
-        method,
-      });
+      const { data, error: err } = await createDriverBrowserClient().rpc("driver_van_check_scan", { shift: shift.id, code });
       busyRef.current = false;
-      setBusy(null);
-      if (err) return setError(explain(err, t.errors, showPlate(plate)));
+      setBusy(false);
+      if (err) {
+        setError(explain(err, t.errors));
+        return false;
+      }
       const r = data as StartResult;
       const same = check && check.plate === r.plate;
       onStarted(
         {
           id: r.id,
           plate: r.plate,
-          method,
+          method: "qr",
           matched: r.matched,
           photos: same ? check.photos : [],
           damage: same ? check.damage : null,
@@ -80,21 +78,13 @@ export function ScanStep({
         { planned: r.planned, offRoad: r.off_road },
       );
       setScanning(false);
-      setManual(false);
+      return true;
     },
     [shift.id, check, t.errors, onStarted],
   );
 
-  // Opened from the QR sticker's link: that van, straight away.
-  const fromLink = useRef(false);
-  useEffect(() => {
-    if (fromLink.current || !van || (check && check.plate === van)) return;
-    fromLink.current = true;
-    void start(van, "qr");
-  }, [van, check, start]);
-
-  // The camera runs while scanning, not while typing.
-  const live = scanning && !manual;
+  // The camera runs while scanning.
+  const live = scanning;
   useEffect(() => {
     if (!live) return;
     let stream: MediaStream | null = null;
@@ -117,7 +107,6 @@ export function ScanStep({
         if (!stopped) {
           failed = true;
           setCamera("off");
-          setManual(true);
         }
       }
     })();
@@ -127,14 +116,16 @@ export function ScanStep({
       // Back to "starting" for the next time, unless the camera is not there.
       if (!failed) setCamera("starting");
     };
-  }, [live]);
+  }, [live, attempt]);
 
-  // QR mode: look for a code in the picture a few times a second.
+  // Look for a QR code in the picture a few times a second. A code that was
+  // just refused is left alone for a few seconds, so the message stays put.
   useEffect(() => {
-    if (!live || mode !== "qr" || camera !== "on") return;
+    if (!live || camera !== "on") return;
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    let lastWrong = "";
+    let wrong = { text: "", at: 0 };
+    const refuse = (text: string) => (wrong = { text, at: Date.now() });
     const id = setInterval(() => {
       const video = videoRef.current;
       if (!video || !ctx || busyRef.current || video.readyState < 2) return;
@@ -144,44 +135,19 @@ export function ScanStep({
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
-      if (!code?.data) return;
-      const plate = plateFromQr(code.data);
-      if (plate) void start(plate, "qr");
-      else if (code.data !== lastWrong) {
-        lastWrong = code.data;
+      if (!code?.data || (code.data === wrong.text && Date.now() - wrong.at < 4000)) return;
+      const seen = code.data;
+      if (!looksLikeVanQr(seen)) {
+        refuse(seen);
         setError(t.errors.notQr);
+        return;
       }
+      void start(seen).then((ok) => {
+        if (!ok) refuse(seen);
+      });
     }, 300);
     return () => clearInterval(id);
-  }, [live, mode, camera, start, t.errors.notQr]);
-
-  const scanPlate = async () => {
-    const video = videoRef.current;
-    if (!video || camera !== "on" || busyRef.current) return;
-    setBusy("reading");
-    setError(null);
-    let result: Awaited<ReturnType<typeof readPlateAction>>;
-    try {
-      result = await readPlateAction(await frameToBase64(video));
-    } catch {
-      setBusy(null);
-      return setError(t.errors.network);
-    }
-    setBusy(null);
-    if (result.ok) return start(result.plate, "plate");
-    setError(result.reason === "setup" ? t.errors.setup : result.reason === "busy" ? t.errors.busy : t.errors.noPlate);
-  };
-
-  const confirmTyped = () => {
-    const plate = cleanPlate(typed);
-    if (!/^[A-Z0-9]{4,10}$/.test(plate)) return setError(t.errors.notPlate);
-    void start(plate, "typed");
-  };
-
-  const pick = (m: "plate" | "qr") => {
-    setMode(m);
-    setError(null);
-  };
+  }, [live, camera, start, t.errors.notQr]);
 
   const done = !scanning && check;
   const offRoad = info?.offRoad;
@@ -193,40 +159,8 @@ export function ScanStep({
         <p style={intro}>{t.scanBody}</p>
       </div>
 
-      {!done && (
-        <div className="glass" role="group" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", padding: 4, borderRadius: 16 }}>
-          {(["plate", "qr"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m && !manual}
-              onClick={() => {
-                pick(m);
-                if (camera !== "off") setManual(false);
-              }}
-              style={{
-                height: 40,
-                border: 0,
-                borderRadius: 12,
-                cursor: "pointer",
-                font: `600 14px ${F.body}`,
-                color: mode === m && !manual ? "var(--text)" : "var(--muted)",
-                background: mode === m && !manual ? "var(--sel)" : "transparent",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-              }}
-            >
-              <Ic d={m === "plate" ? D.plate : D.qr} size={17} />
-              {m === "plate" ? t.modePlate : t.modeQr}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* The camera, or the van once scanned. */}
-      {(!manual || done) && (
+      {(camera !== "off" || done) && (
         <div role="img" aria-label={t.camera} style={viewBox}>
           {!done && (
             <video
@@ -237,7 +171,7 @@ export function ScanStep({
               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: camera === "on" ? 1 : 0 }}
             />
           )}
-          <div style={{ position: "absolute", left: "50%", top: done ? "40%" : "50%", transform: "translate(-50%, -50%)", width: mode === "qr" && !done ? 190 : 250, height: mode === "qr" && !done ? 190 : 150 }}>
+          <div style={{ position: "absolute", left: "50%", top: done ? "40%" : "50%", transform: "translate(-50%, -50%)", width: done ? 250 : 190, height: done ? 150 : 190 }}>
             {(["tl", "tr", "bl", "br"] as const).map((c) => (
               <span key={c} aria-hidden="true" style={corner(c)} />
             ))}
@@ -268,47 +202,16 @@ export function ScanStep({
             </div>
           ) : (
             <div style={{ position: "absolute", left: 0, right: 0, bottom: 16, textAlign: "center", fontSize: 13, color: "rgba(255,255,255,.8)", padding: "0 16px" }}>
-              {busy === "reading" ? t.reading : busy === "checking" ? t.checking : mode === "plate" ? t.hintPlate : t.hintQr}
+              {busy ? t.checking : t.hintQr}
             </div>
           )}
         </div>
       )}
 
-      {manual && !done && (
-        <form
-          className="glass"
-          onSubmit={(e) => {
-            e.preventDefault();
-            confirmTyped();
-          }}
-          style={{ display: "flex", flexDirection: "column", gap: 8, padding: 14, borderRadius: 20 }}
-        >
-          {camera === "off" && <p style={{ ...intro, marginTop: 0, fontSize: 13 }}>{t.noCamera}</p>}
-          <label htmlFor="drv-plate" style={{ fontSize: 14, fontWeight: 600 }}>
-            {t.plateLabel}
-          </label>
-          <input
-            id="drv-plate"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value.toUpperCase())}
-            placeholder={t.platePlaceholder}
-            autoCapitalize="characters"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="go"
-            style={{
-              height: 50,
-              padding: "0 14px",
-              borderRadius: 14,
-              border: "1px solid var(--line)",
-              background: "var(--field)",
-              font: `700 18px ${F.mono}`,
-              letterSpacing: ".06em",
-              color: "var(--text)",
-            }}
-          />
-        </form>
+      {camera === "off" && !done && (
+        <p role="alert" style={errorBox}>
+          {t.noCamera}
+        </p>
       )}
 
       {error && (
@@ -338,28 +241,16 @@ export function ScanStep({
           </>
         ) : (
           <>
-            {manual ? (
-              <button type="button" className="drv-cta press" onClick={confirmTyped} disabled={Boolean(busy)}>
-                {busy ? t.checking : t.confirmPlate}
-              </button>
-            ) : (
-              mode === "plate" && (
-                <button type="button" className="drv-cta press" onClick={scanPlate} disabled={Boolean(busy) || camera !== "on"}>
-                  <Ic d={D.scan} size={18} />
-                  {busy === "reading" ? t.reading : busy === "checking" ? t.checking : t.scan}
-                </button>
-              )
-            )}
-            {camera !== "off" && (
+            {camera === "off" && (
               <button
                 type="button"
-                className="drv-btn2 press"
+                className="drv-cta press"
                 onClick={() => {
-                  setError(null);
-                  setManual(!manual);
+                  setCamera("starting");
+                  setAttempt((n) => n + 1);
                 }}
               >
-                {manual ? t.cameraInstead : t.typeInstead}
+                {t.retryCamera}
               </button>
             )}
             {check && (

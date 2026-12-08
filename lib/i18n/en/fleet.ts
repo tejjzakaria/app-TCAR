@@ -62,13 +62,15 @@ const en = {
     },
     /** In a van's menu: its windshield QR code as a PDF. */
     qrSign: "QR code (PDF)",
-    /** "QR codes (12)": every van shown that is in use, one A6 page each. */
+    /** "QR codes (12)": a sticker for every van shown that is in use, four to an A4 sheet. */
     qrSigns: (n: number) => `QR codes (${n})`,
     qrSignsHint:
-      "A6 PDF with a QR code for each van shown that is Active or Off road. Stick it on the inside of the windshield, facing out. Drivers scan it with the app before their shift.",
+      "PDF with a windshield sticker for each van shown that is Active or Off road, four to an A4 sheet: cut along the dashed lines. Stick it on the inside of the windshield, facing out. Drivers scan it with the app before their shift; only these stickers start a van check.",
     /** In the bulk bar: one PDF with a page for each ticked van. */
     qrSignsBulk: "QR codes (PDF)",
     qrFailed: "Could not make the PDF. Try again.",
+    /** The database has no QR codes for the vans yet. */
+    qrNotReady: "The vans have no QR codes yet: the database update for them has not been run.",
     emptyTitle: "No vehicles yet",
     noMatchTitle: "No vehicles match",
     emptyText: "Vans and trucks from the Fleet sheet show up here.",
@@ -329,6 +331,23 @@ const en = {
   },
   /** The Fuel filter on the Vehicles tab. */
   fuelFilter: "Fuel",
+
+  /**
+   * The windshield sticker (PDF). It shows both languages: the portal's
+   * language first, then the other one in smaller type.
+   */
+  sticker: {
+    /** The PDF's title and file name for several vans. */
+    docTitle: "QR stickers",
+    /** The pill at the top right. */
+    label: "VAN CHECK",
+    /** The first half of the line in the green band. */
+    scan: "Scan before your shift",
+    /** The second half: where to find it in the driver app. */
+    how: "Open the app › Start van check",
+    /** vehicles.vehicle_class (stored in English). Anything else shows as stored. */
+    classes: { Van: "Van", "Box truck": "Box truck", Car: "Car" } as Record<string, string>,
+  },
 };
 
 export default en;

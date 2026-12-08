@@ -59,9 +59,10 @@ const nl: typeof en = {
     qrSign: "QR-code (pdf)",
     qrSigns: (n: number) => `QR-codes (${n})`,
     qrSignsHint:
-      "A6-pdf met een QR-code voor elke getoonde bus die Active of Off road is. Plak hem aan de binnenkant van de voorruit, naar buiten gericht. Chauffeurs scannen hem met de app voor hun dienst.",
+      "Pdf met een voorruitsticker voor elke getoonde bus die Active of Off road is, vier per A4-vel: knip langs de stippellijnen. Plak hem aan de binnenkant van de voorruit, naar buiten gericht. Chauffeurs scannen hem met de app voor hun dienst; alleen deze stickers starten een buscheck.",
     qrSignsBulk: "QR-codes (pdf)",
     qrFailed: "De pdf kon niet worden gemaakt. Probeer het opnieuw.",
+    qrNotReady: "De bussen hebben nog geen QR-codes: de database-update daarvoor is nog niet uitgevoerd.",
     emptyTitle: "Nog geen voertuigen",
     noMatchTitle: "Geen voertuigen gevonden",
     emptyText: "Bestelbussen en vrachtwagens uit de wagenparksheet verschijnen hier.",
@@ -287,6 +288,14 @@ const nl: typeof en = {
     unknownFuel: "Brandstof onbekend",
   },
   fuelFilter: "Brandstof",
+
+  sticker: {
+    docTitle: "QR-stickers",
+    label: "BUSCHECK",
+    scan: "Scan vóór je dienst",
+    how: "Open de app › Start buscheck",
+    classes: { Van: "Bestelbus", "Box truck": "Bakwagen", Car: "Personenauto" } as Record<string, string>,
+  },
 };
 
 export default nl;

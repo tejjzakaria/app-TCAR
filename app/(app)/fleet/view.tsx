@@ -31,13 +31,13 @@ import { Topbar } from "@/components/Topbar";
 import { eur } from "@/lib/dates";
 import { isElectric, type RdwData } from "@/lib/fleet/rdw";
 import { F } from "@/lib/fonts";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import { useShell } from "@/lib/shell-store";
 import { TABLES } from "@/lib/tables/registry";
 import { toast } from "@/lib/toast";
 import { canEdit, type FieldValue } from "@/lib/tables/types";
-import { importRdw } from "./actions";
+import { importRdw, vanQrCodes } from "./actions";
 import { AssignCardDialog } from "./AssignCardDialog";
 import { VanChecksTable, type Focus as CheckFocus, type VanCheck } from "./van-checks";
 import { VehicleDialog } from "./VehicleDialog";
@@ -217,6 +217,7 @@ function VehiclesTable({
   const t = useT("fleet");
   const tc = useT("common");
   const tv = t.vehicles;
+  const locale = useLocale();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("Active");
   const [ownership, setOwnership] = useState(ALL);
@@ -299,8 +300,15 @@ function VehiclesTable({
     if (making || vans.length === 0) return;
     setMaking(true);
     try {
+      const res = await vanQrCodes(vans.map((v) => v.id));
+      if (!res.ok) return void toast({ text: res.reason === "missing" ? tv.qrNotReady : tv.qrFailed, tone: "crit" });
       const { downloadQrSigns } = await import("@/lib/fleet/qr-sign");
-      await downloadQrSigns(vans.map((v) => ({ plate: v.plate, model: v.model })));
+      await downloadQrSigns(
+        vans.flatMap((v) =>
+          res.codes[v.id] ? [{ plate: v.plate, code: res.codes[v.id], model: v.model, vehicleClass: v.vehicleClass }] : [],
+        ),
+        locale,
+      );
     } catch {
       toast({ text: tv.qrFailed, tone: "crit" });
     } finally {

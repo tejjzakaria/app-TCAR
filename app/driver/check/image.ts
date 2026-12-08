@@ -40,17 +40,3 @@ function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
 export async function compressPhoto(file: Blob): Promise<Blob> {
   return toJpeg(await draw(file, 1600), 0.78);
 }
-
-/** The current video frame as base64 JPEG (no data: prefix), for reading the plate. */
-export async function frameToBase64(video: HTMLVideoElement, max = 1280): Promise<string> {
-  const scale = Math.min(1, max / Math.max(video.videoWidth, video.videoHeight));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(video.videoWidth * scale);
-  canvas.height = Math.round(video.videoHeight * scale);
-  canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
-  const blob = await toJpeg(canvas, 0.8);
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}

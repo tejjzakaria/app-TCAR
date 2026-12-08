@@ -8,6 +8,7 @@
 export const PHOTO_KINDS = ["front", "back", "left", "right", "interior", "dashboard"] as const;
 export type PhotoKind = (typeof PHOTO_KINDS)[number];
 
+/** How a check found its van. Only "qr" now; "plate" and "typed" are earlier checks. */
 export type CheckMethod = "plate" | "qr" | "typed";
 
 /** "v-482 tk" → "V482TK": letters and digits only, as plates are stored. */
@@ -27,22 +28,29 @@ export function showPlate(plate: string): string {
   return parts.length === 3 ? parts.join("-") : plate;
 }
 
+/** What every windshield QR code from Fleet starts with. */
+const QR_PREFIX = "TEAMCARGO";
+
 /**
- * The plate in a scanned QR code: a bare plate ("V-482-TK", what the windshield
- * QR codes from Fleet hold) or a link with ?van= (the first stickers). Null
- * when it is neither.
+ * What a van's windshield QR code holds: "TEAMCARGO:V-482-TK:3F9A0C17B2DE",
+ * the plate and the van's own code (vehicles.qr_code). Only a sticker from
+ * Fleet has the code, so only it starts a van check (driver_van_check_scan).
  */
-export function plateFromQr(text: string): string | null {
-  const raw = text.trim();
-  try {
-    const url = new URL(raw);
-    const van = url.searchParams.get("van");
-    return van && /^[A-Z0-9]{4,10}$/.test(cleanPlate(van)) ? cleanPlate(van) : null;
-  } catch {
-    // A bare plate: letters and digits (both), with dashes or spaces at most.
-    const plate = cleanPlate(raw);
-    return /^[A-Za-z0-9 -]{4,12}$/.test(raw) && /[A-Z]/.test(plate) && /[0-9]/.test(plate) ? plate : null;
-  }
+export function vanQrText(plate: string, code: string): string {
+  return `${QR_PREFIX}:${showPlate(plate)}:${code}`;
+}
+
+/**
+ * Whether a scanned QR code is worth sending to the database: a sticker from
+ * Fleet, or an old one that held just the plate ("V-482-TK"; the database
+ * accepts it until the van's new sticker is scanned). The database decides
+ * whether it belongs to a van.
+ */
+export function looksLikeVanQr(text: string): boolean {
+  const raw = text.trim().toUpperCase();
+  if (raw.startsWith(`${QR_PREFIX}:`)) return /^TEAMCARGO:[A-Z0-9-]{4,12}:[0-9A-Z]{8,16}$/.test(raw);
+  const plate = cleanPlate(raw);
+  return /^[A-Z0-9 -]{4,12}$/.test(raw) && /^[A-Z0-9]{4,10}$/.test(plate) && /[A-Z]/.test(plate) && /[0-9]/.test(plate);
 }
 
 /** "07:42" in Dutch time, from a timestamp. */
