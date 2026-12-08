@@ -346,6 +346,23 @@ const en = {
     denied: "You don't have the rights to decide this.",
     failed: "Could not save it. Refresh and try again.",
   },
+  teamDecisions: {
+    /** "Decided by team leaders · 3" */
+    title: (n: number) => `Decided by team leaders · ${n}`,
+    hint: "Leave and swaps a team leader decided in the driver app, the last 14 days. Reopen one to undo it and decide it yourself.",
+    approved: "Approved",
+    rejected: "Rejected",
+    by: (who: string, when: string) => `${who} · ${when}`,
+    reopen: "Reopen",
+    reopenAsk: "Reopen? An approval is undone and the request waits for a decision again.",
+    confirm: "Reopen",
+    cancel: "Cancel",
+    reopened: "Reopened. It waits for a decision again.",
+    gone: "This was reopened or changed already. Refreshing.",
+    busy: "The shift can't go back: the driver has another shift that day, or the shift changed.",
+    denied: "You don't have the rights to reopen this.",
+    failed: "Could not reopen it. Refresh and try again.",
+  },
   confirm: {
     button: "Confirm hours",
     /** "Confirm hours (12)" for the button's label to screen readers */

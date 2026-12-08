@@ -34,6 +34,7 @@ import { PlacementDialog, type PlacementTarget } from "../../placements/Placemen
 import { resolveFlag, revealPrivateField, type PrivateField } from "../actions";
 import { AddDriverRowDialog, type DriverTable } from "./AddDriverRowDialog";
 import { AppAccess, type AppAccessState } from "./app-access";
+import { VoormanAccess, type VoormanState } from "./voorman-access";
 import { FinesTab } from "./FinesTab";
 import { GiveDialog, type CardOption, type GiveTarget, type VanOption } from "./GiveDialog";
 import { IbanDialog } from "./iban-dialog";
@@ -282,6 +283,8 @@ export type ProfileData = {
   canEditDrivers: boolean;
   /** The driver app: null when the driver was never invited. */
   app: AppAccessState;
+  /** Team leader (voorman): the depots they lead and the depots to pick from; null before migration 20261209070000. */
+  voorman: VoormanState;
   today: string;
   /** Vans and fuel cards that can be given to the driver; null for those who may not change the fleet. */
   pick: {
@@ -814,6 +817,7 @@ export function ProfileView({
   canResolveFlags,
   canEditDrivers,
   app,
+  voorman,
   today,
   pick,
   slots,
@@ -965,7 +969,7 @@ export function ProfileView({
         </Link>
       </div>
 
-      <Header p={p} app={app} canInvite={canEditDrivers} facts={tab === "overview"} role={role} />
+      <Header p={p} app={app} voorman={voorman} canInvite={canEditDrivers} facts={tab === "overview"} role={role} />
 
       <Tabs tab={tab} onChange={setTab} />
 
@@ -1262,12 +1266,14 @@ export function ProfileView({
 function Header({
   p,
   app,
+  voorman,
   canInvite,
   facts,
   role,
 }: {
   p: Profile;
   app: AppAccessState;
+  voorman: VoormanState;
   canInvite: boolean;
   /** Show the details under the name (the Overview tab). */
   facts: boolean;
@@ -1344,9 +1350,10 @@ function Header({
               </span>
             )}
             {p.flags.length > 0 && <Chip tone="warn">{td.toCheck(p.flags.length)}</Chip>}
+            {voorman && voorman.depots.length > 0 && <Chip tone="info">{t.voorman.chip}</Chip>}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {p.phone && (
             <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className="btn2" style={actionBtn}>
               {t.header.call}
@@ -1358,6 +1365,17 @@ function Header({
             </a>
           )}
           <AppAccess driverId={p.id} driverName={p.name} workEmail={p.email} employment={p.employment} app={app} canInvite={canInvite} style={actionBtn} />
+          {voorman && (
+            <VoormanAccess
+              driverId={p.id}
+              driverName={p.name}
+              employment={p.employment}
+              hasApp={Boolean(app)}
+              state={voorman}
+              canEdit={canInvite}
+              style={actionBtn}
+            />
+          )}
           {kit.menu(p)}
         </div>
       </div>

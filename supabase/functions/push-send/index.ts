@@ -26,18 +26,28 @@ import * as webpush from "jsr:@negrel/webpush@0.5.0";
 type Locale = "en" | "nl";
 type Phone = { endpoint: string; p256dh: string; auth: string; locale: Locale };
 type Item = { id: number; kind: string; key: string; data: Record<string, unknown>; phones: Phone[] };
-type Shift = { id?: string; day: string; starts_at: string | null; ends_at: string | null; route: string | null; depot: string | null };
+type Shift = {
+  id?: string;
+  day: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  route: string | null;
+  depot: string | null;
+  /** The van's plate (since migration 20261209070000). */
+  vehicle?: string | null;
+};
 type Message = { title: string; body: string; url: string; tag: string };
 
 const CONTACT = Deno.env.get("PUSH_CONTACT") ?? "https://app-tcar.vercel.app";
 /** How long a push service keeps a message for a phone that is off, in seconds. */
-const TTL: Record<string, number> = { reminder_soon: 60 * 60, reminder_evening: 12 * 60 * 60, welcome: 60 * 60 };
+const TTL: Record<string, number> = { reminder_soon: 60 * 60, reminder_evening: 12 * 60 * 60, welcome: 60 * 60, team_late: 2 * 60 * 60, team_weekly: 24 * 60 * 60 };
 const DEFAULT_TTL = 3 * 24 * 60 * 60;
 /**
- * Shown on the phone at once (high urgency): reminders, shift news, swaps
- * and messages. The rest may wait until the phone wakes, to save its battery.
+ * Shown on the phone at once (high urgency): reminders, shift news, swaps,
+ * messages and a team leader's alerts (not the weekly summary). The rest may
+ * wait until the phone wakes, to save its battery.
  */
-const URGENT = /^(reminder_|shift_|swap_|message$)/;
+const URGENT = /^(reminder_|shift_|swap_|message$|team_(sick|late|damage|request)$)/;
 const BATCH = 100;
 /** Stop taking new batches after this long, so one call never runs away. */
 const BUDGET_MS = 40_000;
@@ -126,10 +136,21 @@ function changes(was: Shift, s: Shift, l: Locale): string {
   else if (end) parts.push(`${l === "nl" ? "einde" : "end"} ${v(was.ends_at)} → ${v(s.ends_at)}`);
   if (diff(was.depot, s.depot)) parts.push(`${v(was.depot)} → ${v(s.depot)}`);
   if (diff(was.route, s.route)) parts.push(`route ${v(was.route)} → ${v(s.route)}`);
+  // Older queued messages have no van: only a van on both sides is a change.
+  if ("vehicle" in was && "vehicle" in s && diff(was.vehicle, s.vehicle))
+    parts.push(`${l === "nl" ? "bus" : "van"} ${v(was.vehicle && plate(was.vehicle))} → ${v(s.vehicle && plate(s.vehicle))}`);
   return parts.join(" · ");
 }
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** A Dutch plate with its dashes ("V482TK" → "V-482-TK"), as showPlate in lib/van-check.ts. */
+function plate(p: string): string {
+  const groups = p.match(/[A-Z]+|[0-9]+/g);
+  if (!groups || p.length !== 6) return p;
+  const parts = groups.length === 2 ? groups.flatMap((g) => (g.length === 4 ? [g.slice(0, 2), g.slice(2)] : [g])) : groups;
+  return parts.length === 3 ? parts.join("-") : p;
+}
 
 /** "ma 22 dec" or "ma 22 dec – vr 26 dec". */
 const dayRange = (from: string, to: string, l: Locale) =>
@@ -336,6 +357,78 @@ function compose(item: Item, l: Locale): Message {
         title: nl ? "Nieuw bericht" : "New message",
         body: String(d.body ?? ""),
         url: "/driver/messages",
+        tag,
+      };
+    }
+    // ── A team leader's alerts (migration 20261209090000) ──
+    case "team_sick": {
+      const shifts = (d.shifts as Shift[] | undefined) ?? [];
+      const back = d.back_on ? (nl ? `terug ${dayLabel(String(d.back_on), l)}` : `back ${dayLabel(String(d.back_on), l)}`) : null;
+      const first = shifts[0];
+      const what = first ? `${dayLabel(first.day, l)} ${shiftLine(first)}`.trim() : dayLabel(String(d.starts_on), l);
+      const more = shifts.length > 1 ? (nl ? ` (+${shifts.length - 1} diensten)` : ` (+${shifts.length - 1} shifts)`) : "";
+      return {
+        title: nl ? `${d.name} is ziek` : `${d.name} called in sick`,
+        body: [cap(what) + more, back].filter(Boolean).join(" · "),
+        url: `/driver/team?day=${first?.day ?? String(d.starts_on)}`,
+        tag,
+      };
+    }
+    case "team_late": {
+      const s = shift!;
+      return {
+        title: nl ? `${d.name} niet ingeklokt` : `${d.name} hasn't clocked in`,
+        body: nl ? `Dienst ${shiftLine(s)}` : `Shift ${shiftLine(s)}`,
+        url: `/driver/team?day=${s.day}`,
+        tag,
+      };
+    }
+    case "team_damage": {
+      const s = shift!;
+      const note = typeof d.note === "string" && d.note.trim() ? d.note.trim() : null;
+      return {
+        title: nl ? `Schade gemeld · ${plate(String(d.plate))}` : `Damage reported · ${plate(String(d.plate))}`,
+        body: note ? `${d.name}: ${note}` : nl ? `${d.name}, buscheck ${dayLabel(s.day, l)}` : `${d.name}, van check ${dayLabel(s.day, l)}`,
+        url: `/driver/team?day=${s.day}`,
+        tag,
+      };
+    }
+    case "team_request": {
+      if (d.type === "swap") {
+        const s = shift!;
+        return {
+          title: nl ? "Ruil wacht op jou" : "Swap waiting on you",
+          body: `${d.from} → ${d.to} · ${dayLabel(s.day, l)} ${times(s)}`.trim(),
+          url: "/driver/team/requests",
+          tag,
+        };
+      }
+      const range = dayRange(String(d.starts_on), String(d.ends_on), l);
+      const kind = LEAVE[l][String(d.kind)] ?? String(d.kind);
+      return {
+        title: nl ? `Verlofaanvraag ${d.name}` : `Leave request from ${d.name}`,
+        body: `${cap(range)} · ${kind}`,
+        url: "/driver/team/requests",
+        tag,
+      };
+    }
+    case "team_weekly": {
+      const n = (k: string) => Number(d[k] ?? 0);
+      const week = isoWeek(String(d.week_start));
+      const parts = nl
+        ? [`${n("shifts")} diensten`, `${n("late")} te laat`, `${n("no_show")} niet verschenen`, `${n("sick")} ziek`, `${n("damage") + n("incidents")} schade/incidenten`]
+        : [`${n("shifts")} shifts`, `${n("late")} late`, `${n("no_show")} no-show`, `${n("sick")} sick`, `${n("damage") + n("incidents")} damage/incidents`];
+      const next = d.published
+        ? nl
+          ? `Deze week: ${n("planned")} gepland.`
+          : `This week: ${n("planned")} planned.`
+        : nl
+          ? "Deze week is nog niet gepubliceerd."
+          : "This week isn't published yet.";
+      return {
+        title: nl ? `Week ${week} van je team` : `Your team's week ${week}`,
+        body: `${parts.join(" · ")}. ${next}`,
+        url: "/driver/team",
         tag,
       };
     }

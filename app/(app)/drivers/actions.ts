@@ -184,3 +184,29 @@ export async function driverAppAccess(
   refresh();
   return { ok: true, url: await driverAppUrl() };
 }
+
+const DEPOT_ID = /^[a-z0-9_-]{1,40}$/;
+
+/**
+ * Makes a driver a team leader (voorman) of these depots, changes the depots,
+ * or ends the role with an empty list. The database checks Drivers "edit"
+ * again (driver_role_set).
+ */
+export async function setDriverVoorman(driverId: string, depots: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [{ supabase, allowed }, { voorman: t }] = await Promise.all([requireAccess("drivers", 2), getT("driver")]);
+  if (!allowed) return { ok: false, error: t.errors.denied };
+  if (typeof driverId !== "string" || !UUID.test(driverId) || !Array.isArray(depots) || depots.length > 50)
+    return { ok: false, error: t.errors.unknown };
+  const clean = [...new Set(depots)].filter((d): d is string => typeof d === "string" && DEPOT_ID.test(d));
+  if (clean.length !== depots.length) return { ok: false, error: t.errors.unknown };
+  const { error } = await supabase.rpc("driver_role_set", { driver: driverId, depots: clean });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: t.errors.denied };
+    if (error.code === "P0002") return { ok: false, error: t.errors.unknown };
+    // PGRST202: the function is not on this database yet.
+    if (error.code === "PGRST202") return { ok: false, error: t.errors.notReady };
+    return { ok: false, error: t.errors.failed(error.message) };
+  }
+  refresh();
+  return { ok: true };
+}

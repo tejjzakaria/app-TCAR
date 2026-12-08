@@ -11,6 +11,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import type { RdwData } from "@/lib/fleet/rdw";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
+import type { Incident } from "./incidents";
 import type { VanCheck } from "./van-checks";
 import type { Assignment, DateState, FleetData, FuelCard, Vehicle } from "./view";
 
@@ -127,9 +128,34 @@ export async function loadFleet(): Promise<FleetData> {
     shift: One<{ route: string | null; depot: One<{ city: string; partner: One<{ name: string }> }> }>;
     clock: { clock_in_at: string; clock_out_at: string | null; break_minutes: number | null }[] | null;
   };
+  type IncidentRow = {
+    id: string;
+    kind: string;
+    note: string;
+    photos: string[] | null;
+    reported_at: string;
+    status: "open" | "handled";
+    handled_at: string | null;
+    handled_by: string | null;
+    depot: One<{ city: string; partner: One<{ name: string }> }>;
+    vehicle: One<{ plate: string }>;
+    driver: One<{ id: string; full_name: string }>;
+    reporter: One<{ id: string; full_name: string }>;
+  };
   const since = addDays(today, -60);
 
-  const [vehicleRows, allAssignments, allCards, allChecks, driverRows, archived] = await Promise.all([
+  // Incidents team leaders reported (a year back). Before migration 20261209080000 there is no table: none.
+  const incidentsP = supabase
+    .from("incidents")
+    .select(
+      "id, kind, note, photos, reported_at, status, handled_at, handled_by, depot:depots(city, partner:partners(name)), vehicle:vehicles(plate), driver:drivers!incidents_driver_id_fkey(id, full_name), reporter:drivers!incidents_reported_by_fkey(id, full_name)",
+    )
+    .gte("reported_at", addDays(today, -365))
+    .order("reported_at", { ascending: false })
+    .limit(2000)
+    .then(({ data, error }) => (error ? [] : ((data ?? []) as unknown as IncidentRow[])));
+
+  const [vehicleRows, allAssignments, allCards, allChecks, driverRows, archived, incidentRows] = await Promise.all([
     loadVehicles(supabase),
     fetchAll<AssignmentRow>(
       (from, to) =>
@@ -165,6 +191,7 @@ export async function loadFleet(): Promise<FleetData> {
     ),
     loadPickDrivers(supabase),
     loadArchived(supabase),
+    incidentsP,
   ]);
   // Nothing of archived drivers and vehicles shows in the tables: their van use, fuel cards and van checks are left out.
   const archivedPlates = new Set(vehicleRows.filter((v) => archived.vehicles.has(v.id)).map((v) => v.plate));
@@ -281,5 +308,22 @@ export async function loadFleet(): Promise<FleetData> {
 
   const drivers = driverRows.map((d) => ({ id: d.id, name: d.full_name }));
 
-  return { vehicles, assignments, fuelCards, vanChecks, drivers };
+  const incidents: Incident[] = incidentRows.map((i) => ({
+    id: i.id,
+    kind: i.kind,
+    note: i.note,
+    photos: i.photos?.length ?? 0,
+    reportedAt: i.reported_at,
+    depot: i.depot ? (i.depot.partner ? `${i.depot.partner.name} ${i.depot.city}` : i.depot.city) : null,
+    plate: i.vehicle?.plate ?? null,
+    driverId: i.driver?.id ?? null,
+    driver: i.driver?.full_name ?? null,
+    reporterId: i.reporter?.id ?? null,
+    reporter: i.reporter?.full_name ?? null,
+    status: i.status,
+    handledAt: i.handled_at,
+    handledBy: i.handled_by,
+  }));
+
+  return { vehicles, assignments, fuelCards, vanChecks, incidents, drivers };
 }

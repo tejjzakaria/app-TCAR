@@ -1551,6 +1551,47 @@ article[data-sel] {
 .drv .drv-profile a {
   pointer-events: auto;
 }
+/* A team leader's My work / Team switch, on the profile button's row at the left; the page moves down for it. */
+.drv-mode {
+  position: absolute;
+  z-index: 5;
+  top: calc(env(safe-area-inset-top) + 20px);
+  left: 0;
+  right: 0;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 74px 0 18px;
+  display: flex;
+  pointer-events: none;
+}
+.drv-mode nav {
+  pointer-events: auto;
+  height: 44px;
+  padding: 4px;
+  border-radius: 99px;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.drv .drv-mode a {
+  min-width: 92px;
+  padding: 0 14px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.drv .drv-mode a[aria-current="page"] {
+  background: #063a1f;
+  color: #ffffff;
+}
+.drv:has(.drv-mode) .drv-main:not(.bare) {
+  padding-top: calc(env(safe-area-inset-top) + 80px);
+}
 .drv-main > header:first-child {
   padding-right: 56px;
 }

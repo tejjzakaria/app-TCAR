@@ -16,6 +16,7 @@ import { pickRaw } from "@/lib/tables/types";
 import { docNote, docState } from "../data";
 import type { DriverFlag } from "../view";
 import type { Charge, LeaveRow, Profile, ProfileData, Shift } from "./view";
+import type { VoormanState } from "./voorman-access";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How many recent shifts the profile loads. */
@@ -181,6 +182,13 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     .select("id, starts_on, ends_on, card:fuel_cards(id, provider, card_last4, status)")
     .eq("driver_id", id)
     .order("starts_on", { ascending: false });
+
+  // Team leader (voorman): the depots they lead, and every depot to pick from. Started here so it runs
+  // with the rest; unavailable while the database has no such table (migration 20261209070000).
+  const voormanP = Promise.all([
+    supabase.from("driver_role_depots").select("depot_id").eq("driver_id", id),
+    supabase.from("depots").select("id, city, sort, partner:partners(name)").order("sort").order("city"),
+  ]);
 
   const [driverRes, vehiclesRes, cardsRes, shiftsRes, contractsRes, housingRes, chargesRes, leaveRes, privateRes, appRes, notesRes, docsRes] =
     await Promise.all([driverQ, vehiclesQ, cardsQ, shiftsQ, contractsQ, housingQ, chargesQ, leaveQ, privateQ, appQ, notesQ, docsQ]);
@@ -740,10 +748,22 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     ]),
   };
 
+  const [roleRes, depotsRes] = await voormanP;
+  const voorman: VoormanState =
+    roleRes.error || depotsRes.error
+      ? null
+      : {
+          depots: (roleRes.data ?? []).map((r) => r.depot_id as string),
+          options: ((depotsRes.data ?? []) as unknown as { id: string; city: string; partner: One<{ name: string }> }[])
+            .map((d) => ({ id: d.id, city: d.city, partner: d.partner?.name ?? "" }))
+            .sort((a, b) => a.partner.localeCompare(b.partner) || 0),
+        };
+
   return {
     profile,
     canSeePrivate,
     canResolveFlags: may(user, "drivers", 3),
+    voorman,
     canEditDrivers: may(user, "drivers", 2),
     pick,
     app: appRes.data

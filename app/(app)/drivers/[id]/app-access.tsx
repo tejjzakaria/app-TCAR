@@ -343,7 +343,7 @@ export function AppAccess({
 }
 
 /** The dialog shell: header with icon, title, driver and status; scrolling body; footer actions. */
-function AppDialog({
+export function AppDialog({
   open,
   title,
   subtitle,
@@ -352,6 +352,7 @@ function AppDialog({
   onSubmit,
   footer,
   children,
+  icon = PHONE_ICON,
 }: {
   open: boolean;
   title: string;
@@ -361,6 +362,8 @@ function AppDialog({
   onSubmit: () => void;
   footer: ReactNode;
   children: ReactNode;
+  /** The header icon's path (a phone by default). */
+  icon?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -422,7 +425,7 @@ function AppDialog({
               color: "var(--green)",
             }}
           >
-            <Icon d={PHONE_ICON} size={20} />
+            <Icon d={icon} size={20} />
           </span>
           <div style={{ minWidth: 0, flex: 1 }}>
             <h2 id={titleId} style={{ margin: 0, font: `700 18px ${F.display}`, letterSpacing: "-.015em" }}>
@@ -449,7 +452,7 @@ function AppDialog({
   );
 }
 
-function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
+export function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
@@ -508,7 +511,7 @@ function IconButton({ label, icon, disabled, onClick }: { label: string; icon: s
  * for a photo, a switch for whether it may come from files. Both drawn in the
  * app's style (no native checkbox).
  */
-function AskRow({
+export function AskRow({
   label,
   checked,
   first,
@@ -648,9 +651,9 @@ function Switch({
 }
 
 const btnBase: CSSProperties = { height: 42, padding: "0 18px", borderRadius: 12, font: `600 14px ${F.body}`, cursor: "pointer" };
-const btnSecondary: CSSProperties = { ...btnBase, border: "1px solid var(--line)", background: "var(--field)", color: "var(--text)" };
-const btnPrimary: CSSProperties = { ...btnBase, border: 0, background: "var(--btn)", color: "#fff" };
-const dangerLink: CSSProperties = {
+export const btnSecondary: CSSProperties = { ...btnBase, border: "1px solid var(--line)", background: "var(--field)", color: "var(--text)" };
+export const btnPrimary: CSSProperties = { ...btnBase, border: 0, background: "var(--btn)", color: "#fff" };
+export const dangerLink: CSSProperties = {
   padding: 0,
   minHeight: 32,
   border: 0,

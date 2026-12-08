@@ -8,6 +8,7 @@ import "server-only";
 import { Suspense } from "react";
 import { requireAccess } from "@/lib/supabase/server";
 import { DriverRequests, type LeaveAsk, type SwapAsk } from "./DriverRequests";
+import { TeamDecisions, type TeamDecision } from "./TeamDecisions";
 
 type LeaveRow = {
   id: string;
@@ -53,7 +54,7 @@ export async function loadDriverRequests(opts: { leaveOnly?: boolean } = {}): Pr
   const [leaveRes, swapRes] = await Promise.all([
     supabase
       .from("leave_requests")
-      .select("id, driver_id, kind, starts_on, ends_on, note, created_at, driver:drivers(full_name)")
+      .select("id, driver_id, kind, starts_on, ends_on, note, created_at, driver:drivers!leave_requests_driver_id_fkey(full_name)")
       .eq("status", "pending")
       .order("starts_on")
       .limit(100),
@@ -131,10 +132,100 @@ export async function loadDriverRequests(opts: { leaveOnly?: boolean } = {}): Pr
   };
 }
 
+/**
+ * Leave and swaps a team leader (voorman) decided in the driver app in the
+ * last 14 days, which the office can reopen. Empty before migration
+ * 20261209080000 (no decided_by_voorman column).
+ */
+export async function loadTeamDecisions(opts: { leaveOnly?: boolean } = {}): Promise<{ items: TeamDecision[]; canLeave: boolean; canSwap: boolean }> {
+  const [plan1, plan2, leave1, leave2] = await Promise.all([
+    requireAccess("planning", 1),
+    requireAccess("planning", 2),
+    requireAccess("leave", 1),
+    requireAccess("leave", 2),
+  ]);
+  const { supabase } = plan1;
+  if (!plan1.allowed && !leave1.allowed) return { items: [], canLeave: false, canSwap: false };
+  const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+  const [leaveRes, swapRes] = await Promise.all([
+    supabase
+      .from("leave_requests")
+      .select("id, driver_id, kind, starts_on, ends_on, status, decided_at, decided_by, decision_note, driver:drivers!leave_requests_driver_id_fkey(full_name)")
+      .not("decided_by_voorman", "is", null)
+      .in("status", ["approved", "rejected"])
+      .gte("decided_at", since)
+      .order("decided_at", { ascending: false })
+      .limit(50),
+    plan1.allowed && !opts.leaveOnly
+      ? supabase
+          .from("shift_swaps")
+          .select(
+            "id, from_driver, to_driver, shift, status, decided_at, decided_by, decision_note, from:drivers!shift_swaps_from_driver_fkey(full_name), to:drivers!shift_swaps_to_driver_fkey(full_name)",
+          )
+          .not("decided_by_voorman", "is", null)
+          .in("status", ["approved", "rejected"])
+          .gte("decided_at", since)
+          .order("decided_at", { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  type L = { id: string; driver_id: string; kind: string; starts_on: string; ends_on: string; status: "approved" | "rejected"; decided_at: string; decided_by: string | null; decision_note: string | null; driver: { full_name: string } | null };
+  type W = {
+    id: string;
+    from_driver: string;
+    to_driver: string;
+    shift: { day: string; starts_at: string | null; ends_at: string | null; route: string | null; depot: string | null };
+    status: "approved" | "rejected";
+    decided_at: string;
+    decided_by: string | null;
+    decision_note: string | null;
+    from: { full_name: string } | null;
+    to: { full_name: string } | null;
+  };
+  const leaveRows = leaveRes.error ? [] : ((leaveRes.data ?? []) as unknown as L[]);
+  const swapRows = swapRes.error ? [] : ((swapRes.data ?? []) as unknown as W[]);
+  const items: TeamDecision[] = [
+    ...leaveRows.map((r) => ({
+      type: "leave" as const,
+      id: r.id,
+      driverId: r.driver_id,
+      driver: r.driver?.full_name ?? "—",
+      kind: r.kind,
+      startsOn: r.starts_on,
+      endsOn: r.ends_on,
+      approved: r.status === "approved",
+      decidedAt: r.decided_at,
+      decidedBy: r.decided_by,
+      note: r.decision_note,
+    })),
+    ...swapRows.map((r) => ({
+      type: "swap" as const,
+      id: r.id,
+      fromId: r.from_driver,
+      toId: r.to_driver,
+      from: r.from?.full_name ?? "—",
+      to: r.to?.full_name ?? "—",
+      day: r.shift.day,
+      time: r.shift.starts_at && r.shift.ends_at ? `${r.shift.starts_at}–${r.shift.ends_at}` : null,
+      route: r.shift.route,
+      depot: r.shift.depot,
+      approved: r.status === "approved",
+      decidedAt: r.decided_at,
+      decidedBy: r.decided_by,
+      note: r.decision_note,
+    })),
+  ].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt));
+  return { items, canLeave: plan2.allowed || leave2.allowed, canSwap: plan2.allowed };
+}
+
 async function DriverRequestsLoader({ leaveOnly }: { leaveOnly?: boolean }) {
-  const data = await loadDriverRequests({ leaveOnly });
-  if (!data.leave.length && !data.swaps.length) return null;
-  return <DriverRequests {...data} />;
+  const [data, team] = await Promise.all([loadDriverRequests({ leaveOnly }), loadTeamDecisions({ leaveOnly })]);
+  return (
+    <>
+      {(data.leave.length > 0 || data.swaps.length > 0) && <DriverRequests {...data} />}
+      {team.items.length > 0 && <TeamDecisions {...team} />}
+    </>
+  );
 }
 
 /** Leave and swap requests on Planning (`leaveOnly`: pending leave, under Leave), loading on their own. */

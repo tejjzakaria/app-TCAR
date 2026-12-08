@@ -522,6 +522,32 @@ const en = {
     },
   },
 
+  voorman: {
+    button: "Team leader",
+    title: "Team leader",
+    /** On the driver's header when they are a team leader. */
+    chip: "Team leader",
+    intro:
+      "A team leader is a driver who also leads the drivers of some depots in the app. They see the plan of those depots with each driver's van check and clock times, and can change the planned vans. They keep their own driver pages. They never see pay, rates, contracts or private details.",
+    on: "Team leader",
+    switchLabel: (name: string) => `Make ${name} a team leader`,
+    depots: "Depots they lead",
+    depotsCount: (n: number) => `${n} picked`,
+    depotsHint: "Pick at least one depot. They see the drivers placed or planned there.",
+    noApp: (name: string) => `${name} has no app login yet. Make one under Driver app, or the role does nothing.`,
+    inactive: "Only drivers who work with us can be team leaders.",
+    noRights: 'You need Drivers "edit" to change this.',
+    save: "Save",
+    saved: (name: string) => `${name} is a team leader.`,
+    removed: (name: string) => `${name} is no longer a team leader.`,
+    errors: {
+      denied: 'You need Drivers "edit" to change this.',
+      unknown: "Unknown driver or depot.",
+      notReady: "The team leader role is not on this database yet (migration 20261209070000).",
+      failed: (msg: string) => `Could not save: ${msg}`,
+    },
+  },
+
 };
 
 export default en;

@@ -6,6 +6,7 @@
 
 import type { Metadata, Viewport } from "next";
 import { PhoneBackdrop } from "./_ui/backdrop";
+import { ModeSwitch } from "./_ui/mode";
 import { ProfileButton } from "./_ui/profile";
 import { SYSTEM_THEME_SCRIPT, SystemTheme } from "./_ui/system-theme";
 import { TabBar } from "./_ui/tabs";
@@ -62,6 +63,7 @@ export default function DriverLayout({ children }: LayoutProps<"/driver">) {
       <script dangerouslySetInnerHTML={{ __html: SYSTEM_THEME_SCRIPT }} />
       <SystemTheme />
       <PhoneBackdrop soft />
+      <ModeSwitch />
       <ProfileButton />
       {children}
       <TabBar />

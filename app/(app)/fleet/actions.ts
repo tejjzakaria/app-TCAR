@@ -59,6 +59,33 @@ export async function markVanCheckHandled(checkId: string, handled = true): Prom
   return { ok: true };
 }
 
+/** Short-lived links to an incident's photos (a team leader's report), for the Fleet page. */
+export async function incidentPhotos(incidentId: string): Promise<{ ok: true; urls: string[] } | { ok: false }> {
+  const { supabase, allowed } = await requireAccess("fleet", 1);
+  if (!allowed || typeof incidentId !== "string" || !/^[0-9a-f-]{36}$/i.test(incidentId)) return { ok: false };
+  const { data, error } = await supabase.from("incidents").select("photos").eq("id", incidentId).maybeSingle();
+  if (error || !data) return { ok: false };
+  const paths = (data.photos ?? []) as string[];
+  if (paths.length === 0) return { ok: true, urls: [] };
+  const signed = await supabase.storage.from("incidents").createSignedUrls(paths, 600);
+  if (signed.error) return { ok: false };
+  return { ok: true, urls: (signed.data ?? []).map((x) => x.signedUrl).filter((u): u is string => Boolean(u)) };
+}
+
+/** Marks an incident handled (or open again, to undo). Fleet "Edit" only; the database lets them change just these columns. */
+export async function markIncidentHandled(incidentId: string, handled = true): Promise<{ ok: boolean }> {
+  const { supabase, user, allowed } = await requireAccess("fleet", 2);
+  if (!allowed || typeof incidentId !== "string" || !/^[0-9a-f-]{36}$/i.test(incidentId)) return { ok: false };
+  const { data, error } = await supabase
+    .from("incidents")
+    .update(handled ? { status: "handled", handled_at: new Date().toISOString(), handled_by: user.email } : { status: "open", handled_at: null, handled_by: null })
+    .eq("id", incidentId)
+    .select("id");
+  if (error || !data?.length) return { ok: false };
+  revalidatePath("/fleet");
+  return { ok: true };
+}
+
 const UUID = /^[0-9a-f-]{36}$/i;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])-01$/;
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;

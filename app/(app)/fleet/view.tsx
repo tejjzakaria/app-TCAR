@@ -39,6 +39,7 @@ import { toast } from "@/lib/toast";
 import { canEdit, type FieldValue } from "@/lib/tables/types";
 import { importRdw, vanQrCodes } from "./actions";
 import { AssignCardDialog } from "./AssignCardDialog";
+import { IncidentsTable, type Incident } from "./incidents";
 import { VanChecksTable, type Focus as CheckFocus, type VanCheck } from "./van-checks";
 import { VehicleDialog } from "./VehicleDialog";
 
@@ -109,11 +110,13 @@ export type FleetData = {
   assignments: Assignment[];
   fuelCards: FuelCard[];
   vanChecks: VanCheck[];
+  /** What team leaders reported from the driver app. */
+  incidents: Incident[];
   /** Everyone a fuel card can be given to. */
   drivers: { id: string; name: string }[];
 };
 
-type TabId = "vehicles" | "assignments" | "cards" | "checks";
+export type TabId = "vehicles" | "assignments" | "cards" | "checks" | "incidents";
 const ALL = "all";
 /** Fuel filter value for vehicles without RDW details. */
 const NO_FUEL = "none";
@@ -144,6 +147,7 @@ export function FleetView({
   assignments,
   fuelCards,
   vanChecks,
+  incidents,
   drivers,
   initialTab = "vehicles",
   initialFocus,
@@ -195,12 +199,14 @@ export function FleetView({
           { id: "assignments", label: t.tabs.assignments, count: assignments.length },
           { id: "cards", label: t.tabs.cards, count: fuelCards.length },
           { id: "checks", label: t.tabs.checks, count: vanChecks.length },
+          { id: "incidents", label: t.tabs.incidents, count: incidents.filter((i) => i.status === "open").length },
         ]}
       />
       {tab === "vehicles" && <VehiclesTable vehicles={vehicles} focus={vehicleFocus} setFocus={setVehicleFocus} />}
       {tab === "assignments" && <AssignmentsTable assignments={assignments} />}
       {tab === "cards" && <CardsTable cards={fuelCards} drivers={drivers} />}
       {tab === "checks" && <VanChecksTable checks={vanChecks} initialFocus={initialFocus} />}
+      {tab === "incidents" && <IncidentsTable incidents={incidents} />}
     </>
   );
 }

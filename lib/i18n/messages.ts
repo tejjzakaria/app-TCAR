@@ -36,6 +36,7 @@ import en_logs from "./en/logs";
 import en_settings from "./en/settings";
 import en_availability from "./en/availability";
 import en_driverApp from "./en/driverApp";
+import en_team from "./en/team";
 import nl_common from "./nl/common";
 import nl_nav from "./nl/nav";
 import nl_pages from "./nl/pages";
@@ -68,6 +69,7 @@ import nl_logs from "./nl/logs";
 import nl_settings from "./nl/settings";
 import nl_availability from "./nl/availability";
 import nl_driverApp from "./nl/driverApp";
+import nl_team from "./nl/team";
 
 /**
  * Every text in the portal, per language and per area ("namespace"). English
@@ -109,6 +111,7 @@ export const MESSAGES = {
     settings: en_settings,
     availability: en_availability,
     driverApp: en_driverApp,
+    team: en_team,
   },
   nl: {
     common: nl_common,
@@ -143,6 +146,7 @@ export const MESSAGES = {
     settings: nl_settings,
     availability: nl_availability,
     driverApp: nl_driverApp,
+    team: nl_team,
   },
 };
 

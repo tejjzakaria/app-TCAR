@@ -27,10 +27,18 @@ export default function FleetPage({ searchParams }: PageProps<"/fleet">) {
   );
 }
 
-/** ?tab=checks&focus=action opens the van checks that need follow-up (the bell links there). */
+/** ?tab=checks&focus=action opens the van checks that need follow-up (the bell links there); ?tab=incidents the incidents. */
 async function FleetLoader({ searchParams }: { searchParams: PageProps<"/fleet">["searchParams"] }) {
   const [data, params] = await Promise.all([loadFleet(), searchParams]);
   const checks = params.tab === "checks";
+  const incidents = params.tab === "incidents";
   const focus = checks && params.focus === "action" ? "action" : undefined;
-  return <FleetView key={checks ? `checks-${focus ?? "all"}` : "fleet"} {...data} initialTab={checks ? "checks" : undefined} initialFocus={focus} />;
+  return (
+    <FleetView
+      key={checks ? `checks-${focus ?? "all"}` : incidents ? "incidents" : "fleet"}
+      {...data}
+      initialTab={checks ? "checks" : incidents ? "incidents" : undefined}
+      initialFocus={focus}
+    />
+  );
 }

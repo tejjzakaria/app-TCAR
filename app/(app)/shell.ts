@@ -126,7 +126,7 @@ export async function shellContext(): Promise<ShellData> {
     wants("leave")
       ? supabase
           .from("leave_requests")
-          .select("id, kind, starts_on, ends_on, created_at, driver:drivers(full_name)")
+          .select("id, kind, starts_on, ends_on, created_at, driver:drivers!leave_requests_driver_id_fkey(full_name)")
           .eq("status", "pending")
           .order("created_at", { ascending: false })
           .limit(30)

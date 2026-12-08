@@ -492,6 +492,31 @@ const nl: typeof en = {
     },
   },
 
+  voorman: {
+    button: "Voorman",
+    title: "Voorman",
+    chip: "Voorman",
+    intro:
+      "Een voorman is een chauffeur die in de app ook de chauffeurs van een of meer depots aanstuurt. Hij ziet de planning van die depots met de buscheck en kloktijden van elke chauffeur, en kan de geplande bussen wisselen. Zijn eigen chauffeurspagina's blijven. Loon, tarieven, contracten en privégegevens ziet hij nooit.",
+    on: "Voorman",
+    switchLabel: (name: string) => `Maak ${name} voorman`,
+    depots: "Depots die hij aanstuurt",
+    depotsCount: (n: number) => `${n} gekozen`,
+    depotsHint: "Kies minstens één depot. Hij ziet de chauffeurs die daar geplaatst of ingepland zijn.",
+    noApp: (name: string) => `${name} heeft nog geen app-login. Maak er een bij Chauffeursapp, anders doet de rol niets.`,
+    inactive: "Alleen chauffeurs die bij ons werken kunnen voorman zijn.",
+    noRights: 'Je hebt Chauffeurs "bewerken" nodig om dit te wijzigen.',
+    save: "Opslaan",
+    saved: (name: string) => `${name} is voorman.`,
+    removed: (name: string) => `${name} is geen voorman meer.`,
+    errors: {
+      denied: 'Je hebt Chauffeurs "bewerken" nodig om dit te wijzigen.',
+      unknown: "Onbekende chauffeur of onbekend depot.",
+      notReady: "De voormanrol staat nog niet in deze database (migratie 20261209070000).",
+      failed: (msg: string) => `Opslaan mislukt: ${msg}`,
+    },
+  },
+
 };
 
 export default nl;
