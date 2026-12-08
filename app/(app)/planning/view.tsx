@@ -5,7 +5,7 @@
  * Phone: +31682057991
  */
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { DepotSwitch } from "./DepotSwitch";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/Choice";
@@ -23,7 +23,6 @@ import { Board } from "./Board";
 import { ConfirmHoursDialog } from "./ConfirmHoursDialog";
 import { CopyDayDialog } from "./CopyDay";
 import { DayDialog } from "./DayDialog";
-import { DriverPanel } from "./DriverPanel";
 import { DriverWeekDialog } from "./DriverWeekDialog";
 import { ALL_DEPOTS, DEPOT_COOKIE, dayKey, dayMap, defaultsFor, freeVanFor, inputOf, run, vanOn } from "./plan";
 import { ShiftDialog } from "./ShiftDialog";
@@ -52,7 +51,12 @@ const CUBE = (
   </svg>
 );
 
-/** The Planning board: a week of depots × days, the drivers panel and the dialogs. */
+const weekHref = (monday: string | null) => (monday ? `/planning?week=${monday}` : "/planning");
+/** The board while the next week loads: dimmed and not clickable. */
+const loadingWeek: CSSProperties = { opacity: 0.45, pointerEvents: "none", transition: "opacity 160ms ease" };
+const shownWeek: CSSProperties = { opacity: 1, transition: "opacity 160ms ease" };
+
+/** The Planning board: a week of depots × days and the dialogs. */
 /** `notice` shows under the tiles: leave, swap and sick reports from the driver app. */
 export function PlanningView({ notice, ...all }: PlanningData & { notice?: ReactNode }) {
   const t = useT("planning");
@@ -87,7 +91,6 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
     window.history.replaceState(null, "", url);
   };
   const [open, setOpen] = useState<Open>(null);
-  const [panelDay, setPanelDay] = useState(() => (week.days.some((d) => d.iso === week.today) ? week.today : week.monday));
   const [withUnanswered, setWithUnanswered] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -122,7 +125,15 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
     toast({ text: message });
   };
   const fail = (error: string) => toast({ text: error, tone: "crit" });
-  const goTo = (monday: string | null) => router.push(monday ? `/planning?week=${monday}` : "/planning");
+  // Weeks change in a transition: the current week stays on screen (dimmed)
+  // until the next one is ready, the page keeps its scroll, and the weeks
+  // either side are fetched ahead so the arrows answer at once.
+  const [moving, startMove] = useTransition();
+  const goTo = (monday: string | null) => startMove(() => router.push(weekHref(monday), { scroll: false }));
+  useEffect(() => {
+    router.prefetch(weekHref(addDays(week.monday, -7)), { kind: "full" });
+    router.prefetch(weekHref(addDays(week.monday, 7)), { kind: "full" });
+  }, [router, week.monday]);
 
   // ── Drag and drop ──
   const dropDriver = async (driverId: string, depotId: string, day: string) => {
@@ -170,25 +181,27 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
     done(t.publishDialog.done);
   };
 
-  const planFromPanel = (driverId: string, day: string) => {
-    const driver = look.drivers.get(driverId);
-    const depotId = depot !== ALL_DEPOTS ? depot : (driver?.placements[0]?.depotId ?? depots[0]?.id);
-    if (depotId) setOpen({ kind: "shift", depotId, day, driverId });
-  };
-
   const showPublish = all.canPublish && (!week.publishedAt || week.changesSincePublish > 0);
-  const publishedLine = week.publishedAt
-    ? t.published(
-        `${f.weekdayDay(todayIso(new Date(week.publishedAt)))} ${new Date(week.publishedAt).toLocaleTimeString("nl-NL", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit" })}`,
-        week.publishedBy,
-      )
-    : t.notPublished;
+  const { publishedAt, publishedBy } = week;
+  const publishedLine = useMemo(
+    () =>
+      publishedAt
+        ? t.published(
+            `${f.weekdayDay(todayIso(new Date(publishedAt)))} ${new Date(publishedAt).toLocaleTimeString("nl-NL", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit" })}`,
+            publishedBy,
+          )
+        : t.notPublished,
+    [publishedAt, publishedBy, f, t],
+  );
 
   return (
     <>
       <Topbar eyebrow={page.eyebrow} heading={page.heading} />
 
-      <div className="tiles" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 16 }}>
+      <div
+        className="tiles"
+        style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 16, ...(moving ? loadingWeek : shownWeek) }}
+      >
         {tiles.map((tile) => (
           <div
             key={tile.label}
@@ -213,7 +226,7 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
           <button type="button" className="btn2" aria-label={t.prevWeek} onClick={() => goTo(addDays(week.monday, -7))} style={weekBtn}>
             <Icon d="M15 18l-6-6 6-6" />
           </button>
-          <div style={{ padding: "0 10px", color: "var(--text)" }}>
+          <div style={{ padding: "0 10px", color: "var(--text)", ...(moving ? loadingWeek : shownWeek) }}>
             <div style={{ font: `700 17px ${F.display}` }}>{week.label}</div>
             <div style={{ fontSize: 13, color: "var(--muted)" }}>{week.range}</div>
           </div>
@@ -306,29 +319,20 @@ export function PlanningView({ notice, ...all }: PlanningData & { notice?: React
           </EmptyState>
         </div>
       ) : (
-        <div className="wrap" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+        <div
+          className="wrap"
+          aria-busy={moving}
+          style={{ display: "flex", gap: 16, alignItems: "flex-start", ...(moving ? loadingWeek : shownWeek) }}
+        >
           <Board
             data={data}
             look={look}
             days={days}
             onDay={(depotId, day) => setOpen({ kind: "day", depotId, day })}
-            onAdd={(depotId, day) => {
-              setPanelDay(day);
-              setOpen({ kind: "shift", depotId, day });
-            }}
+            onAdd={(depotId, day) => setOpen({ kind: "shift", depotId, day })}
             onShift={(shift) => setOpen({ kind: "shift", depotId: shift.depotId, day: shift.day, shift })}
             onDropDriver={(driverId, depotId, day) => void dropDriver(driverId, depotId, day)}
             onMoveShift={(s, depotId, day) => void moveShift(s, depotId, day)}
-          />
-          <DriverPanel
-            data={data}
-            look={look}
-            depots={depotMap}
-            day={panelDay}
-            onDay={setPanelDay}
-            onPlan={planFromPanel}
-            onOpen={(driverId) => setOpen({ kind: "driver", driverId })}
-            onText={() => setOpen({ kind: "text", textKind: "ask" })}
           />
         </div>
       )}
