@@ -1805,30 +1805,37 @@ article[data-sel] {
   }
 }
 
-/* Before a document photo: full screen, a frame with a drawing of how to take it. */
-.drv-cam {
-  position: fixed;
-  inset: 0;
-  box-sizing: border-box;
+/* The photo sheet while it shows the camera: the whole screen, black. */
+.drv-sheet.drv-sheet-cam {
   width: 100vw;
   height: 100dvh;
-  max-width: none;
   max-height: none;
   margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: #000;
+  backdrop-filter: none;
   color: #fff;
-  font: inherit;
+  gap: 0;
   overflow: hidden;
+  animation: none;
 }
-.drv-cam[open] {
+.drv-sheet.drv-sheet-cam::backdrop {
+  background: #000;
+}
+/* The live camera with a frame and a guide drawing over it. */
+.drv-cam {
+  position: relative;
+  flex: 1;
   display: flex;
   flex-direction: column;
-}
-.drv-cam::backdrop {
+  min-height: 0;
+  overflow: hidden;
   background: #000;
+  color: #fff;
 }
+/* The bars sit above the darkened area around the frame. */
 .drv-cam-top,
 .drv-cam-bottom {
   position: relative;
@@ -1872,6 +1879,29 @@ article[data-sel] {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.16);
   color: #fff;
+}
+.drv-cam-shutter {
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+}
+.drv-cam-shutter span {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.12s;
+}
+.drv-cam-shutter:active span {
+  transform: scale(0.88);
+}
+.drv-cam-shutter:disabled {
+  opacity: 0.45;
 }
 .drv-cam-corner {
   position: absolute;

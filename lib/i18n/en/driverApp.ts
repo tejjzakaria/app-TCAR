@@ -513,8 +513,10 @@ const en = {
       needSides: "Take a photo of the front and the back.",
       needPhoto: "Take a photo first.",
       fromFiles: "Choose from files",
-      openCamera: "Open camera",
-      guideNext: "The camera opens next. Take the photo, then confirm it.",
+      shutter: "Take photo",
+      starting: "Starting the camera…",
+      noCamera: "The camera did not start. Allow camera access for this app in your phone's settings, or use the phone's camera.",
+      phoneCamera: "Use the phone's camera",
       /** Shown under the frame in the camera: how the document should sit. */
       guide: {
         cardFront: "Front side inside the frame. All four corners in view, no glare.",

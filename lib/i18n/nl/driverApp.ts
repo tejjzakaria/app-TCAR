@@ -464,8 +464,10 @@ const nl: typeof en = {
       needSides: "Maak een foto van de voorkant en de achterkant.",
       needPhoto: "Maak eerst een foto.",
       fromFiles: "Kies uit bestanden",
-      openCamera: "Camera openen",
-      guideNext: "Hierna opent de camera. Maak de foto en bevestig hem.",
+      shutter: "Foto maken",
+      starting: "Camera wordt gestart…",
+      noCamera: "De camera startte niet. Geef deze app toegang tot de camera in de instellingen van je telefoon, of gebruik de camera van je telefoon.",
+      phoneCamera: "Camera van je telefoon gebruiken",
       guide: {
         cardFront: "Voorkant binnen het kader. Alle vier hoeken in beeld, geen schittering.",
         cardBack: "Nu de achterkant. Vul het kader, alle vier hoeken in beeld.",

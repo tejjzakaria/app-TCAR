@@ -11,7 +11,7 @@ import { useT } from "@/lib/i18n/client";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import { compressPhoto } from "../check/image";
 import { D, Ic } from "../_ui/icons";
-import { GuideArt, PhotoGuide, guideFor, type Guide } from "./camera";
+import { GuideArt, LiveCamera, guideFor, type Guide } from "./camera";
 
 /** Documents with a front and a back: both sides are asked for. */
 const TWO_SIDED = new Set(["ID card", "Driving licence", "Residence permit"]);
@@ -98,7 +98,7 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const filesFor = useContext(FilesAllowed);
-  // The slot whose photo is being taken (its guide is open).
+  // The slot whose photo the camera is taking: the sheet shows the camera, full screen.
   const [camera, setCamera] = useState<Slot | null>(null);
 
   useEffect(() => {
@@ -181,51 +181,64 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
   return (
     <dialog
       ref={ref}
-      className="drv-sheet"
-      aria-labelledby="drv-sheet-title"
+      className={camera && type ? "drv-sheet drv-sheet-cam" : "drv-sheet"}
+      aria-labelledby={camera && type ? undefined : "drv-sheet-title"}
       onClose={(e) => {
-        // Only the sheet's own close: not the camera's, which sits inside it.
         if (e.target === e.currentTarget) onClose();
       }}
       onCancel={(e) => {
-        if (busy && e.target === e.currentTarget) e.preventDefault();
+        if (e.target !== e.currentTarget) return;
+        // Escape (or back) while the camera shows: back to the sheet, not closing it.
+        if (camera) {
+          e.preventDefault();
+          setCamera(null);
+        } else if (busy) e.preventDefault();
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <h2 id="drv-sheet-title" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-          {type && !choosing ? name(type, partner) : t.whichDoc}
-        </h2>
-        <button
-          type="button"
-          className="press"
-          aria-label={t.close}
-          disabled={busy}
-          onClick={() => ref.current?.close()}
-          style={{ width: 40, height: 40, borderRadius: 12, border: "none", background: "var(--field)", color: "var(--text)", display: "grid", placeItems: "center" }}
-        >
-          <Ic d={D.close} size={18} />
-        </button>
-      </div>
-
-      {choosing ? (
+      {camera && type ? (
+        <LiveCamera
+          guide={guideFor(type, camera)}
+          title={selfie ? t.selfie : `${name(type, partner)} · ${t[camera]}`}
+          onShot={(photo) => pick(camera, photo)}
+          onClose={() => setCamera(null)}
+        />
+      ) : (
         <>
-          {!type || type !== "Partner badge" ? (
-            <Chips label={t.whichDoc}>
-              {SENDABLE.filter((ty) => ty !== "Partner badge" || partners.length > 0).map((ty) => (
-                <Chip key={ty} on={type === ty} onClick={() => setType(ty)}>
-                  {tAll.names[ty] ?? ty}
-                </Chip>
-              ))}
-            </Chips>
-          ) : (
-            <Chips label={t.whichPartner}>
-              {partners.map((p) => (
-                <Chip key={p.id} on={partner === p.id} onClick={() => setPartner(p.id)}>
-                  {p.name}
-                </Chip>
-              ))}
-            </Chips>
-          )}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <h2 id="drv-sheet-title" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
+              {type && !choosing ? name(type, partner) : t.whichDoc}
+            </h2>
+            <button
+              type="button"
+              className="press"
+              aria-label={t.close}
+              disabled={busy}
+              onClick={() => ref.current?.close()}
+              style={{ width: 40, height: 40, borderRadius: 12, border: "none", background: "var(--field)", color: "var(--text)", display: "grid", placeItems: "center" }}
+            >
+              <Ic d={D.close} size={18} />
+            </button>
+          </div>
+
+          {choosing ? (
+            <>
+              {!type || type !== "Partner badge" ? (
+                <Chips label={t.whichDoc}>
+                  {SENDABLE.filter((ty) => ty !== "Partner badge" || partners.length > 0).map((ty) => (
+                    <Chip key={ty} on={type === ty} onClick={() => setType(ty)}>
+                      {tAll.names[ty] ?? ty}
+                    </Chip>
+                  ))}
+                </Chips>
+              ) : (
+                <Chips label={t.whichPartner}>
+                  {partners.map((p) => (
+                    <Chip key={p.id} on={partner === p.id} onClick={() => setPartner(p.id)}>
+                      {p.name}
+                    </Chip>
+                  ))}
+                </Chips>
+              )}
         </>
       ) : (
         <>
@@ -262,15 +275,6 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
         </>
       )}
 
-      {camera && type && (
-        <PhotoGuide
-          guide={guideFor(type, camera)}
-          title={selfie ? t.selfie : `${name(type, partner)} · ${t[camera]}`}
-          onShot={(photo) => pick(camera, photo)}
-          onClose={() => setCamera(null)}
-        />
-      )}
-
       {error && (
         <p role="alert" style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "var(--crit)" }}>
           {error}
@@ -296,6 +300,8 @@ function Sheet({ driverId, doc, partners, onClose }: { driverId: string; doc?: D
         >
           {t.whichDoc}
         </button>
+      )}
+        </>
       )}
     </dialog>
   );
