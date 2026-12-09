@@ -140,7 +140,7 @@ const nl: typeof en = {
     saving: "Opslaan…",
     remove: "Van deze dag halen",
     removing: "Bezig…",
-    removedPublished: "Uitgepland. De link van de chauffeur toont de dienst als geannuleerd.",
+    removedPublished: "Uitgepland. Hij verdwijnt zonder bericht uit de app van de chauffeur.",
     removed: "Van deze dag gehaald.",
     saved: "Opgeslagen.",
     added: (name) => `${name} is ingepland.`,
@@ -478,6 +478,7 @@ const nl: typeof en = {
     alreadyThere: "Deze chauffeur is die dag al ingepland bij dit depot.",
     gone: "Deze dienst bestaat niet meer. Laad de pagina opnieuw.",
     settled: "Deze dienst is al bevestigd. Wijzig hem onder Uren bevestigen.",
+    clocked: "De chauffeur is al ingeklokt op deze dienst, dus hij kan niet weg. Pas de uren aan onder Uren bevestigen, of zet hem op Niet gekomen.",
     save: (m) => `Kon niet opslaan: ${m}`,
   },
 };

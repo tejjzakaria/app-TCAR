@@ -154,7 +154,7 @@ const en = {
     saving: "Saving…",
     remove: "Take off this day",
     removing: "Taking off…",
-    removedPublished: "Taken off. Their link shows the shift as cancelled.",
+    removedPublished: "Taken off. It disappears from the driver's app without a message.",
     removed: "Taken off this day.",
     saved: "Saved.",
     added: (name: string) => `${name} is planned.`,
@@ -526,6 +526,7 @@ const en = {
     alreadyThere: "This driver is already planned at this depot that day.",
     gone: "This shift no longer exists. Reload the page.",
     settled: "This shift is already confirmed. Change it under Confirm hours.",
+    clocked: "The driver has already clocked in on this shift, so it can't be removed. Change the hours under Confirm hours, or mark a no-show.",
     save: (m: string) => `Could not save: ${m}`,
   },
 };

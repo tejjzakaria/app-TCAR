@@ -26,26 +26,18 @@ export type TodayT = Awaited<ReturnType<typeof getT<"driverApp">>>["today"];
 
 /** The top of a shift's card: which route, the van's plate, and a small line for the depot. */
 function RouteHead({ s, t, label }: { s: DriverShift; t: TodayT; label?: string }) {
-  const strike: CSSProperties | undefined = s.cancelled ? { textDecoration: "line-through", opacity: 0.6 } : undefined;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <span style={kicker}>{label ?? t.route}</span>
-        {s.cancelled ? (
-          <span style={{ ...badge, background: "var(--crit-bg)", color: "var(--crit)" }}>
-            <span aria-hidden="true">✕</span>
-            {t.cancelled}
+        {s.changed && (
+          <span style={{ ...badge, background: "var(--info-bg)", color: "var(--info)" }}>
+            <span aria-hidden="true">↻</span>
+            {t.changed}
           </span>
-        ) : (
-          s.changed && (
-            <span style={{ ...badge, background: "var(--info-bg)", color: "var(--info)" }}>
-              <span aria-hidden="true">↻</span>
-              {t.changed}
-            </span>
-          )
         )}
       </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, ...strike }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <h2 style={{ margin: 0, minWidth: 0, font: `700 ${s.route ? 38 : 26}px ${F.display}`, letterSpacing: "-.04em", lineHeight: 1, overflowWrap: "anywhere" }}>
           {s.route ?? t.noRoute}
         </h2>
@@ -57,15 +49,14 @@ function RouteHead({ s, t, label }: { s: DriverShift; t: TodayT; label?: string 
           <span style={{ fontSize: 13, fontWeight: 600, color: "var(--muted)", textAlign: "right" }}>{t.vanLater}</span>
         )}
       </div>
-      <div style={{ fontSize: 13, color: "var(--muted)", ...strike }}>{`${place(s)} · ${s.district}`}</div>
-      {s.note && !s.cancelled && <p style={{ ...muted, fontSize: 13, padding: "8px 10px", borderRadius: 12, background: "var(--field)" }}>{s.note}</p>}
+      <div style={{ fontSize: 13, color: "var(--muted)" }}>{`${place(s)} · ${s.district}`}</div>
+      {s.note && <p style={{ ...muted, fontSize: 13, padding: "8px 10px", borderRadius: 12, background: "var(--field)" }}>{s.note}</p>}
     </div>
   );
 }
 
 /**
- * One shift of today. `live` is its van check and clock (absent for a
- * cancelled shift). While it is the one being worked on (`suggested`) the
+ * One shift of today. `live` is its van check and clock. While it is the one being worked on (`suggested`) the
  * guided steps sit under the route; another shift not started shows a start
  * button (or waits while one is clocked in); a finished one, what was worked.
  */
@@ -92,7 +83,6 @@ export function ShiftCard({
     </section>
   );
 
-  if (s.cancelled) return box(<p style={{ ...muted, fontWeight: 600, color: "var(--crit)" }}>{t.cancelledBody}</p>);
   if (!live) return box(null);
 
   if (live.clock?.out) {

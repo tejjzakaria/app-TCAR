@@ -63,15 +63,15 @@ async function Today() {
   const t = tAll.today;
   const today = week.today;
   const todays = week.shifts.filter((s) => s.day === today);
-  const working = todays.some((s) => !s.cancelled);
+  const working = todays.length > 0;
 
   // The next shift, when there is none today: later this week, else next week.
   let next: DriverShift | undefined;
   if (!working) {
-    next = week.shifts.find((s) => s.day > today && !s.cancelled);
+    next = week.shifts.find((s) => s.day > today);
     if (!next) {
       const following = await loadDriverWeek(addDays(week.weekStart, 7));
-      next = following.shifts.find((s) => !s.cancelled);
+      next = following.shifts[0];
     }
   }
 
@@ -79,8 +79,7 @@ async function Today() {
   // not while they are between the van check and clocking in.
   const startingShift = now.shifts.some((s) => s.check && !s.clock);
   // Several shifts today: each route card says which one it is.
-  const going = todays.filter((s) => !s.cancelled);
-  const multi = going.length > 1;
+  const multi = todays.length > 1;
   // The shift still clocked in, if any: the others wait until it is clocked out.
   const open = now.shifts.find((s) => s.clock && !s.clock.out) ?? null;
   const live = new Map(now.shifts.map((s) => [s.id, s]));
@@ -130,7 +129,7 @@ async function Today() {
 
       {/* Still clocked in on a shift from yesterday (past midnight). */}
       {now.shift && now.shift.day !== today && (
-        <ShiftCard s={{ ...now.shift, cancelled: false, changed: false }} live={now.shift} t={t} suggested open={open} />
+        <ShiftCard s={{ ...now.shift, changed: false }} live={now.shift} t={t} suggested open={open} />
       )}
 
       {!week.published ? (
@@ -138,7 +137,7 @@ async function Today() {
           <span style={kicker}>{t.route}</span>
           <p style={muted}>{t.notPublished}</p>
         </section>
-      ) : todays.length > 0 ? (
+      ) : working ? (
         // One card per shift: the route and van, with that shift's steps inside.
         todays.map((s) => (
           <ShiftCard
@@ -146,7 +145,7 @@ async function Today() {
             s={s}
             live={live.get(s.id)}
             t={t}
-            label={multi && !s.cancelled ? t.routeOf(going.indexOf(s) + 1, going.length) : undefined}
+            label={multi ? t.routeOf(todays.indexOf(s) + 1, todays.length) : undefined}
             suggested={now.shift?.id === s.id}
             open={open}
           />
@@ -164,13 +163,6 @@ async function Today() {
             </p>
           )}
         </section>
-      )}
-
-      {/* When today's shifts are all cancelled, still point to the next one. */}
-      {week.published && todays.length > 0 && !working && next && (
-        <p style={{ ...muted, padding: "0 6px", fontWeight: 600 }}>
-          {t.next(`${f.weekdayDay(next.day)}${next.startsAt ? ` · ${next.startsAt}` : ""} · ${place(next)}`)}
-        </p>
       )}
     </main>
   );

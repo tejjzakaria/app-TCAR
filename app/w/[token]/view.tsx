@@ -204,28 +204,24 @@ function ShiftRow({ shift: s }: { shift: LinkShift }) {
       style={{
         padding: "10px 12px",
         borderRadius: 14,
-        background: s.cancelled ? "var(--crit-bg)" : "var(--sel-row)",
-        border: `1px solid ${s.cancelled ? "var(--crit-line)" : s.changed ? "var(--info)" : "var(--row-line)"}`,
+        background: "var(--sel-row)",
+        border: `1px solid ${s.changed ? "var(--info)" : "var(--row-line)"}`,
         display: "flex",
         flexDirection: "column",
         gap: 3,
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <strong style={{ fontSize: 15, flex: 1, textDecoration: s.cancelled ? "line-through" : undefined }}>
+        <strong style={{ fontSize: 15, flex: 1 }}>
           {capFirst(f.weekdayDay(s.day))}
         </strong>
-        {s.cancelled ? (
-          <span style={{ ...badge, background: "var(--crit)", color: "#FFFFFF" }}>{t.cancelled}</span>
-        ) : (
-          s.changed && <span style={{ ...badge, background: "var(--info-bg)", color: "var(--info)" }}>{t.changed}</span>
-        )}
+        {s.changed && <span style={{ ...badge, background: "var(--info-bg)", color: "var(--info)" }}>{t.changed}</span>}
       </div>
-      <div style={{ fontSize: 14, color: "var(--text2)", textDecoration: s.cancelled ? "line-through" : undefined }}>
+      <div style={{ fontSize: 14, color: "var(--text2)" }}>
         {place}
         {s.startsAt && ` · ${s.startsAt}${s.endsAt ? `–${s.endsAt}` : ""}`}
       </div>
-      {!s.cancelled && (s.route || s.vehicle) && (
+      {(s.route || s.vehicle) && (
         <div style={{ display: "flex", gap: 14, font: `500 13px ${F.mono}`, color: "var(--text2)" }}>
           {s.route && (
             <span>

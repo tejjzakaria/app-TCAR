@@ -37,7 +37,7 @@ async function Swap({ searchParams }: Pick<PageProps<"/driver/swap">, "searchPar
   const [week, swaps] = await Promise.all([loadDriverWeek(mondayOf(day)), loadDriverSwaps()]);
   const shift = (id && week.shifts.find((s) => s.id === id)) || null;
   const swap = (shift && swaps.find((w) => w.mine && w.shift.id === shift.id && swapOpen(w))) || null;
-  const open = !!shift && !shift.cancelled && week.published && shift.day > me.today;
+  const open = !!shift && week.published && shift.day > me.today;
   const colleagues = open && !swap ? await loadSwapColleagues(shift.id) : null;
   return <SwapFlow shift={open ? shift : null} swap={swap} colleagues={colleagues} />;
 }

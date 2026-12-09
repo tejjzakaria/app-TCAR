@@ -219,7 +219,6 @@ export type DriverShift = {
   startsAt: string | null;
   endsAt: string | null;
   note: string | null;
-  cancelled: boolean;
   changed: boolean;
 };
 
@@ -256,7 +255,9 @@ export async function loadDriverWeek(monday: string | null): Promise<DriverWeek>
     today: r.today,
     weekStart: r.week_start,
     published: r.published,
-    shifts: (r.shifts ?? []).map((s) => ({
+    // A shift taken off the day is gone (migration 20261209200000 leaves it
+    // out; this keeps it so before that migration too).
+    shifts: (r.shifts ?? []).filter((s) => !s.cancelled).map((s) => ({
       id: s.id,
       day: s.day,
       partner: s.partner,
@@ -267,7 +268,6 @@ export async function loadDriverWeek(monday: string | null): Promise<DriverWeek>
       startsAt: s.starts_at,
       endsAt: s.ends_at,
       note: s.note,
-      cancelled: s.cancelled,
       changed: s.changed,
     })),
   };

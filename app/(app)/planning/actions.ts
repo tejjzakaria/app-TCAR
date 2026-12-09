@@ -122,16 +122,24 @@ export async function updateShift(id: string, input: ShiftInput): Promise<Action
 
 /**
  * Takes a driver off a day. Before the week is published the shift is deleted;
- * after, it is cancelled so the driver's link shows the change.
+ * after, it is cancelled: drivers and team leaders no longer see it, and the
+ * driver gets no message (migration 20261209200000). Not once the driver has
+ * clocked in: the hours are corrected in Confirm hours (the database refuses too).
  */
 export async function removeShift(id: string): Promise<ActionResult> {
   const { supabase, t, denied } = await editor();
   if (denied) return { ok: false, error: denied };
   if (!isId(id)) return { ok: false, error: t.errors.gone };
-  const { data: row, error: readError } = await supabase.from("plan_shifts").select("day, status").eq("id", id).maybeSingle();
+  const { data: row, error: readError } = await supabase
+    .from("plan_shifts")
+    .select("day, status, clock:shift_clocks(clock_in_at)")
+    .eq("id", id)
+    .maybeSingle();
   if (readError) return { ok: false, error: t.errors.save(readError.message) };
   if (!row || (row as { status: string }).status === "cancelled") return { ok: false, error: t.errors.gone };
   if ((row as { status: string }).status !== "planned") return { ok: false, error: t.errors.settled };
+  const clock = (row as { clock: unknown }).clock;
+  if (Array.isArray(clock) ? clock.length > 0 : clock != null) return { ok: false, error: t.errors.clocked };
   const { data: week } = await supabase
     .from("plan_weeks")
     .select("published_at")
@@ -141,6 +149,7 @@ export async function removeShift(id: string): Promise<ActionResult> {
   const { error } = published
     ? await supabase.from("plan_shifts").update({ status: "cancelled" }).eq("id", id)
     : await supabase.from("plan_shifts").delete().eq("id", id);
+  if (error?.details === "clocked") return { ok: false, error: t.errors.clocked };
   if (error) return { ok: false, error: t.errors.save(error.message) };
   refresh();
   return { ok: true };

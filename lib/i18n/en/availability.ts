@@ -16,7 +16,6 @@ const en = {
   notPlanned: "You are not planned this week.",
   notPublished: "Your schedule shows here once the office has made the planning.",
   changed: "Changed",
-  cancelled: "Cancelled",
   van: "Van",
   route: "Route",
 

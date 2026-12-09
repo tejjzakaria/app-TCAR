@@ -16,7 +16,6 @@ const nl: typeof en = {
   notPlanned: "Je bent deze week niet ingepland.",
   notPublished: "Je rooster staat hier zodra kantoor de planning heeft gemaakt.",
   changed: "Gewijzigd",
-  cancelled: "Vervallen",
   van: "Bus",
   route: "Route",
 

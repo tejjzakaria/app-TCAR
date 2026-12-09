@@ -31,7 +31,6 @@ export type LinkShift = {
   vehicle: string | null;
   startsAt: string | null;
   endsAt: string | null;
-  cancelled: boolean;
   changed: boolean;
 };
 
@@ -83,7 +82,8 @@ export async function loadLink(token: string): Promise<LinkData | null> {
     answeredAt: r.answered_at,
     days: r.days ?? {},
     published: r.published,
-    shifts: (r.shifts ?? []).map((s) => ({
+    // A shift taken off the day is gone (left out since migration 20261209200000).
+    shifts: (r.shifts ?? []).filter((s) => !s.cancelled).map((s) => ({
       day: s.day,
       partner: s.partner,
       depot: s.depot,
@@ -91,7 +91,6 @@ export async function loadLink(token: string): Promise<LinkData | null> {
       vehicle: s.vehicle,
       startsAt: s.starts_at,
       endsAt: s.ends_at,
-      cancelled: s.cancelled,
       changed: s.changed,
     })),
   };

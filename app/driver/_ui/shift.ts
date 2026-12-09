@@ -14,10 +14,10 @@ export function timeRange(s: Pick<DriverShift, "startsAt" | "endsAt">): string |
 
 const minutes = (hhmm: string) => +hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5);
 
-/** Planned hours of the shifts that go ahead and have both times (a shift past midnight counts on). */
+/** Planned hours of the shifts that have both times (a shift past midnight counts on). */
 export function plannedHours(shifts: DriverShift[]): number {
   return shifts.reduce((total, s) => {
-    if (s.cancelled || !s.startsAt || !s.endsAt) return total;
+    if (!s.startsAt || !s.endsAt) return total;
     let m = minutes(s.endsAt) - minutes(s.startsAt);
     if (m <= 0) m += 24 * 60;
     return total + m / 60;

@@ -76,8 +76,6 @@ const en = {
     vanLater: "Assigned at the depot",
     depot: "Depot",
     changed: "Changed",
-    cancelled: "Cancelled",
-    cancelledBody: "This shift was cancelled. No need to come in.",
     offTitle: "No shift today",
     offBody: "Enjoy your day off.",
     /** "Next: Tue 8 Dec · 07:00" */
@@ -192,7 +190,6 @@ const en = {
     rest: "No shift",
     today: "Today",
     changed: "Changed",
-    cancelled: "Cancelled",
     noTime: "Time to follow",
     route: "Route",
     van: "Van",
@@ -315,8 +312,8 @@ const en = {
     mine: "Your requests",
     none: "No requests yet.",
     status: { pending: "Waiting", approved: "Approved", rejected: "Not approved", withdrawn: "Withdrawn" } as Record<string, string>,
-    /** After approval: the shifts it cancelled. */
-    released: (n: number) => (n === 1 ? "1 shift cancelled" : `${n} shifts cancelled`),
+    /** After approval: the shifts it took off their week. */
+    released: (n: number) => (n === 1 ? "1 shift off your week" : `${n} shifts off your week`),
     withdraw: "Withdraw",
     errors: {
       range: "Pick days from today, at most 9 weeks at once.",

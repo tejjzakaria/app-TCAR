@@ -48,9 +48,8 @@ async function Shifts({ searchParams }: Pick<PageProps<"/driver/shifts">, "searc
   const monday = addDays(thisMonday, offset * 7);
   const [week, swaps] = await Promise.all([loadDriverWeek(monday), loadDriverSwaps()]);
 
-  const going = week.shifts.filter((s) => !s.cancelled);
-  const workDays = new Set(going.map((s) => s.day)).size;
-  const depots = new Set(going.map((s) => `${s.partner}|${s.depot}`)).size;
+  const workDays = new Set(week.shifts.map((s) => s.day)).size;
+  const depots = new Set(week.shifts.map((s) => `${s.partner}|${s.depot}`)).size;
   const hours = plannedHours(week.shifts);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const label = offset === 0 ? t.thisWeek : offset === 1 ? t.nextWeek : t.week(isoWeek(monday));
@@ -168,17 +167,15 @@ type Fmt = Awaited<ReturnType<typeof getFormat>>;
 function DayRow({ day, today, shift: s, swap, f, t }: { day: string; today: string; shift?: DriverShift; swap?: DriverSwap; f: Fmt; t: ShiftsT }) {
   const isToday = day === today;
   const past = day < today;
-  const canSwap = !!s && !s.cancelled && day > today && !(swap?.mine && swapOpen(swap));
+  const canSwap = !!s && day > today && !(swap?.mine && swapOpen(swap));
   const swapLine = swap ? t.swapState[swap.status](swap.mine ? swap.toName : swap.fromName) : null;
   const swapTone = swap?.status === "approved" ? "var(--ok)" : swap && swapOpen(swap) ? "var(--info)" : "var(--crit)";
-  const tag = s?.cancelled
-    ? { text: t.cancelled, bg: "var(--crit-bg)", fg: "var(--crit)" }
-    : isToday && s
+  const tag =
+    isToday && s
       ? { text: t.today, bg: "#063A1F", fg: "#D4F25A" }
       : s?.changed
         ? { text: t.changed, bg: "var(--info-bg)", fg: "var(--info)" }
         : null;
-  const line: CSSProperties | undefined = s?.cancelled ? { textDecoration: "line-through" } : undefined;
   return (
     <li
       className="glass"
@@ -202,9 +199,9 @@ function DayRow({ day, today, shift: s, swap, f, t }: { day: string; today: stri
       <div style={{ flex: 1, minWidth: 0 }}>
         {s ? (
           <>
-            <div style={{ fontSize: 15, fontWeight: 700, ...line }}>{timeRange(s) ?? t.noTime}</div>
-            <div style={{ fontSize: 13, color: "var(--muted)", ...line }}>{capFirst(place(s))}</div>
-            {!s.cancelled && (s.route || s.vehicle) && (
+            <div style={{ fontSize: 15, fontWeight: 700 }}>{timeRange(s) ?? t.noTime}</div>
+            <div style={{ fontSize: 13, color: "var(--muted)" }}>{capFirst(place(s))}</div>
+            {(s.route || s.vehicle) && (
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 2, font: `500 12px ${F.mono}`, color: "var(--text2)" }}>
                 {s.route && (
                   <span>
