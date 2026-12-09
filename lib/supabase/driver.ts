@@ -297,7 +297,15 @@ export type DriverCheck = {
   completedAt: string | null;
 };
 
-export type DriverClock = { in: string; out: string | null; breakMinutes: number | null };
+export type DriverClock = {
+  in: string;
+  out: string | null;
+  breakMinutes: number | null;
+  /** The database clocked them out at the planned end (migration 20261209110000). */
+  auto: boolean;
+  /** While clocked in: when the database will clock them out. Null before that migration. */
+  autoAt: string | null;
+};
 
 /** Today's shift as the van check and the clock see it. */
 export type DriverTodayShift = Omit<DriverShift, "cancelled" | "changed"> & { check: DriverCheck | null; clock: DriverClock | null };
@@ -323,7 +331,8 @@ type RawTodayShift = {
     damage_note: string | null;
     completed_at: string | null;
   } | null;
-  clock: { in: string; out: string | null; break_minutes: number | null } | null;
+  /** auto and auto_at since migration 20261209110000. */
+  clock: { in: string; out: string | null; break_minutes: number | null; auto?: boolean; auto_at?: string | null } | null;
 };
 
 /**
@@ -360,7 +369,13 @@ export async function loadDriverToday(): Promise<{ today: string; shift: DriverT
         damageNote: s.check.damage_note,
         completedAt: s.check.completed_at,
       },
-      clock: s.clock && { in: s.clock.in, out: s.clock.out, breakMinutes: s.clock.break_minutes },
+      clock: s.clock && {
+        in: s.clock.in,
+        out: s.clock.out,
+        breakMinutes: s.clock.break_minutes,
+        auto: s.clock.auto ?? false,
+        autoAt: s.clock.auto_at ?? null,
+      },
     },
   };
 }

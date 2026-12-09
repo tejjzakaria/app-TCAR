@@ -16,6 +16,7 @@ import type { DriverCheck, DriverClock, DriverTodayShift } from "@/lib/supabase/
 import { nlClock, showPlate } from "@/lib/van-check";
 import { Elapsed } from "../_ui/elapsed";
 import { D, Ic } from "../_ui/icons";
+import { RefreshAt } from "../_ui/refresh-at";
 import { SlideButton } from "../_ui/slide-button";
 import { muted } from "../_ui/styles";
 import { explain } from "./errors";
@@ -42,7 +43,10 @@ export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; first
   const t = useT("driverApp").check;
   const [check, setCheck] = useState<DriverCheck | null>(shift.check);
   const [info, setInfo] = useState<VanInfo | null>(null);
-  const [clock, setClock] = useState<DriverClock | null>(shift.clock);
+  const [local, setClock] = useState<DriverClock | null>(shift.clock);
+  // The server's clock once a refresh brings it: it knows when the automatic
+  // clock-out is due, or that it happened. Until then what this screen did.
+  const clock = shift.clock && (!local || shift.clock.out || !local.out) ? shift.clock : local;
   const [step, setStep] = useState<Step>(() => (!shift.check ? "scan" : !shift.check.completedAt ? "photos" : "clock"));
   // The office changed the van after the check: back to the camera for the new one.
   const [rescan, setRescan] = useState(false);
@@ -192,7 +196,7 @@ function ClockIn({
       setVanChanged(/planned van changed/i.test(err.message ?? ""));
       return false;
     }
-    onIn({ in: data as string, out: null, breakMinutes: null });
+    onIn({ in: data as string, out: null, breakMinutes: null, auto: false, autoAt: null });
     router.refresh();
     return true;
   };
@@ -233,7 +237,14 @@ function ClockIn({
             {t.scanNewVan}
           </button>
         ) : (
-          <SlideButton label={t.slideClockIn} busyLabel={t.clockingIn} icon={D.power} onComplete={clockIn} />
+          <SlideButton
+            label={t.slideClockIn}
+            releaseLabel={t.releaseClockIn}
+            busyLabel={t.clockingIn}
+            hint={t.slideHint}
+            icon={D.power}
+            onComplete={clockIn}
+          />
         )}
       </div>
     </>
@@ -298,10 +309,12 @@ function OnShift({
     const { data, error: err } = await createDriverBrowserClient().rpc("driver_clock_out", { shift: shift.id, break_minutes: pause });
     if (err) {
       setError(explain(err, t.errors));
+      // Clocked out automatically meanwhile: show that.
+      if (/automatically/i.test(err.message ?? "")) router.refresh();
       return false;
     }
-    const r = data as { in: string; out: string; break_minutes: number };
-    onOut({ in: r.in, out: r.out, breakMinutes: r.break_minutes });
+    const r = data as { in: string; out: string; break_minutes: number; auto?: boolean };
+    onOut({ in: r.in, out: r.out, breakMinutes: r.break_minutes, auto: r.auto ?? false, autoAt: null });
     router.refresh();
     return true;
   };
@@ -339,6 +352,12 @@ function OnShift({
         </Stat>
         <Stat label={t.plannedFinish}>{shift.endsAt ?? "–"}</Stat>
       </div>
+      {clock.autoAt && (
+        <p style={{ ...muted, fontSize: 13, margin: 0, textAlign: "center" }}>
+          {t.autoAt(nlClock(clock.autoAt))}
+          <RefreshAt at={clock.autoAt} />
+        </p>
+      )}
 
       <section className="glass" style={{ borderRadius: 24, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -429,7 +448,14 @@ function OnShift({
         </p>
       )}
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
-        <SlideButton label={t.slideClockOut} busyLabel={t.clockingOut} icon={D.stop} onComplete={clockOut} />
+        <SlideButton
+          label={t.slideClockOut}
+          releaseLabel={t.releaseClockOut}
+          busyLabel={t.clockingOut}
+          hint={t.slideHint}
+          icon={D.stop}
+          onComplete={clockOut}
+        />
         <Link href="/driver" className="drv-btn2 press">
           {t.backToToday}
         </Link>
@@ -484,8 +510,10 @@ function ShiftDone({ shift, clock, firstName, t }: { shift: DriverTodayShift; cl
         >
           <Ic d={D.check} size={48} style={{ strokeWidth: 2.6 }} />
         </span>
-        <h1 style={{ ...h1, marginTop: 8 }}>{t.doneTitle}</h1>
-        <p style={{ margin: 0, fontSize: 15, color: "var(--muted)" }}>{t.doneBody(hours, firstName)}</p>
+        <h1 style={{ ...h1, marginTop: 8 }}>{clock.auto ? t.autoDoneTitle : t.doneTitle}</h1>
+        <p style={{ margin: 0, fontSize: 15, color: "var(--muted)" }}>
+          {clock.auto ? t.autoDoneBody(nlClock(clock.out!)) : t.doneBody(hours, firstName)}
+        </p>
       </div>
       <div className="glass" style={{ borderRadius: 24, padding: 18, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
         <Stat label={t.clockedIn}>{nlClock(clock.in)}</Stat>

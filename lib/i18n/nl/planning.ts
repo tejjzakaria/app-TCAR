@@ -61,6 +61,7 @@ const nl: typeof en = {
     live: {
       in: (time: string) => `Ingeklokt ${time}`,
       out: (time: string) => `Uitgeklokt ${time}`,
+      autoOut: (time: string) => `Automatisch uitgeklokt ${time}`,
       checking: "Bezig met de buscheck",
       checked: "Bus gecheckt, niet ingeklokt",
       late: "Te laat: geen buscheck",
@@ -410,6 +411,7 @@ const nl: typeof en = {
     approved: "Goedgekeurd op de pagina Uren. Maak de goedkeuring daar ongedaan om dit te wijzigen.",
     clocked: (from, to, pause) =>
       to ? `Chauffeursapp: ${from}–${to}${pause ? ` · ${pause} min pauze` : ""}` : `Chauffeursapp: ingeklokt ${from}, nog niet uit`,
+    autoOut: "Niet zelf uitgeklokt: automatisch uitgeklokt op het geplande einde. Langer gewerkt? Pas het einde aan.",
     allWorked: "De rest als gewerkt markeren",
     save: (n) => (n === 0 ? "Niets gewijzigd" : `${count(n, "dienst", "diensten")} opslaan`),
     saving: "Opslaan…",

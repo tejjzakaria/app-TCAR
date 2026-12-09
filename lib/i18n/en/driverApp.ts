@@ -110,6 +110,10 @@ const en = {
     /** "Clocked in at 06:47" */
     clockedInAt: (time: string) => `Clocked in at ${time}`,
     plannedFinish: "Planned finish",
+    /** While clocked in. "Forget to clock out? It happens at 17:00." */
+    autoAt: (time: string) => `Forget to clock out? It happens at ${time}.`,
+    /** On the done card after an automatic clock-out. */
+    autoDone: "Clocked out automatically at the planned end",
     clockOut: "Clock out",
     doneTitle: "Shift done",
     /** "06:47 – 15:31 · 30 min break" */
@@ -337,7 +341,10 @@ const en = {
     sumNoDamage: "No new damage",
     timeNow: "Time now",
     slideClockIn: "Slide to clock in",
+    releaseClockIn: "Let go to clock in",
     clockingIn: "Clocking in…",
+    /** After a tap on the slider. */
+    slideHint: "Slide to the end, or press and hold",
     /** "Your shift starts at 07:00" */
     startsAt: (time: string) => `Your shift starts at ${time}`,
 
@@ -349,7 +356,13 @@ const en = {
     van: "Van",
     plannedFinish: "Planned finish",
     slideClockOut: "Slide to clock out",
+    releaseClockOut: "Let go to clock out",
     clockingOut: "Clocking out…",
+    /** Under the shift while clocked in. "Not clocked out by 17:00, the planned end? The app does it for you." */
+    autoAt: (time: string) => `Not clocked out by ${time}, the planned end? The app does it for you.`,
+    autoDoneTitle: "Clocked out automatically",
+    /** "At 17:00, the planned end of your shift. Worked longer? Let the office know." */
+    autoDoneBody: (time: string) => `At ${time}, the planned end of your shift. Worked longer? Let the office know.`,
     change: "Change",
     done: "Done",
     breakTitle: "How long was your break?",
@@ -382,6 +395,7 @@ const en = {
       notYours: "This shift is no longer yours today. Go back to Today.",
       clocked: "You are already clocked in.",
       breakTooLong: "The break is longer than your shift.",
+      autoOut: "You were already clocked out automatically at the planned end.",
       breakInvalid: "Enter the break in minutes.",
       network: "Could not connect. Check your internet and try again.",
       unknown: "Something went wrong. Try again.",

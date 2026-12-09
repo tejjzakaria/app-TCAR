@@ -20,6 +20,7 @@ import { D, Ic } from "./_ui/icons";
 import { HelpCard } from "./_ui/help-card";
 import { InstallCard } from "./_ui/install-card";
 import { NotifyCard } from "./_ui/notify-card";
+import { RefreshAt } from "./_ui/refresh-at";
 import { SwapAsks } from "./_ui/swap-ask";
 import { nlHour, place } from "./_ui/shift";
 import { DriverSkeleton } from "./_ui/skeleton";
@@ -298,6 +299,7 @@ function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 style={{ ...h2, fontSize: 16 }}>{t.doneTitle}</h2>
           <p style={{ ...muted, fontSize: 13 }}>{t.doneBody(nlClock(s.clock.in), nlClock(s.clock.out), s.clock.breakMinutes ?? 0)}</p>
+          {s.clock.auto && <p style={{ margin: "4px 0 0", fontSize: 13, fontWeight: 600, color: "var(--warn)" }}>{t.autoDone}</p>}
         </div>
       </section>
     );
@@ -325,6 +327,12 @@ function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
             <div style={tileValue}>{s.endsAt ?? "–"}</div>
           </div>
         </div>
+        {s.clock.autoAt && (
+          <p style={{ ...muted, fontSize: 13, margin: 0 }}>
+            {t.autoAt(nlClock(s.clock.autoAt))}
+            <RefreshAt at={s.clock.autoAt} />
+          </p>
+        )}
         <Link href="/driver/check" className="drv-cta press">
           {t.clockOut}
           <Ic d={D.arrow} size={18} />

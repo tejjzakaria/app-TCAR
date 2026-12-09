@@ -300,7 +300,7 @@ function liveStatus(shift: PlanShift, now: string | null, t: ReturnType<typeof u
   const out: Live[] = [];
   const c = shift.clock;
   const v = shift.vanCheck;
-  if (c?.endsAt) out.push({ tone: "ok", text: t.out(c.endsAt) });
+  if (c?.endsAt) out.push(c.auto ? { tone: "warn", text: t.autoOut(c.endsAt) } : { tone: "ok", text: t.out(c.endsAt) });
   else if (c) out.push({ tone: "ok", text: t.in(c.startsAt) });
   else if (now && shift.status === "planned") {
     const late = shift.startsAt !== null && minutes(now) > minutes(shift.startsAt) + LATE_AFTER;

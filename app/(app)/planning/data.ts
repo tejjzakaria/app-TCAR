@@ -29,6 +29,7 @@ function clockOf(c: ClockRow | ClockRow[] | null): PlanShift["clock"] {
     startsAt: localTime(row.clock_in_at),
     endsAt: row.clock_out_at ? localTime(row.clock_out_at) : null,
     breakMinutes: row.clock_out_at ? row.break_minutes : null,
+    auto: row.auto_out === true,
   };
 }
 
@@ -51,6 +52,15 @@ type DepotRow = { id: string; city: string; partner_id: string; partner: { name:
 async function withoutArchive<R extends { error: { message: string } | null }>(read: (cols: string) => PromiseLike<R>): Promise<R> {
   const res = await read(", archived_at");
   return res.error && /archived/.test(res.error.message) ? read("") : res;
+}
+
+/**
+ * Reads the clocks with the automatic clock-out mark, or without it while the
+ * database has none yet (migration 20261209110000 not applied).
+ */
+async function withoutAutoOut<R extends { error: { message: string } | null }>(read: (cols: string) => PromiseLike<R>): Promise<R> {
+  const res = await read(", auto_out");
+  return res.error && /auto_out/.test(res.error.message) ? read("") : res;
 }
 
 type ShiftRow = {
@@ -79,7 +89,8 @@ function vanCheckOf(c: VanCheckRow | VanCheckRow[] | null): PlanShift["vanCheck"
   return row ? { done: row.completed_at !== null, damage: row.damage, matched: row.matched } : null;
 }
 
-type ClockRow = { clock_in_at: string; clock_out_at: string | null; break_minutes: number | null };
+/** auto_out since migration 20261209110000. */
+type ClockRow = { clock_in_at: string; clock_out_at: string | null; break_minutes: number | null; auto_out?: boolean };
 
 /**
  * Everything the Planning board shows for one week (Monday to Sunday).
@@ -116,13 +127,15 @@ export async function loadPlanning(requestedWeek: string | null, requestedDepot:
     supabase.from("depots").select("id, city, partner_id, sort, partner:partners(name, sort)"),
     supabase.from("depot_week").select("depot_id, weekday, needed, starts_at, ends_at"),
     supabase.from("roster_days").select("depot_id, day, needed, starts_at, ends_at, note").gte("day", monday).lte("day", sunday),
-    supabase
-      .from("plan_shifts")
-      .select(
-        "id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at, worked:shifts(starts_at, ends_at, break_minutes, hours, approved), clock:shift_clocks(clock_in_at, clock_out_at, break_minutes), van_check:van_checks(completed_at, damage, matched)",
-      )
-      .gte("day", monday)
-      .lte("day", sunday),
+    withoutAutoOut((cols) =>
+      supabase
+        .from("plan_shifts")
+        .select(
+          `id, day, depot_id, driver_id, route, vehicle_id, starts_at, ends_at, note, status, updated_at, worked:shifts(starts_at, ends_at, break_minutes, hours, approved), clock:shift_clocks(clock_in_at, clock_out_at, break_minutes${cols}), van_check:van_checks(completed_at, damage, matched)`,
+        )
+        .gte("day", monday)
+        .lte("day", sunday),
+    ),
     supabase
       .from("placements")
       .select("driver_id, depot_id, route, starts_on")

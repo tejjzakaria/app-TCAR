@@ -44,10 +44,10 @@ const TTL: Record<string, number> = { reminder_soon: 60 * 60, reminder_evening: 
 const DEFAULT_TTL = 3 * 24 * 60 * 60;
 /**
  * Shown on the phone at once (high urgency): reminders, shift news, swaps,
- * messages and a team leader's alerts (not the weekly summary). The rest may
- * wait until the phone wakes, to save its battery.
+ * messages, an automatic clock-out and a team leader's alerts (not the weekly
+ * summary). The rest may wait until the phone wakes, to save its battery.
  */
-const URGENT = /^(reminder_|shift_|swap_|message$|team_(sick|late|damage|request)$)/;
+const URGENT = /^(reminder_|shift_|swap_|message$|clock_auto$|team_(sick|late|damage|request)$)/;
 const BATCH = 100;
 /** Stop taking new batches after this long, so one call never runs away. */
 const BUDGET_MS = 40_000;
@@ -357,6 +357,20 @@ function compose(item: Item, l: Locale): Message {
         title: nl ? "Nieuw bericht" : "New message",
         body: String(d.body ?? ""),
         url: "/driver/messages",
+        tag,
+      };
+    }
+    // ── Auto clock-out at the planned end (migration 20261209110000) ──
+    case "clock_auto": {
+      const out = String(d.out ?? shift?.ends_at ?? "");
+      const pause = Number(d.break_minutes ?? 0);
+      const breakText = pause ? (nl ? ` · ${pause} min pauze` : ` · ${pause} min break`) : "";
+      return {
+        title: nl ? `Automatisch uitgeklokt om ${out}` : `Clocked out automatically at ${out}`,
+        body:
+          (nl ? `Het geplande einde van je dienst${breakText}. ` : `The planned end of your shift${breakText}. `) +
+          (nl ? "Langer gewerkt? Laat het kantoor het weten." : "Worked longer? Let the office know."),
+        url: "/driver",
         tag,
       };
     }

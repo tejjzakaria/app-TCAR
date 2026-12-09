@@ -67,6 +67,8 @@ const en = {
     live: {
       in: (time: string) => `Clocked in ${time}`,
       out: (time: string) => `Clocked out ${time}`,
+      /** The database clocked them out at the planned end. */
+      autoOut: (time: string) => `Auto clocked out ${time}`,
       checking: "Doing the van check",
       checked: "Van checked, not clocked in",
       late: "Late: no van check",
@@ -450,6 +452,8 @@ const en = {
     /** Under a shift: what the driver clocked in the app. "Driver app: 06:47–15:31 · 30 min break" */
     clocked: (from: string, to: string | null, pause: number | null): string =>
       to ? `Driver app: ${from}–${to}${pause ? ` · ${pause} min break` : ""}` : `Driver app: clocked in ${from}, not out yet`,
+    /** Under a shift the database clocked out at the planned end. */
+    autoOut: "Not clocked out by the driver: clocked out automatically at the planned end. Worked longer? Change the end.",
     allWorked: "Mark the rest as worked",
     save: (n: number) => (n === 0 ? "Nothing changed" : `Save ${count(n, "shift", "shifts")}`),
     saving: "Saving…",

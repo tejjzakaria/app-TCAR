@@ -30,6 +30,7 @@ export function explain(error: DbError, t: Errors): string {
     case "55000":
       if (/planned van changed/i.test(msg)) return t.vanChanged(showPlate(error.hint ?? ""));
       if (/settled/i.test(msg)) return t.settled;
+      if (/automatically/i.test(msg)) return t.autoOut;
       if (/Check the van/i.test(msg)) return t.photos;
       return t.clocked;
     case "22023":

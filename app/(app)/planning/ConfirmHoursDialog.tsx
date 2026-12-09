@@ -245,6 +245,7 @@ function ShiftLine({ shift, row, name, onChange }: { shift: PlanShift; row: Row;
             {t.confirm.clocked(shift.clock.startsAt, shift.clock.endsAt, shift.clock.breakMinutes)}
           </div>
         )}
+        {shift.clock?.auto && <div style={{ fontSize: 12, color: "var(--warn)", fontWeight: 600, marginTop: 2 }}>{t.confirm.autoOut}</div>}
         {locked && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{t.confirm.approved}</div>}
       </div>
       <fieldset

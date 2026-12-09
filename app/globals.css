@@ -1709,6 +1709,14 @@ article[data-sel] {
     background-position: 0 0;
   }
 }
+/* A slide button's knob has the keyboard focus: ring the whole track (the track clips the knob's own outline). */
+.drv-slide:has(.drv-slide-knob:focus-visible) {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+.drv-slide-knob:focus {
+  outline: none;
+}
 .drv-spin {
   width: 14px;
   height: 14px;
