@@ -7,6 +7,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useT } from "@/lib/i18n/client";
+import { cameraProblem, openCamera, type CameraProblem } from "../_ui/camera-access";
+import { CameraHelp } from "../_ui/camera-help";
 import { D, Ic } from "../_ui/icons";
 import { DOC_MARGIN, boxInVideo, docFits, faceFits } from "./fit";
 
@@ -122,8 +124,8 @@ export function GuideArt({ guide, style }: { guide: Guide; style?: CSSProperties
  * phone never holds a full-size frame, the running camera and the encoding at
  * once. Only what is inside the frame is kept (a document with a little room
  * around it). While the picture lines up with the guide, the guide turns
- * green. When the camera cannot start (no permission, an old phone) it offers
- * the phone's own camera instead.
+ * green. When the camera cannot start (no permission, an old phone) it says
+ * why, how to turn it back on, and offers the phone's own camera instead.
  */
 export function LiveCamera({
   guide,
@@ -142,6 +144,10 @@ export function LiveCamera({
   const streamRef = useRef<MediaStream | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"starting" | "on" | "off">("starting");
+  // Why the camera did not start, kept while "Try again" asks once more.
+  const [problem, setProblem] = useState<CameraProblem | null>(null);
+  const [stillBlocked, setStillBlocked] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [taking, setTaking] = useState(false);
   const face = guide === "face";
   const [fits, setFits] = useState(false);
@@ -194,13 +200,11 @@ export function LiveCamera({
     let stopped = false;
     (async () => {
       try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: face
+        stream = await openCamera(
+          face
             ? { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } }
             : { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        });
+        );
         if (stopped) return stream.getTracks().forEach((tr) => tr.stop());
         streamRef.current = stream;
         const video = videoRef.current;
@@ -208,8 +212,15 @@ export function LiveCamera({
         video.srcObject = stream;
         await video.play().catch(() => {});
         setState("on");
-      } catch {
-        if (!stopped) setState("off");
+        setProblem(null);
+        setStillBlocked(false);
+      } catch (err) {
+        if (!stopped) {
+          const why = cameraProblem(err);
+          setProblem(why);
+          setStillBlocked(attempt > 0 && why === "blocked");
+          setState("off");
+        }
       }
     })();
     return () => {
@@ -217,7 +228,10 @@ export function LiveCamera({
       stream?.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
     };
-  }, [face]);
+  }, [face, attempt]);
+
+  // The help instead of the frame while the camera is off, and while "Try again" asks.
+  const help = state !== "on" && problem !== null;
 
   const take = () => {
     const video = videoRef.current;
@@ -289,54 +303,63 @@ export function LiveCamera({
         <span style={{ width: 44 }} aria-hidden="true" />
       </header>
 
-      <div className="drv-cam-mid">
-        <div ref={frameRef} style={{ ...frame, boxShadow: state === "off" ? "none" : "0 0 0 100vmax rgba(0,0,0,.55)" }}>
-          {!face &&
-            (["tl", "tr", "bl", "br"] as const).map((c) => (
-              <span key={c} aria-hidden="true" className={`drv-cam-corner ${c}`} style={fits ? { borderColor: FITS } : undefined} />
-            ))}
-          <GuideArt
-            guide={guide}
-            style={{
-              position: "absolute",
-              inset: face ? "6% 4% 0" : "5%",
-              width: face ? "92%" : "90%",
-              height: face ? "94%" : "90%",
-              color: fits ? FITS : "#fff",
-              opacity: state === "off" ? 0.9 : fits ? 1 : 0.6,
-              transition: "color 200ms ease, opacity 200ms ease",
+      <div
+        className="drv-cam-mid"
+        style={help ? { justifyContent: "flex-start", overflowY: "auto", paddingTop: 8, paddingBottom: 8 } : undefined}
+      >
+        {help && problem ? (
+          <CameraHelp
+            tone="dark"
+            problem={problem}
+            retrying={state === "starting"}
+            stillBlocked={stillBlocked}
+            onRetry={() => {
+              setState("starting");
+              setAttempt((n) => n + 1);
             }}
+            fallback={{ label: t.phoneCamera, onClick: () => fallback.current?.click() }}
           />
-        </div>
-        <p
-          role="status"
-          style={{
-            color: fits ? FITS : undefined,
-            transition: "color 200ms ease",
-            margin: 0,
-            maxWidth: 340,
-            textAlign: "center",
-            fontSize: 14,
-            lineHeight: 1.45,
-            fontWeight: 600,
-          }}
-        >
-          {state === "starting" ? t.starting : state === "off" ? t.noCamera : fits ? t.fits : t.guide[guide]}
-        </p>
+        ) : (
+          <>
+            <div ref={frameRef} style={{ ...frame, boxShadow: state === "off" ? "none" : "0 0 0 100vmax rgba(0,0,0,.55)" }}>
+              {!face &&
+                (["tl", "tr", "bl", "br"] as const).map((c) => (
+                  <span key={c} aria-hidden="true" className={`drv-cam-corner ${c}`} style={fits ? { borderColor: FITS } : undefined} />
+                ))}
+              <GuideArt
+                guide={guide}
+                style={{
+                  position: "absolute",
+                  inset: face ? "6% 4% 0" : "5%",
+                  width: face ? "92%" : "90%",
+                  height: face ? "94%" : "90%",
+                  color: fits ? FITS : "#fff",
+                  opacity: state === "off" ? 0.9 : fits ? 1 : 0.6,
+                  transition: "color 200ms ease, opacity 200ms ease",
+                }}
+              />
+            </div>
+            <p
+              role="status"
+              style={{
+                color: fits ? FITS : undefined,
+                transition: "color 200ms ease",
+                margin: 0,
+                maxWidth: 340,
+                textAlign: "center",
+                fontSize: 14,
+                lineHeight: 1.45,
+                fontWeight: 600,
+              }}
+            >
+              {state === "starting" ? t.starting : fits ? t.fits : t.guide[guide]}
+            </p>
+          </>
+        )}
       </div>
 
       <footer className="drv-cam-bottom">
-        {state === "off" ? (
-          <button
-            type="button"
-            className="drv-cta press"
-            style={{ height: 54, width: "min(100%, 360px)" }}
-            onClick={() => fallback.current?.click()}
-          >
-            <Ic d={D.camera} size={20} />
-            {t.phoneCamera}
-          </button>
-        ) : (
+        {!help && (
           <button type="button" className="press drv-cam-shutter" aria-label={t.shutter} disabled={state !== "on" || taking} onClick={take}>
             <span aria-hidden="true" />
           </button>

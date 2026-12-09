@@ -299,8 +299,6 @@ const en = {
     camera: "Camera view",
     hintQr: "Centre one of the QR codes in the frame",
     checking: "Checking…",
-    noCamera: "The camera is not available. Allow camera access in your phone's settings, then try again. Without the camera, call the office.",
-    retryCamera: "Try the camera again",
     /** "V-482-TK · matched" */
     matched: (plate: string) => `${plate} · matched`,
     /** "This is your assigned van for AMS-14" */
@@ -420,6 +418,78 @@ const en = {
       network: "Could not connect. Check your internet and try again.",
       unknown: "Something went wrong. Try again.",
     },
+  },
+
+  /** When the app's own camera does not start: why, how to turn it back on, and the phone's camera instead. */
+  camera: {
+    titles: {
+      denied: "The app has no camera access",
+      blocked: "The camera is blocked for this app",
+      missing: "No camera found",
+      busy: "The camera did not start",
+      insecure: "The camera can't open here",
+      unsupported: "This browser can't use the camera",
+    },
+    bodies: {
+      denied: "The camera was not allowed. Tap Try again and choose Allow.",
+      blocked:
+        "Your phone remembers that the camera was not allowed, so it won't ask again. Turn it back on with the steps below, then tap Try again.",
+      missing: "The phone did not give the app a camera. Use the phone's own camera instead.",
+      busy: "Another app may be using the camera (a call, the camera app, a video app). Close it, then tap Try again.",
+      insecure:
+        "The camera only works when the app is opened over a safe (https) connection. Open the app from its Home Screen icon or its usual link.",
+      unsupported: "Open the app in Safari (iPhone) or Chrome (Android), or use the phone's own camera instead.",
+    },
+    tryAgain: "Try again",
+    trying: "Asking for the camera…",
+    /** After "Try again" when the phone answered without asking. */
+    stillBlocked: "Your phone did not ask again. Follow the steps below first.",
+    howTo: "How to turn the camera back on",
+    /** Steps by device and how the app is opened; host is the app's web address (app-tcar.vercel.app). */
+    steps: (host: string) => ({
+      iosApp: [
+        "Close the app: swipe up from the bottom of the screen and hold, then swipe Team Cargo up and away.",
+        "Open the app again from its icon and tap Allow when it asks for the camera.",
+        "Not asked? Open Settings → Apps → Safari → Camera and choose Ask or Allow (older iPhones: Settings → Safari → Camera). Then open the app again.",
+      ],
+      iosSafari: [
+        "Tap aA beside the web address (on newer iPhones the ⋯ button), then Website Settings.",
+        "Set Camera to Allow.",
+        "Reload the page and tap Try again.",
+        "Camera not there or greyed out? Open Settings → Apps → Safari → Camera and choose Ask or Allow.",
+      ],
+      iosOther: [
+        "Open Settings, tap Apps and then the browser you use (for example Chrome).",
+        "Turn Camera on.",
+        "Come back here, reload the page and tap Try again.",
+      ],
+      androidApp: [
+        "Open Chrome, tap ⋮ (top right) → Settings → Site settings → Camera.",
+        `Under Blocked, tap ${host} and choose Allow.`,
+        "Close the Team Cargo app completely and open it again.",
+        "Still no camera? Open Settings → Apps → Chrome → Permissions → Camera and choose Allow while using the app.",
+      ],
+      androidChrome: [
+        "Tap the icon left of the web address, then Permissions (or Site settings).",
+        "Set Camera to Allow, or tap Reset permissions.",
+        "Reload the page and tap Try again.",
+        "Still no camera? Open Settings → Apps → Chrome → Permissions → Camera and choose Allow while using the app.",
+      ],
+      androidOther: [
+        "Open your browser's settings → Site settings (or Site permissions) → Camera.",
+        `Allow the camera for ${host}.`,
+        "Reload the page and tap Try again.",
+      ],
+      other: ["Click the icon left of the web address and set Camera to Allow.", "Reload the page and click Try again."],
+    }),
+    /** Android 12+: the Quick Settings tile that turns every camera off. */
+    androidTile: "Check too that the Camera access tile in Quick Settings (swipe down from the top) is on.",
+    /** The fallback that needs no permission. */
+    phoneCamera: "Use the phone's camera",
+    qrPhoto: "Take a photo of the QR code",
+    qrPhotoHint: "Close up, with one QR code in the middle of the photo.",
+    readingPhoto: "Reading the photo…",
+    noQrInPhoto: "No QR code found in the photo. Take it again, closer, with one QR code in the middle and no glare.",
   },
 
   hours: {
@@ -547,7 +617,6 @@ const en = {
       fromFiles: "Choose from files",
       shutter: "Take photo",
       starting: "Starting the camera…",
-      noCamera: "The camera did not start. Allow camera access for this app in your phone's settings, or use the phone's camera.",
       phoneCamera: "Use the phone's camera",
       /** Shown under the frame while the picture lines up with it (the guide turns green). */
       fits: "Looks good. Hold still and take the photo.",

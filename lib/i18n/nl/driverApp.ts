@@ -280,8 +280,6 @@ const nl: typeof en = {
     camera: "Camerabeeld",
     hintQr: "Zet een van de QR-codes midden in het kader",
     checking: "Controleren…",
-    noCamera: "De camera is niet beschikbaar. Geef toegang tot de camera in de instellingen van je telefoon en probeer opnieuw. Lukt het niet, bel kantoor.",
-    retryCamera: "Probeer de camera opnieuw",
     matched: (plate: string) => `${plate} · klopt`,
     matchedBody: (route: string | null) => (route ? `Dit is je bus voor ${route}` : "Dit is je ingeplande bus"),
     noPlannedBody: "Er was geen bus voor je ingepland. Kantoor ziet welke je hebt genomen.",
@@ -386,6 +384,73 @@ const nl: typeof en = {
       network: "Geen verbinding. Controleer je internet en probeer opnieuw.",
       unknown: "Er ging iets mis. Probeer opnieuw.",
     },
+  },
+
+  camera: {
+    titles: {
+      denied: "De app heeft geen toegang tot de camera",
+      blocked: "De camera is geblokkeerd voor deze app",
+      missing: "Geen camera gevonden",
+      busy: "De camera startte niet",
+      insecure: "De camera kan hier niet open",
+      unsupported: "Deze browser kan de camera niet gebruiken",
+    },
+    bodies: {
+      denied: "De camera werd niet toegestaan. Tik op Probeer opnieuw en kies Sta toe.",
+      blocked:
+        "Je telefoon onthoudt dat de camera niet mocht en vraagt het niet meer. Zet hem weer aan met de stappen hieronder en tik daarna op Probeer opnieuw.",
+      missing: "De telefoon gaf de app geen camera. Gebruik in plaats daarvan de camera van je telefoon.",
+      busy: "Misschien gebruikt een andere app de camera (een gesprek, de camera-app, een video-app). Sluit die en tik op Probeer opnieuw.",
+      insecure:
+        "De camera werkt alleen als de app via een veilige (https) verbinding open is. Open de app via het icoon op je beginscherm of de gewone link.",
+      unsupported: "Open de app in Safari (iPhone) of Chrome (Android), of gebruik de camera van je telefoon.",
+    },
+    tryAgain: "Probeer opnieuw",
+    trying: "Camera wordt gevraagd…",
+    stillBlocked: "Je telefoon vroeg het niet opnieuw. Volg eerst de stappen hieronder.",
+    howTo: "Zo zet je de camera weer aan",
+    steps: (host: string) => ({
+      iosApp: [
+        "Sluit de app: veeg vanaf de onderkant van het scherm omhoog en houd vast, veeg Team Cargo dan omhoog weg.",
+        "Open de app opnieuw via het icoon en tik op Sta toe als hij om de camera vraagt.",
+        "Vraagt hij het niet? Open Instellingen → Apps → Safari → Camera en kies Vraag of Sta toe (oudere iPhones: Instellingen → Safari → Camera). Open de app daarna opnieuw.",
+      ],
+      iosSafari: [
+        "Tik op aA naast het webadres (op nieuwere iPhones de ⋯-knop) en daarna op Website-instellingen.",
+        "Zet Camera op Sta toe.",
+        "Laad de pagina opnieuw en tik op Probeer opnieuw.",
+        "Staat Camera er niet of is hij grijs? Open Instellingen → Apps → Safari → Camera en kies Vraag of Sta toe.",
+      ],
+      iosOther: [
+        "Open Instellingen, tik op Apps en daarna op de browser die je gebruikt (bijvoorbeeld Chrome).",
+        "Zet Camera aan.",
+        "Kom hier terug, laad de pagina opnieuw en tik op Probeer opnieuw.",
+      ],
+      androidApp: [
+        "Open Chrome, tik op ⋮ (rechtsboven) → Instellingen → Site-instellingen → Camera.",
+        `Tik onder Geblokkeerd op ${host} en kies Toestaan.`,
+        "Sluit de Team Cargo-app helemaal en open hem opnieuw.",
+        "Nog steeds geen camera? Open Instellingen → Apps → Chrome → Rechten → Camera en kies Toestaan tijdens gebruik van de app.",
+      ],
+      androidChrome: [
+        "Tik op het icoon links van het webadres en daarna op Rechten (of Site-instellingen).",
+        "Zet Camera op Toestaan, of tik op Rechten resetten.",
+        "Laad de pagina opnieuw en tik op Probeer opnieuw.",
+        "Nog steeds geen camera? Open Instellingen → Apps → Chrome → Rechten → Camera en kies Toestaan tijdens gebruik van de app.",
+      ],
+      androidOther: [
+        "Open de instellingen van je browser → Site-instellingen (of Siterechten) → Camera.",
+        `Sta de camera toe voor ${host}.`,
+        "Laad de pagina opnieuw en tik op Probeer opnieuw.",
+      ],
+      other: ["Klik op het icoon links van het webadres en zet Camera op Toestaan.", "Laad de pagina opnieuw en klik op Probeer opnieuw."],
+    }),
+    androidTile: "Kijk ook of de tegel Cameratoegang in Snelle instellingen (veeg omlaag vanaf de bovenkant) aan staat.",
+    phoneCamera: "Camera van je telefoon gebruiken",
+    qrPhoto: "Maak een foto van de QR-code",
+    qrPhotoHint: "Van dichtbij, met één QR-code in het midden van de foto.",
+    readingPhoto: "Foto wordt gelezen…",
+    noQrInPhoto: "Geen QR-code gevonden op de foto. Maak hem opnieuw, dichterbij, met één QR-code in het midden en zonder schittering.",
   },
 
   hours: {
@@ -497,7 +562,6 @@ const nl: typeof en = {
       fromFiles: "Kies uit bestanden",
       shutter: "Foto maken",
       starting: "Camera wordt gestart…",
-      noCamera: "De camera startte niet. Geef deze app toegang tot de camera in de instellingen van je telefoon, of gebruik de camera van je telefoon.",
       phoneCamera: "Camera van je telefoon gebruiken",
       /** Shown under the frame while the picture lines up with it (the guide turns green). */
       fits: "Zo is het goed. Houd stil en maak de foto.",

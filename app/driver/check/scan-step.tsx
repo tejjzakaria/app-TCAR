@@ -5,16 +5,19 @@
  * Phone: +31682057991
  */
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { F } from "@/lib/fonts";
+import { useT } from "@/lib/i18n/client";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import type { DriverCheck, DriverTodayShift } from "@/lib/supabase/driver";
 import { looksLikeVanQr, showPlate } from "@/lib/van-check";
 import type { PhotosReason } from "@/lib/van-check-rule";
+import { cameraProblem, openCamera, type CameraProblem } from "../_ui/camera-access";
+import { CameraHelp } from "../_ui/camera-help";
 import { D, Ic } from "../_ui/icons";
 import { explain } from "./errors";
 import { errorBox, h1, intro, type CheckT } from "./flow";
-import { qrReader } from "./qr-reader";
+import { qrReader, readQrFromPhoto } from "./qr-reader";
 
 /** What the scan told us beyond the check itself, for the message under the van. */
 export type VanInfo = { planned: string | null; offRoad: boolean };
@@ -57,8 +60,16 @@ export function ScanStep({
 }) {
   const [scanning, setScanning] = useState(!check || rescan);
   const [camera, setCamera] = useState<"starting" | "on" | "off">("starting");
-  // Bumped by "Try the camera again" to ask for the camera once more.
+  // Why the camera did not start; kept while "Try again" asks once more.
+  const [problem, setProblem] = useState<CameraProblem | null>(null);
+  // "Try again" came back blocked: the phone did not ask.
+  const [stillBlocked, setStillBlocked] = useState(false);
+  // Bumped by "Try again" to ask for the camera once more.
   const [attempt, setAttempt] = useState(0);
+  // Reading the QR code from a photo taken with the phone's own camera.
+  const [reading, setReading] = useState(false);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const tc = useT("driverApp").camera;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -109,11 +120,7 @@ export function ScanStep({
     let failed = false;
     (async () => {
       try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        });
+        stream = await openCamera({ facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } });
         if (stopped) return stream.getTracks().forEach((tr) => tr.stop());
         // Keep focusing while the phone moves, where the camera can.
         const track = stream.getVideoTracks()[0];
@@ -126,9 +133,14 @@ export function ScanStep({
         video.srcObject = stream;
         await video.play().catch(() => {});
         setCamera("on");
-      } catch {
+        setProblem(null);
+        setStillBlocked(false);
+      } catch (err) {
         if (!stopped) {
           failed = true;
+          const why = cameraProblem(err);
+          setProblem(why);
+          setStillBlocked(attempt > 0 && why === "blocked");
           setCamera("off");
         }
       }
@@ -179,6 +191,23 @@ export function ScanStep({
 
   const done = !scanning && check;
   const offRoad = info?.offRoad;
+  // The help instead of the camera while it is off, and while "Try again" asks.
+  const help = !done && problem !== null && camera !== "on";
+
+  // Without the app's camera: a photo of the sticker from the phone's camera, read here.
+  const onPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || busyRef.current) return;
+    setReading(true);
+    setError(null);
+    const text = await readQrFromPhoto(file).catch(() => null);
+    setReading(false);
+    if (!text) return setError(tc.noQrInPhoto);
+    if (!looksLikeVanQr(text)) return setError(t.errors.notQr);
+    navigator.vibrate?.(30);
+    await start(text);
+  };
 
   return (
     <>
@@ -187,19 +216,56 @@ export function ScanStep({
         <p style={intro}>{shift.vehicle ? t.scanBodyPlanned(showPlate(shift.vehicle)) : t.scanBody}</p>
       </div>
 
-      {/* The camera, or the van once scanned. */}
-      {(camera !== "off" || done) && (
-        <div role="img" aria-label={t.camera} style={viewBox}>
+      {help && problem && (
+        <CameraHelp
+          problem={problem}
+          retrying={camera === "starting"}
+          stillBlocked={stillBlocked}
+          onRetry={() => {
+            setError(null);
+            setCamera("starting");
+            setAttempt((n) => n + 1);
+          }}
+          fallback={{
+            label: reading ? tc.readingPhoto : busy ? t.checking : tc.qrPhoto,
+            hint: tc.qrPhotoHint,
+            busy: reading || busy,
+            onClick: () => photoRef.current?.click(),
+          }}
+        />
+      )}
+      {/* The phone's own camera: needs no permission from the browser. */}
+      <input ref={photoRef} type="file" accept="image/*" capture="environment" onChange={(e) => void onPhoto(e)} hidden />
+
+      {/* The camera, or the van once scanned. Hidden, not gone, behind the help: "Try again" needs the video. */}
+      {(camera !== "off" || done || help) && (
+        <div role="img" aria-label={t.camera} style={help ? { ...viewBox, display: "none" } : viewBox}>
           {!done && (
             <video
               ref={videoRef}
               playsInline
               muted
               autoPlay
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: camera === "on" ? 1 : 0 }}
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                opacity: camera === "on" ? 1 : 0,
+              }}
             />
           )}
-          <div style={{ position: "absolute", left: "50%", top: done ? "40%" : "50%", transform: "translate(-50%, -50%)", width: done ? 250 : 190, height: done ? 150 : 190 }}>
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              top: done ? "40%" : "50%",
+              transform: "translate(-50%, -50%)",
+              width: done ? 250 : 190,
+              height: done ? 150 : 190,
+            }}
+          >
             {(["tl", "tr", "bl", "br"] as const).map((c) => (
               <span key={c} aria-hidden="true" style={corner(c)} />
             ))}
@@ -212,7 +278,18 @@ export function ScanStep({
           </div>
           {done ? (
             <div className="drv-pop" style={banner}>
-              <span style={{ width: 34, height: 34, borderRadius: "50%", flex: "none", display: "grid", placeItems: "center", background: check.matched ? "#D4F25A" : "#F5C26B", color: "#1B2A06" }}>
+              <span
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: "50%",
+                  flex: "none",
+                  display: "grid",
+                  placeItems: "center",
+                  background: check.matched ? "#D4F25A" : "#F5C26B",
+                  color: "#1B2A06",
+                }}
+              >
                 <Ic d={check.matched ? D.check : D.warn} size={18} style={{ strokeWidth: 2.6 }} />
               </span>
               <span style={{ minWidth: 0 }}>
@@ -229,17 +306,22 @@ export function ScanStep({
               </span>
             </div>
           ) : (
-            <div style={{ position: "absolute", left: 0, right: 0, bottom: 16, textAlign: "center", fontSize: 13, color: "rgba(255,255,255,.8)", padding: "0 16px" }}>
+            <div
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                bottom: 16,
+                textAlign: "center",
+                fontSize: 13,
+                color: "rgba(255,255,255,.8)",
+                padding: "0 16px",
+              }}
+            >
               {busy ? t.checking : t.hintQr}
             </div>
           )}
         </div>
-      )}
-
-      {camera === "off" && !done && (
-        <p role="alert" style={errorBox}>
-          {t.noCamera}
-        </p>
       )}
 
       {error && (
@@ -274,18 +356,6 @@ export function ScanStep({
           </>
         ) : (
           <>
-            {camera === "off" && (
-              <button
-                type="button"
-                className="drv-cta press"
-                onClick={() => {
-                  setCamera("starting");
-                  setAttempt((n) => n + 1);
-                }}
-              >
-                {t.retryCamera}
-              </button>
-            )}
             {check && (
               <button type="button" className="drv-btn2 press" onClick={() => setScanning(false)}>
                 {t.cancel}

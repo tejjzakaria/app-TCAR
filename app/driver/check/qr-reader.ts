@@ -89,3 +89,88 @@ export async function qrReader(): Promise<(video: HTMLVideoElement) => Promise<s
     return jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" })?.data ?? null;
   };
 }
+
+/** A photo drawn upright (as the camera meant it) as a bitmap or an <img>. */
+async function upright(photo: Blob): Promise<{ source: CanvasImageSource; w: number; h: number; free: () => void }> {
+  try {
+    const bitmap = await createImageBitmap(photo, { imageOrientation: "from-image" });
+    return { source: bitmap, w: bitmap.width, h: bitmap.height, free: () => bitmap.close() };
+  } catch {
+    // Older Safari: an <img> applies the EXIF orientation by itself.
+    const url = URL.createObjectURL(photo);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("unreadable"));
+      el.src = url;
+    });
+    return { source: img, w: img.naturalWidth, h: img.naturalHeight, free: () => URL.revokeObjectURL(url) };
+  }
+}
+
+/**
+ * The text of a QR code in a photo, or null: for when the app's camera is
+ * not allowed and the driver takes a photo of the sticker with the phone's
+ * own camera instead.
+ *
+ * The phone's barcode reader first, where there is one. Then jsQR on the
+ * whole photo and on square windows of it (as qrReader does on the live
+ * picture), each window also shifted up, down, left and right, since a photo
+ * can be held upright and the code need not be in the middle. A window is
+ * at most 900 pixels, and the first code found wins, so it takes a second or
+ * two at worst on a phone.
+ */
+export async function readQrFromPhoto(photo: Blob): Promise<string | null> {
+  const { source, w, h, free } = await upright(photo);
+  try {
+    const native = await nativeDetector();
+    if (native) {
+      const found = await native.detect(source).catch(() => []);
+      const text = found.find((f) => f.rawValue)?.rawValue;
+      if (text) return text;
+    }
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    const read = (sx: number, sy: number, sw: number, sh: number) => {
+      const scale = Math.min(1, 900 / Math.max(sw, sh));
+      canvas.width = Math.max(1, Math.round(sw * scale));
+      canvas.height = Math.max(1, Math.round(sh * scale));
+      ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      return jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" })?.data ?? null;
+    };
+    try {
+      const whole = read(0, 0, w, h);
+      if (whole) return whole;
+      const shifts: [number, number][] = [
+        [0, 0],
+        [-1 / 3, 0],
+        [1 / 3, 0],
+        [0, -1 / 3],
+        [0, 1 / 3],
+        [-1 / 3, -1 / 3],
+        [1 / 3, -1 / 3],
+        [-1 / 3, 1 / 3],
+        [1 / 3, 1 / 3],
+      ];
+      for (const size of [0.65, 0.45, 0.9, 0.32, 0.22]) {
+        const side = Math.round(Math.min(w, h) * size);
+        for (const [dx, dy] of shifts) {
+          const sx = Math.min(w - side, Math.max(0, Math.round((w - side) / 2 + dx * side)));
+          const sy = Math.min(h - side, Math.max(0, Math.round((h - side) / 2 + dy * side)));
+          const text = read(sx, sy, side, side);
+          if (text) return text;
+          // Let the page breathe (the spinner keeps turning).
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      return null;
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } finally {
+    free();
+  }
+}
