@@ -95,7 +95,7 @@ const words = (s: string | null | undefined) =>
     .filter((w) => w.length > 1);
 
 /**
- * Reads up to 20 uploaded files with OpenAI: which documents they are and
+ * Reads up to 50 uploaded files (MAX_UPLOAD_FILES) with OpenAI: which documents they are and
  * whose. Then finds each holder among the drivers by name, date of birth (for
  * people allowed to edit private details) and the number of a document already on file. Nothing is saved.
  */
@@ -106,13 +106,17 @@ export async function readUploads(paths: string[]): Promise<ReadUploadsResult> {
   if (!validPaths(paths)) return { ok: false, error: t.files.invalid };
   const isHr = may(user, "private", 2);
 
-  const files: IdFile[] = [];
-  for (const path of paths) {
-    const { data, error } = await supabase.storage.from(BUCKET).download(path);
-    if (error || !data) return { ok: false, error: t.files.notFound };
-    const ext = path.slice(path.lastIndexOf(".") + 1) as keyof typeof MIME;
-    files.push({ mime: MIME[ext], data: Buffer.from(await data.arrayBuffer()), name: path.slice(path.lastIndexOf("/") + 1) });
-  }
+  // All scans at once: up to MAX_UPLOAD_FILES downloads one after another would be slow.
+  const loaded = await Promise.all(
+    paths.map(async (path): Promise<IdFile | null> => {
+      const { data, error } = await supabase.storage.from(BUCKET).download(path);
+      if (error || !data) return null;
+      const ext = path.slice(path.lastIndexOf(".") + 1) as keyof typeof MIME;
+      return { mime: MIME[ext], data: Buffer.from(await data.arrayBuffer()), name: path.slice(path.lastIndexOf("/") + 1) };
+    }),
+  );
+  if (loaded.some((f) => f === null)) return { ok: false, error: t.files.notFound };
+  const files = loaded as IdFile[];
 
   // The read and the data to match against, at the same time.
   let x;

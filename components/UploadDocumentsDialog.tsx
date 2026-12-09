@@ -57,7 +57,7 @@ async function toJpeg(file: File): Promise<Blob> {
 type Phase = { kind: "pick" } | { kind: "busy"; msg: string } | { kind: "review" };
 
 /**
- * Quick add → Upload document. Drop up to 20 scans, of one or several
+ * Quick add → Upload document. Drop up to 50 scans (MAX_UPLOAD_FILES), of one or several
  * drivers. OpenAI sorts them into documents and reads whose each one is; the
  * portal finds the driver by name, date of birth and document numbers on file.
  * A traffic fine among them is matched by its plate to the van in Fleet and to

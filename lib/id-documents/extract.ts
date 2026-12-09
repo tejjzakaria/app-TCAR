@@ -245,14 +245,15 @@ A file can also be a traffic or parking fine for one of Team Cargo's vans: a CJI
 - Do not return gender, place of birth, address, height, the photo or the signature.
 - A sample marked SPECIMEN or TEST counts as the document or fine it shows (such samples are used to test this screen).`;
 
-/** Reads an upload of up to 20 files: which documents they are, and whose, and any traffic fines among them. */
+/** Reads an upload of up to 50 files (MAX_UPLOAD_FILES): which documents they are, and whose, and any traffic fines among them. */
 export async function extractUploadedDocuments(files: IdFile[]): Promise<{ data: ExtractedUpload; model: string }> {
   const out = await run({
     schema: UploadedDocuments,
     name: "uploaded_documents",
     instructions: UPLOAD_SYSTEM,
     content: asContent(files, `Sort these ${files.length} file(s) into documents.`),
-    maxTokens: 20000,
+    // Room for the answer grows with the upload: about 1,000 tokens a file, at least 20,000.
+    maxTokens: Math.max(20000, files.length * 1000),
   });
   if (out.data.documents.length === 0 && out.data.fines.length === 0) {
     throw new IdExtractionError(out.data.notes ?? (await getT("extract")).noDocument);

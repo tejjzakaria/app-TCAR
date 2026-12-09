@@ -15,8 +15,8 @@ export type UploadDocKind = (typeof UPLOAD_DOC_KINDS)[number];
 export const ID_KINDS = ["Passport", "ID card", "Residence permit"] as const;
 
 /** Files per upload, and where they go before they are confirmed: "uploads/<batch>/scan-12.jpg". */
-export const MAX_UPLOAD_FILES = 20;
-export const UPLOAD_PATH = /^uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/scan-([1-9]|1[0-9]|20)\.(jpg|png|pdf)$/;
+export const MAX_UPLOAD_FILES = 50;
+export const UPLOAD_PATH = /^uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/scan-([1-9]|[1-4][0-9]|50)\.(jpg|png|pdf)$/;
 
 export type Candidate = { id: string; name: string; score: number; reasons: string[] };
 
