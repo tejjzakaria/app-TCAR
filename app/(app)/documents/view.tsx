@@ -18,7 +18,10 @@ import { useRowKit, type RowAction } from "@/components/table/useRowKit";
 import { useT } from "@/lib/i18n/client";
 import { matches } from "@/lib/search";
 import { F } from "@/lib/fonts";
-import type { FieldValue } from "@/lib/tables/types";
+import { ReadDocumentDialog, canRead } from "@/components/ReadDocumentDialog";
+import { useShell } from "@/lib/shell-store";
+import { TABLES } from "@/lib/tables/registry";
+import { canEdit, type FieldValue } from "@/lib/tables/types";
 import { requestRenewal } from "./actions";
 import { DOC_TYPES as ALL_DOC_TYPES } from "@/lib/documents";
 
@@ -35,6 +38,9 @@ export type DocRow = {
   doc: string;
   /** As stored: "Partner badge". */
   type: string;
+  partner: string | null;
+  /** A file or photos are kept, so it can be read with AI. */
+  hasFile: boolean;
   num: string;
   exp: string;
   k: DocKind;
@@ -188,13 +194,15 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
     });
   };
 
+  const [reading, setReading] = useState<DocRow | null>(null);
+  const mayRead = canEdit(useShell()?.user, TABLES.driver_documents);
   const kit = useRowKit<DocRow>({
     table: "driver_documents",
     id: (r) => r.id,
     name: (r) => `${r.doc} · ${r.name}`,
     values: (r) => r.raw,
-    actions: (r): RowAction[] =>
-      r.k === "valid"
+    actions: (r): RowAction[] => [
+      ...(r.k === "valid"
         ? []
         : [
             {
@@ -203,7 +211,9 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
               disabled: !!sent[r.id],
               onSelect: () => request([r.id]),
             },
-          ],
+          ]),
+      ...(mayRead && canRead(r.type, r.hasFile) ? [{ label: t.onFile.action, icon: ICONS.eye, onSelect: () => setReading(r) }] : []),
+    ],
     bulk: {
       actions: [
         {
@@ -599,6 +609,12 @@ export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?
         </div>
       </section>
       {kit.dialogs}
+      {reading && (
+        <ReadDocumentDialog
+          doc={{ id: reading.id, driverId: reading.driverId, driver: reading.name, label: reading.doc, type: reading.type, partner: reading.partner }}
+          onClose={() => setReading(null)}
+        />
+      )}
     </>
   );
 }

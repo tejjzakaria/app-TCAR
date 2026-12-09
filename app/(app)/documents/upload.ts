@@ -449,6 +449,8 @@ export async function saveUploadedDocument(input: SaveDocumentInput): Promise<Sa
     expires_on: v.expiresOn,
     uploaded: true,
     file_path: v.scans[0] ?? null,
+    // Every page (front and back), so the whole document can be opened and read again.
+    photos: v.scans.length ? v.scans : null,
     renewal_requested_at: null,
   };
   const { error } = found
@@ -583,8 +585,16 @@ export async function saveUploadedFine(input: SaveFineInput): Promise<SaveFineRe
 export async function discardUploads(paths: string[]): Promise<void> {
   const { supabase } = await requireUser();
   if (!validPaths(paths)) return;
-  const { data } = await supabase.from("driver_documents").select("file_path").in("file_path", paths);
-  const kept = new Set(((data ?? []) as { file_path: string }[]).map((d) => d.file_path));
+  // A scan is kept when a saved document holds it: as its file or as one of its pages.
+  const [byFile, byPage] = await Promise.all([
+    supabase.from("driver_documents").select("file_path").in("file_path", paths),
+    supabase.from("driver_documents").select("photos").overlaps("photos", paths),
+  ]);
+  if (byFile.error || byPage.error) return;
+  const kept = new Set([
+    ...((byFile.data ?? []) as { file_path: string }[]).map((d) => d.file_path),
+    ...((byPage.data ?? []) as { photos: string[] | null }[]).flatMap((d) => d.photos ?? []),
+  ]);
   const remove = paths.filter((p) => !kept.has(p));
   if (remove.length) await supabase.storage.from(BUCKET).remove(remove);
 }

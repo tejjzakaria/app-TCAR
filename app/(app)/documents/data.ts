@@ -34,6 +34,7 @@ type Row = {
   expires_on: string | null;
   uploaded: boolean;
   file_path: string | null;
+  photos?: string[] | null;
   renewal_requested_at: string | null;
   driver_id: string;
   driver: { full_name: string } | null;
@@ -50,7 +51,7 @@ export async function loadDocuments(): Promise<DocumentsData> {
     supabase
       .from("driver_documents")
       .select(
-        "id, driver_id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, file_path, renewal_requested_at, driver:drivers(full_name), partner:partners(name)",
+        "id, driver_id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, file_path, photos, renewal_requested_at, driver:drivers(full_name), partner:partners(name)",
       ),
     loadArchived(supabase),
   ]);
@@ -81,6 +82,8 @@ export async function loadDocuments(): Promise<DocumentsData> {
       name: r.driver?.full_name ?? tc.unknownDriver,
       doc: docLabel(r.doc_type, r.partner, t.badge),
       type: r.doc_type,
+      partner: r.partner?.name ?? null,
+      hasFile: Boolean(r.file_path || r.photos?.length),
       num: r.number_last4 ? `•••• ${r.number_last4}` : "—",
       exp:
         k === "missing" || !r.expires_on

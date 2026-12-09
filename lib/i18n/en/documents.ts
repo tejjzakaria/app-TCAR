@@ -135,6 +135,19 @@ const en = {
     reasonSuggested: "Suggested from the checks above. It is only sent if you send the document back.",
     savedWarning: (msg: string) => `On file, but: ${msg}`,
   },
+  /** Read with AI: a document already on file, read again from its files. */
+  onFile: {
+    action: "Read with AI",
+    title: (doc: string, driver: string) => `${doc} of ${driver}`,
+    intro: "The file on record is read with AI (OpenAI) to fill in the fields. Nothing changes until you save.",
+    filesFailed: "The files could not be opened.",
+    openPdf: (n: number) => `Open PDF ${n}`,
+    /** Under a field the read changed: "On file: 2 May 2029". */
+    onFileWas: (value: string) => `On file: ${value}`,
+    empty: "empty",
+    save: "Save",
+    saved: (doc: string, driver: string) => `${doc} of ${driver} updated`,
+  },
   errors: {
     invalid: "Invalid documents.",
     sendFailed: "Could not send the request. Try again.",

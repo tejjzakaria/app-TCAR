@@ -126,6 +126,17 @@ const nl: typeof en = {
     reasonSuggested: "Voorgesteld op basis van de controles hierboven. Wordt alleen verstuurd als je het document terugstuurt.",
     savedWarning: (msg: string) => `In dossier, maar: ${msg}`,
   },
+  onFile: {
+    action: "Lezen met AI",
+    title: (doc: string, driver: string) => `${doc} van ${driver}`,
+    intro: "Het bestand in het dossier wordt gelezen met AI (OpenAI) om de velden in te vullen. Er verandert niets tot je opslaat.",
+    filesFailed: "De bestanden konden niet worden geopend.",
+    openPdf: (n: number) => `PDF ${n} openen`,
+    onFileWas: (value: string) => `In dossier: ${value}`,
+    empty: "leeg",
+    save: "Opslaan",
+    saved: (doc: string, driver: string) => `${doc} van ${driver} bijgewerkt`,
+  },
   errors: {
     invalid: "Ongeldige documenten.",
     sendFailed: "Het verzoek kon niet worden verstuurd. Probeer het opnieuw.",

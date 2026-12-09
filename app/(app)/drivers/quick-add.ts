@@ -422,6 +422,8 @@ export async function createDriver(input: NewDriverInput): Promise<CreateResult>
       expires_on: d.expiresOn,
       uploaded: d.scans.length > 0,
       file_path: d.scans[0] ?? null,
+      // Every page (front and back), so the whole document can be opened and read again.
+      photos: d.scans.length ? d.scans : null,
     });
     if (e) warnings.push(t.docNotSaved(d.kind, e.message));
   }

@@ -47,7 +47,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
   const PROFILE_SELECT =
     "id, full_name, first_name, name_prefix, last_name, phone, email, licences, licence_automatic_only, status, employment, started_on, left_on, leave_reason, languages, available_days, " +
     "placements(id, depot_id, contract_type, starts_on, ends_on, route, partner_ref, depot:depots(city, partner:partners(id, name))), " +
-    "docs:driver_documents(id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, file_path, partner:partners(name)), " +
+    "docs:driver_documents(id, doc_type, number_last4, reference, issued_on, expires_on, uploaded, file_path, photos, partner:partners(name)), " +
     "flags:driver_flags(id, kind, source, message, resolved_at, created_at), " +
     "ids:driver_external_ids(id, system, external_id), " +
     "items:driver_items(id, item, size, quantity, issued_on, returned_on, deposit, charged, notes)";
@@ -219,6 +219,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     expires_on: string | null;
     uploaded: boolean;
     file_path: string | null;
+    photos?: string[] | null;
     partner: One<{ name: string }>;
   };
   type FlagRow = DriverFlag & { resolved_at: string | null; created_at: string };
@@ -253,6 +254,9 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         note: docNote(d, s, td, f),
         level: s.level,
         last4: d.number_last4,
+        storedType: d.doc_type,
+        partner: d.partner?.name ?? null,
+        hasFile: Boolean(d.file_path || d.photos?.length),
         raw: pickRaw(d, ["number_last4", "reference", "issued_on", "expires_on", "uploaded"]),
       };
     });

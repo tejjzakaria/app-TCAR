@@ -13,6 +13,7 @@ import { Icon, ICONS } from "@/components/Icon";
 import { Chip, DataTable, Mono, StatTiles, panelGlass, type Tone } from "@/components/ListKit";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { PartnerLogo } from "@/components/PartnerLogo";
+import { ReadDocumentDialog, canRead } from "@/components/ReadDocumentDialog";
 import { Select } from "@/components/Select";
 import { ARCHIVE_ICON, RESTORE_ICON, useArchive } from "@/components/table/useArchive";
 import { useRowKit } from "@/components/table/useRowKit";
@@ -136,7 +137,19 @@ export type Profile = {
     note: string | null;
     raw: Record<string, FieldValue>;
   }[];
-  docs: { id: string; type: string; note: string; level: DocLevel; last4: string | null; raw: Record<string, FieldValue> }[];
+  docs: {
+    id: string;
+    type: string;
+    note: string;
+    level: DocLevel;
+    last4: string | null;
+    /** As stored ("Partner badge"); type is as shown ("FedEx badge"). */
+    storedType: string;
+    partner: string | null;
+    /** A file or photos are kept, so it can be read with AI. */
+    hasFile: boolean;
+    raw: Record<string, FieldValue>;
+  }[];
   flags: DriverFlag[];
   checkedFlags: number;
   vehicles: {
@@ -830,6 +843,7 @@ export function ProfileView({
   const router = useRouter();
   const range = makeRange(t, f);
   const tp = useT("placements");
+  const tdoc = useT("documents");
   const user = useShell()?.user;
   const mayPlace = may(user, "placements", 2);
   const mayFleet = may(user, "fleet", 2);
@@ -890,7 +904,14 @@ export function ProfileView({
           ]
         : [],
   });
-  const docKit = useRowKit<Doc>({ table: "driver_documents", id: (d) => d.id, name: (d) => d.type, values: (d) => d.raw });
+  const [reading, setReading] = useState<Doc | null>(null);
+  const docKit = useRowKit<Doc>({
+    table: "driver_documents",
+    id: (d) => d.id,
+    name: (d) => d.type,
+    values: (d) => d.raw,
+    actions: (d) => (mayDocs && canRead(d.storedType, d.hasFile) ? [{ label: tdoc.onFile.action, icon: ICONS.eye, onSelect: () => setReading(d) }] : []),
+  });
   const vehicleKit = useRowKit<VehicleRow>({
     table: "vehicle_assignments",
     id: (v) => v.id,
@@ -1193,6 +1214,12 @@ export function ProfileView({
               action={mayDocs ? <AddButton label={tm.upload} onClick={() => setUploading(true)} /> : undefined}
             >
               {docKit.dialogs}
+              {reading && (
+                <ReadDocumentDialog
+                  doc={{ id: reading.id, driverId: p.id, driver: p.name, label: reading.type, type: reading.storedType, partner: reading.partner }}
+                  onClose={() => setReading(null)}
+                />
+              )}
               {mayDocs && (
                 <UploadDocumentsDialog
                   open={uploading}

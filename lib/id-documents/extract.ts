@@ -260,7 +260,7 @@ export async function extractUploadedDocuments(files: IdFile[]): Promise<{ data:
   return out;
 }
 
-// ── A document a driver sent from the app: one document, of a known driver ──
+// ── One document of a known driver: sent from the app, or already on file ──
 
 /** One document a driver photographed in the app (front and back, or one page). */
 export const SubmittedDocument = z.object({
@@ -289,11 +289,11 @@ export const SubmittedDocument = z.object({
 });
 export type ExtractedSubmission = z.infer<typeof SubmittedDocument>;
 
-const SUBMITTED_SYSTEM = `You check a document a delivery driver of Team Cargo, a Dutch staffing company, photographed in the driver app. You get one to four photos, each labelled "File N": usually the front and the back of one document, or one page. The office then puts it on the driver's file; you only read it, a person decides.
+const SUBMITTED_SYSTEM = `You check one document of a delivery driver of Team Cargo, a Dutch staffing company: either photographed by the driver in the driver app, or already on the driver's file (scanned or photographed earlier). You get one to four files (photos or a PDF), each labelled "File N": usually the front and the back of one document, or its pages. You only read it; a person checks and decides.
 
 Kinds: driving licence (any EU country), ID card, passport, residence permit, BSN letter from a Dutch municipality or the RNI, VOG certificate, KIWA statement, NIWO certificate, dangerous goods (ADR) training certificate, a partner badge (a pass or badge from FedEx, Amazon, DPD, GLS or another delivery company). Anything else is "Other".
 
-- kind is what the photos really show. The driver says what they sent; when the photos show something else, give what they show.
+- kind is what the files really show. You are told what it was sent or filed as; when the files show something else, give what they show.
 - holder is the person the document belongs to. On EU driving licences field 1 is the surname and field 2 the given names; split a Dutch or Belgian prefix off the surname. Use normal capitalisation.
 - Dates are printed day first; return YYYY-MM-DD. On EU licences 3 is the date of birth, 4a the issue date, 4b the expiry date.
 - number is the document's own number. A BSN goes only in details.bsn.
@@ -305,15 +305,19 @@ Kinds: driving licence (any EU country), ID card, passport, residence permit, BS
 /** Reads the photos of one document a driver sent, told what the driver says it is. */
 export async function extractSubmittedDocument(
   files: IdFile[],
-  said: { type: string; partner: string | null },
+  said: { type: string; partner: string | null; source: "app" | "file" },
   language: "English" | "Dutch",
 ): Promise<{ data: ExtractedSubmission; model: string }> {
   const what = said.type === "Partner badge" && said.partner ? `a ${said.partner} badge` : `their ${said.type}`;
+  const claim =
+    said.source === "app"
+      ? `The driver says these ${files.length} photo(s) show ${what}.`
+      : `These ${files.length} file(s) are on the driver's file as ${what} (scanned or photographed earlier).`;
   return run({
     schema: SubmittedDocument,
     name: "submitted_document",
     instructions: SUBMITTED_SYSTEM,
-    content: asContent(files, `The driver says these ${files.length} photo(s) show ${what}. Read the document. Write photo_problem and notes in ${language}.`),
+    content: asContent(files, `${claim} Read the document. Write photo_problem and notes in ${language}.`),
     maxTokens: 8000,
   });
 }

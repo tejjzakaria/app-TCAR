@@ -8,6 +8,7 @@ import "server-only";
 import { z } from "zod";
 import { may } from "@/lib/access";
 import { encryptPii, last4, normalizePii } from "@/lib/crypto/pii";
+import { IDENTITY_TYPES, type DocType } from "@/lib/documents";
 import type { Messages } from "@/lib/i18n/messages";
 import { LICENCE_CATEGORIES } from "@/lib/new-driver";
 import type { requireUser } from "@/lib/supabase/server";
@@ -100,4 +101,25 @@ export async function applyDocChanges(
     }
   }
   return warnings;
+}
+
+/**
+ * Stores a document's number: identity documents keep only the last 4
+ * characters, the others keep it as their reference. Returns the error, or null.
+ */
+export async function setDocNumber(
+  supabase: Ctx["supabase"],
+  doc: { driverId: string; type: string; partnerId: string | null } | { id: string; type: string },
+  num: string,
+): Promise<string | null> {
+  const identity = IDENTITY_TYPES.includes(doc.type as DocType);
+  const row = { number_last4: identity ? last4(num) : null, reference: identity ? null : num };
+  let q = supabase.from("driver_documents").update(row);
+  if ("id" in doc) q = q.eq("id", doc.id);
+  else {
+    q = q.eq("driver_id", doc.driverId).eq("doc_type", doc.type);
+    q = doc.partnerId ? q.eq("partner_id", doc.partnerId) : q.is("partner_id", null);
+  }
+  const { error } = await q;
+  return error?.message ?? null;
 }
