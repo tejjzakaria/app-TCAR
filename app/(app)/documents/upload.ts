@@ -47,6 +47,8 @@ export type UploadContext = {
   canSavePrivate: boolean;
   /** May record fines on drivers (Deductions, edit). */
   canSaveFines: boolean;
+  /** The administration fee a new traffic fine gets (Settings → Fines); null before migration 20261209140000. */
+  fineAdminFee: number | null;
   drivers: { id: string; name: string; employment: string }[];
   partners: { id: string; name: string }[];
 };
@@ -54,17 +56,20 @@ export type UploadContext = {
 /** Who may do what in the Upload document dialog, with the drivers and partners to pick from. */
 export async function uploadContext(): Promise<UploadContext> {
   const { supabase, user } = await requireUser();
-  const [drivers, partners] = await Promise.all([
+  const [drivers, partners, fee] = await Promise.all([
     fetchAll<{ id: string; full_name: string; employment: string }>(
       (from, to) => supabase.from("drivers").select("id, full_name, employment").order("full_name").order("id").range(from, to),
       "drivers",
     ),
     supabase.from("partners").select("id, name").order("sort"),
+    supabase.from("company_settings").select("fine_admin_fee").eq("id", 1).maybeSingle(),
   ]);
+  const feeRow = fee.error ? null : (fee.data as { fine_admin_fee: number | string } | null);
   return {
     canUpload: may(user, "documents", 2),
     canSavePrivate: may(user, "private", 2),
     canSaveFines: may(user, "deductions", 2),
+    fineAdminFee: feeRow ? Number(feeRow.fine_admin_fee) : null,
     drivers: drivers.map((d) => ({ id: d.id, name: d.full_name, employment: d.employment })),
     partners: (partners.data ?? []) as { id: string; name: string }[],
   };

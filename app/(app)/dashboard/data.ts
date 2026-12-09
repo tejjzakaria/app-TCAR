@@ -207,7 +207,9 @@ type DriverRow = {
   licences: string | null;
 };
 type PlacementRow = { starts_on: string };
-type ChargeRow = { id: string; driver_id: string; kind: string; amount: number | string; status: string; occurred_on: string };
+type ChargeRow = { id: string; driver_id: string; kind: string; amount: number | string; admin_fee?: number | string; status: string; occurred_on: string };
+/** What the driver pays for a charge: its amount plus the administration fee (none before migration 20261209140000). */
+const chargeTotal = (c: ChargeRow) => n(c.amount) + n(c.admin_fee ?? 0);
 type PaymentRow = { charge_id: string; pay_month: string; deducted_on: string | null; amount: number | string };
 type BankRow = { booked_on: string; amount: number | string };
 type VehicleRow = { id: string; vehicle_class: string | null; ownership: string | null; apk_expires_on: string | null; status: string };
@@ -333,12 +335,15 @@ export async function loadDashboard(): Promise<DashboardData> {
           "placements",
         ),
       ),
-      when<ChargeRow>(see.charges, () =>
-        fetchAll(
-          (a, b) => supabase.from("driver_charges").select("id, driver_id, kind, amount, status, occurred_on").order("id").range(a, b),
-          "deductions",
-        ),
-      ),
+      when<ChargeRow>(see.charges, () => {
+        const read = (cols: string) =>
+          fetchAll<ChargeRow>(
+            (a, b) => supabase.from("driver_charges").select(`id, driver_id, kind, amount, status, occurred_on${cols}`).order("id").range(a, b),
+            "deductions",
+          );
+        // Without the administration fee while the database has none yet (migration 20261209140000).
+        return read(", admin_fee").catch((e: Error) => (/admin_fee/.test(e.message) ? read("") : Promise.reject(e)));
+      }),
       when<PaymentRow>(see.charges, () =>
         fetchAll(
           (a, b) => supabase.from("driver_charge_payments").select("charge_id, pay_month, deducted_on, amount").order("id").range(a, b),
@@ -495,7 +500,7 @@ export async function loadDashboard(): Promise<DashboardData> {
     const who = new Set<string>();
     for (const c of charges) {
       if (!OPEN_CHARGE.has(c.status)) continue;
-      const left = n(c.amount) - (paid.get(c.id) ?? 0);
+      const left = chargeTotal(c) - (paid.get(c.id) ?? 0);
       if (left > 0.005) {
         amount += left;
         who.add(c.driver_id);
@@ -766,7 +771,7 @@ export async function loadDashboard(): Promise<DashboardData> {
       const recorded = series(
         charges,
         (r) => r.occurred_on,
-        (r) => n(r.amount),
+        chargeTotal,
         s,
       );
       const collected = series(
@@ -780,7 +785,7 @@ export async function loadDashboard(): Promise<DashboardData> {
       for (const c of charges) {
         if (!inWin(c.occurred_on, s.cur)) continue;
         const k = kinds.get(c.kind) ?? kinds.set(c.kind, { amount: 0, count: 0 }).get(c.kind)!;
-        k.amount += n(c.amount);
+        k.amount += chargeTotal(c);
         k.count++;
       }
       stats.charges = {

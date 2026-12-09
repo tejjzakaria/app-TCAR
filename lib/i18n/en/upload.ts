@@ -131,6 +131,8 @@ const en = {
     timeFormat: "Use HH:MM.",
     amount: "Amount (€)",
     amountFormat: "Not an amount.",
+    /** Under the fine's fields, e.g. "€120.00 fine + €35.00 admin fee (excl. VAT) = €155.00 for the driver". */
+    withFee: (fine: string, fee: string, total: string) => `${fine} fine + ${fee} admin fee (excl. VAT) = ${total} for the driver`,
     dueOn: "Pay by",
     reference: "Fine number",
     description: "Offence",

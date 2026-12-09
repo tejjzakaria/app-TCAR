@@ -14,6 +14,11 @@ const en = {
   colWhat: "What happened",
   reference: (ref: string) => `Ref. ${ref}`,
   colAmount: "Amount",
+  /** Under the amount of a fine with the administration fee, e.g. "€120.00 fine + €35.00 admin fee". */
+  withFee: (fine: string, fee: string) => `${fine} fine + ${fee} admin fee`,
+  csvFine: "Fine amount",
+  csvAdminFee: "Admin fee (excl. VAT)",
+  csvTotal: "Total",
   colDeducted: "Deducted",
   colOpen: "Still open",
   colStatus: "Status",

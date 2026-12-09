@@ -247,6 +247,20 @@ export async function saveVanCheckRule(input: VanCheckRule): Promise<Result> {
   return { ok: true };
 }
 
+/** Settings → Fines: the administration fee a new traffic fine gets, in euros, VAT excluded. Recorded fines keep theirs. */
+export async function saveFineAdminFee(input: unknown): Promise<Result> {
+  const { supabase, user } = await requireUser();
+  const t = (await getT("settings")).fineFee;
+  if (!may(user, "company", 2)) return { ok: false, error: t.notAllowed };
+  const fee = typeof input === "number" ? Math.round(input * 100) / 100 : NaN;
+  if (!Number.isFinite(fee) || fee < 0 || fee > 1000) return { ok: false, error: t.invalid };
+  const { data, error } = await supabase.from("company_settings").update({ fine_admin_fee: fee }).eq("id", 1).select("id");
+  if (error) return { ok: false, error: t.save(error.message) };
+  if (!data?.length) return { ok: false, error: t.notAllowed };
+  revalidatePath(PATH);
+  return { ok: true };
+}
+
 /** Turn one of the signed-in user's notifications on or off. */
 export async function setNotification(key: string, enabled: boolean): Promise<Result> {
   const { supabase, user } = await requireUser();

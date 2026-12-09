@@ -254,6 +254,7 @@ export const TABLES = {
       kind: select(["Traffic fine", "Damage", "Equipment", "Uniform", "Other"]),
       occurred_on: date(),
       amount: money({ required: true, min: 0.01 }),
+      admin_fee: money({ max: 1000 }),
       description: text(300),
       location: text(120),
       reference: text(60),

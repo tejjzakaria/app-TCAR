@@ -98,7 +98,9 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
       d.showModal();
       uploadContext()
         .then(setCtx)
-        .catch(() => setCtx({ canUpload: false, canSavePrivate: false, canSaveFines: false, drivers: [], partners: [] }));
+        .catch(() =>
+          setCtx({ canUpload: false, canSavePrivate: false, canSaveFines: false, fineAdminFee: null, drivers: [], partners: [] }),
+        );
     } else if (!open && d.open) d.close();
   }, [open]);
 
@@ -516,6 +518,7 @@ export function UploadDocumentsDialog({ open, onClose }: { open: boolean; onClos
                   scans={scans}
                   drivers={ctx.drivers}
                   canSave={canSaveFines}
+                  adminFee={ctx?.fineAdminFee ?? null}
                   disabled={bulk}
                   onChange={(p) => patchFine(f.key, p)}
                   onLookup={() => void lookupFine(f)}

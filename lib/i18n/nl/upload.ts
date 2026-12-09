@@ -124,6 +124,7 @@ const nl: typeof en = {
     timeFormat: "Gebruik UU:MM.",
     amount: "Bedrag (€)",
     amountFormat: "Geen bedrag.",
+    withFee: (fine, fee, total) => `${fine} boete + ${fee} administratiekosten (excl. btw) = ${total} voor de chauffeur`,
     dueOn: "Betalen vóór",
     reference: "Boetenummer",
     description: "Overtreding",

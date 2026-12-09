@@ -13,6 +13,7 @@ import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import type { DriverFine } from "@/lib/supabase/driver-fines";
 import { D, Ic } from "../_ui/icons";
 import { badge, card, field, muted } from "../_ui/styles";
+import { FinePreview } from "./fine-preview";
 
 const TONE: Record<DriverFine["status"], { bg: string; fg: string }> = {
   Open: { bg: "var(--warn-bg)", fg: "var(--warn)" },
@@ -42,6 +43,7 @@ function FineCard({ fine }: { fine: DriverFine }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [viewing, setViewing] = useState(false);
 
   const kind = t.kinds[fine.kind] ?? fine.kind;
   const when = fine.occurredOn ? `${f.weekdayDay(fine.occurredOn)}${fine.occurredAt ? ` · ${fine.occurredAt}` : ""}` : null;
@@ -74,7 +76,7 @@ function FineCard({ fine }: { fine: DriverFine }) {
   }
 
   return (
-    <section className="glass" aria-label={`${kind} ${f.eur(fine.amount, 2)}`} style={{ ...card, gap: 12, opacity: closed ? 0.8 : 1 }}>
+    <section className="glass" aria-label={`${kind} ${f.eur(fine.total, 2)}`} style={{ ...card, gap: 12, opacity: closed ? 0.8 : 1 }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
         <span
           aria-hidden="true"
@@ -93,10 +95,35 @@ function FineCard({ fine }: { fine: DriverFine }) {
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, color: "var(--muted)", fontWeight: 600 }}>{kind}</div>
-          <div style={{ font: `700 22px ${F.display}`, letterSpacing: "-.02em" }}>{f.eur(fine.amount, 2)}</div>
+          <div style={{ font: `700 22px ${F.display}`, letterSpacing: "-.02em" }}>{f.eur(fine.total, 2)}</div>
         </div>
         <span style={{ ...badge, background: TONE[fine.status].bg, color: TONE[fine.status].fg }}>{t.status[fine.status]}</span>
       </div>
+
+      {fine.adminFee > 0 && (
+        <dl
+          aria-label={t.costs}
+          style={{
+            margin: 0,
+            padding: "10px 12px",
+            borderRadius: 14,
+            background: "var(--field)",
+            display: "grid",
+            gridTemplateColumns: "1fr auto",
+            gap: "4px 14px",
+            fontSize: 14,
+          }}
+        >
+          <dt style={{ color: "var(--muted)" }}>{t.fineAmount}</dt>
+          <dd style={{ margin: 0, textAlign: "right" }}>{f.eur(fine.amount, 2)}</dd>
+          <dt style={{ color: "var(--muted)" }}>{t.adminFee}</dt>
+          <dd style={{ margin: 0, textAlign: "right" }}>{f.eur(fine.adminFee, 2)}</dd>
+          <dt style={{ fontWeight: 700, borderTop: "1px solid var(--glass-line)", paddingTop: 4 }}>{t.total}</dt>
+          <dd style={{ margin: 0, fontWeight: 700, textAlign: "right", borderTop: "1px solid var(--glass-line)", paddingTop: 4 }}>
+            {f.eur(fine.total, 2)}
+          </dd>
+        </dl>
+      )}
 
       {fine.description && <p style={{ margin: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{fine.description}</p>}
 
@@ -114,9 +141,9 @@ function FineCard({ fine }: { fine: DriverFine }) {
       {fine.paid > 0 && !closed && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ height: 8, borderRadius: 99, background: "var(--field)", overflow: "hidden" }}>
-            <div style={{ width: `${Math.min(100, (fine.paid / fine.amount) * 100)}%`, height: "100%", background: "var(--green)" }} />
+            <div style={{ width: `${Math.min(100, (fine.paid / fine.total) * 100)}%`, height: "100%", background: "var(--green)" }} />
           </div>
-          <div style={{ fontSize: 13, color: "var(--muted)" }}>{t.deducted(f.eur(fine.paid, 2), f.eur(fine.amount, 2))}</div>
+          <div style={{ fontSize: 13, color: "var(--muted)" }}>{t.deducted(f.eur(fine.paid, 2), f.eur(fine.total, 2))}</div>
         </div>
       )}
 
@@ -177,17 +204,16 @@ function FineCard({ fine }: { fine: DriverFine }) {
         (fine.filePath || canDispute) && (
           <div style={{ display: "grid", gridTemplateColumns: fine.filePath && canDispute ? "1fr 1fr" : "1fr", gap: 10 }}>
             {fine.filePath && (
-              <a
-                href={`/driver/fines/${fine.id}/file`}
-                target="_blank"
-                rel="noopener"
-                aria-label={t.viewFileAria(`${kind} ${f.eur(fine.amount, 2)}`)}
+              <button
+                type="button"
+                aria-label={t.viewFileAria(`${kind} ${f.eur(fine.total, 2)}`)}
                 className="drv-btn2 press"
                 style={{ height: 46 }}
+                onClick={() => setViewing(true)}
               >
-                <Ic d={D.file} size={18} />
+                <Ic d={D.eye} size={18} />
                 {t.viewFile}
-              </a>
+              </button>
             )}
             {canDispute && (
               <button type="button" className="drv-btn2 press" style={{ height: 46 }} onClick={() => setWriting(true)}>
@@ -198,6 +224,7 @@ function FineCard({ fine }: { fine: DriverFine }) {
           </div>
         )
       )}
+      {viewing && <FinePreview id={fine.id} title={`${kind} · ${f.eur(fine.total, 2)}`} onClose={() => setViewing(false)} />}
     </section>
   );
 }

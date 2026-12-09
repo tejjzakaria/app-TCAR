@@ -153,6 +153,11 @@ const en = {
     reference: "Reference",
     location: "Location",
     deducted: (paid: string, total: string) => `${paid} of ${total} deducted`,
+    /** Under a fine's total, e.g. "€120.00 fine + €35.00 admin fee". */
+    withFee: (fine: string, fee: string) => `${fine} fine + ${fee} admin fee`,
+    fineAmount: "Fine (on the PDF)",
+    adminFee: "Admin fee (excl. VAT)",
+    total: "Total for the driver",
     confirmed: "Attribution confirmed",
     toCheck: "Check who drove that day",
     allDeductions: "All deductions",

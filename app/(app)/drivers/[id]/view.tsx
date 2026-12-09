@@ -62,7 +62,12 @@ export type Charge = {
   id: string;
   kind: string;
   occurredOn: string | null;
+  /** The amount on the fine (or of the charge). */
   amount: number;
+  /** The company's administration fee on it, VAT excluded (0 when none). */
+  adminFee: number;
+  /** What the driver pays: amount + adminFee. */
+  total: number;
   paid: number;
   /** Still to deduct; 0 when settled or waived. */
   open: number;

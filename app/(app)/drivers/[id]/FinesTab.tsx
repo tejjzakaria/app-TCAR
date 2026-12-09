@@ -30,7 +30,7 @@ export function FinesTab({ charges: all, onAdd }: { charges: Charge[]; onAdd: ((
   const kit = useRowKit<Charge>({
     table: "driver_charges",
     id: (c) => c.id,
-    name: (c) => `${c.kind} ${eur(c.amount, 2)}`,
+    name: (c) => `${c.kind} ${eur(c.total, 2)}`,
     values: (c) => c.raw,
   });
   const charges = kit.visible(all);
@@ -38,8 +38,8 @@ export function FinesTab({ charges: all, onAdd }: { charges: Charge[]; onAdd: ((
   const chosen = charges.find((c) => c.id === picked) ?? charges.find((c) => c.open > 0) ?? charges[0] ?? null;
 
   const open = charges.reduce((s, c) => s + c.open, 0);
-  const paid = charges.reduce((s, c) => s + (c.status === "Settled" ? c.amount : c.status === "Waived" ? 0 : c.paid), 0);
-  const disputed = charges.filter((c) => c.status === "Disputed").reduce((s, c) => s + c.amount, 0);
+  const paid = charges.reduce((s, c) => s + (c.status === "Settled" ? c.total : c.status === "Waived" ? 0 : c.paid), 0);
+  const disputed = charges.filter((c) => c.status === "Disputed").reduce((s, c) => s + c.total, 0);
 
   const cols = "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) 28px";
   return (
@@ -110,7 +110,12 @@ export function FinesTab({ charges: all, onAdd }: { charges: Charge[]; onAdd: ((
                   <span role="cell">{c.occurredOn ? f.date(c.occurredOn) : "—"}</span>
                   <span role="cell">{c.plate ? <Mono>{c.plate}</Mono> : "—"}</span>
                   <span role="cell" style={{ fontWeight: 600 }}>
-                    {eur(c.amount, 2)}
+                    {eur(c.total, 2)}
+                    {c.adminFee > 0 && (
+                      <span style={{ display: "block", fontSize: 11, fontWeight: 400, color: "var(--muted)" }}>
+                        {tf.withFee(eur(c.amount, 2), eur(c.adminFee, 2))}
+                      </span>
+                    )}
                   </span>
                   <span role="cell">{kit.cell(c, "status", <Chip tone={CHARGE_TONE[c.status] ?? "neutral"}>{c.status}</Chip>)}</span>
                   <span style={{ justifySelf: "end" }}>{kit.menu(c)}</span>
@@ -166,8 +171,20 @@ function FineDetail({ c, cell }: { c: Charge; cell: RowKit<Charge>["cell"] }) {
       >
         <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
           <div style={{ font: `700 17px ${F.display}` }}>
-            {c.kind} · {eur(c.amount, 2)}
+            {c.kind} · {eur(c.total, 2)}
           </div>
+          {c.adminFee > 0 && (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "3px 16px", fontSize: 13, maxWidth: 300 }}>
+              <span style={{ color: "var(--muted)" }}>{tf.fineAmount}</span>
+              <span style={{ textAlign: "right" }}>{eur(c.amount, 2)}</span>
+              <span style={{ color: "var(--muted)" }}>{tf.adminFee}</span>
+              <span style={{ textAlign: "right" }}>{eur(c.adminFee, 2)}</span>
+              <span style={{ fontWeight: 600, borderTop: "1px solid var(--row-line)", paddingTop: 3 }}>{tf.total}</span>
+              <span style={{ fontWeight: 600, textAlign: "right", borderTop: "1px solid var(--row-line)", paddingTop: 3 }}>
+                {eur(c.total, 2)}
+              </span>
+            </div>
+          )}
           <Fact icon={ICONS.calendar} label={tf.dueOn}>
             {cell(c, "due_on", c.dueOn ? f.date(c.dueOn) : <span style={{ color: "var(--muted)", fontWeight: 400 }}>{tf.noDue}</span>)}
           </Fact>
@@ -199,7 +216,7 @@ function FineDetail({ c, cell }: { c: Charge; cell: RowKit<Charge>["cell"] }) {
           {(c.location || c.description) && (
             <div style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{[c.description, c.location].filter(Boolean).join(" · ")}</div>
           )}
-          {c.paid > 0 && <div style={{ color: "var(--muted)" }}>{tf.deducted(eur(c.paid, 2), eur(c.amount, 2))}</div>}
+          {c.paid > 0 && <div style={{ color: "var(--muted)" }}>{tf.deducted(eur(c.paid, 2), eur(c.total, 2))}</div>}
         </div>
         <div>{cell(c, "status", <Chip tone={CHARGE_TONE[c.status] ?? "neutral"}>{c.status}</Chip>)}</div>
       </div>

@@ -49,7 +49,7 @@ export async function loadSettings(): Promise<SettingsData> {
   const now = new Date();
   const [t, tc, f] = await Promise.all([getT("settings"), getT("common"), getFormat()]);
 
-  const [membersRes, companyRes, prefsRes, mfaRes, depotsRes, ruleRes] = await Promise.all([
+  const [membersRes, companyRes, prefsRes, mfaRes, depotsRes, ruleRes, feeRes] = await Promise.all([
     supabase
       .from("team_members")
       .select("id, full_name, email, full_access, access, planning_depots, mfa_reset_requested_at, active, mfa, last_active_at")
@@ -63,6 +63,8 @@ export async function loadSettings(): Promise<SettingsData> {
     supabase.from("depots").select("id, city, sort, partner:partners(name, sort)"),
     // On its own: before migration 20261209120000 the column is not there, and the rest still loads.
     supabase.from("company_settings").select("van_check_rule").eq("id", 1).maybeSingle(),
+    // On its own too: the fine fee comes with migration 20261209140000.
+    supabase.from("company_settings").select("fine_admin_fee").eq("id", 1).maybeSingle(),
   ]);
   if (membersRes.error) throw new Error(t.errors.loadMembers(membersRes.error.message));
   if (companyRes.error) throw new Error(t.errors.loadCompany(companyRes.error.message));
@@ -120,5 +122,7 @@ export async function loadSettings(): Promise<SettingsData> {
   // Null: the database does not have the rule yet (Settings says so).
   const vanCheckRule = ruleRes.error ? null : (readVanCheckRule((ruleRes.data as { van_check_rule: unknown } | null)?.van_check_rule) ?? null);
 
-  return { members, company, notifs, depots, vanCheckRule, canManageTeam: user.fullAccess, canEditCompany: may(user, "company", 2) };
+  const feeRow = feeRes.error ? null : (feeRes.data as { fine_admin_fee: number | string } | null);
+  const fineAdminFee = feeRow ? Number(feeRow.fine_admin_fee) : null;
+  return { members, company, notifs, depots, vanCheckRule, fineAdminFee, canManageTeam: user.fullAccess, canEditCompany: may(user, "company", 2) };
 }

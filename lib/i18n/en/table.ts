@@ -147,6 +147,7 @@ const en = {
       kind: "Kind",
       occurred_on: "Date",
       amount: "Amount",
+      admin_fee: "Admin fee (excl. VAT)",
       description: "Description",
       location: "Location",
       reference: "Reference",

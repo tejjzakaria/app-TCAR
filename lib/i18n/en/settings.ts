@@ -6,7 +6,7 @@
 
 /** English: The Settings page. Dutch is in ../nl/settings.ts with the same keys. */
 const en = {
-  sections: { team: "Team and access", company: "Company details", notif: "Notifications", vancheck: "Van check" },
+  sections: { team: "Team and access", company: "Company details", notif: "Notifications", vancheck: "Van check", fines: "Fines" },
   sectionsLabel: "Settings sections",
   tiles: {
     members: "Team members",
@@ -118,6 +118,22 @@ const en = {
     invalid: "Pick at least one day, or a number of days from 1 to 60.",
     notAllowed: "You are not allowed to change the van check rule.",
     save: (msg: string) => `Could not save the van check rule: ${msg}`,
+  },
+  /** Settings → Fines: the administration fee on traffic fines. */
+  fineFee: {
+    title: "Fines",
+    text: "What the company adds to every traffic fine passed on to a driver",
+    label: "Administration fee per traffic fine",
+    unit: "€, excl. VAT",
+    hint: "Added on top of the amount on the fine's letter; no VAT is added to it. The driver sees the fine, the fee and the total in the app.",
+    keeps: "A fine keeps the fee it got when it was recorded: changing it here applies to new fines only. To change one fine, edit its admin fee under Deductions.",
+    example: (fine: string, fee: string, total: string) => `Example: a fine of ${fine} + ${fee} = ${total} for the driver.`,
+    saved: "Administration fee saved",
+    notReady: "This needs the database update for the administration fee (migration 20261209140000). Until it is applied, fines get no fee.",
+    readOnly: "Only people allowed to edit Company details can change this.",
+    invalid: "Enter an amount from €0 to €1,000.",
+    notAllowed: "You are not allowed to change the administration fee.",
+    save: (msg: string) => `Could not save the administration fee: ${msg}`,
   },
   /** Notification settings, by stored key (config.ts). */
   notifs: {

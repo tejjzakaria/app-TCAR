@@ -16,7 +16,12 @@ export type DriverFine = {
   occurredOn: string | null;
   /** "HH:MM", or null. */
   occurredAt: string | null;
+  /** The amount on the fine (or of the charge). */
   amount: number;
+  /** The company's administration fee on it, VAT excluded (0 when none). */
+  adminFee: number;
+  /** What the driver pays: amount + adminFee. */
+  total: number;
   /** Deducted from pay so far. */
   paid: number;
   status: "Open" | "Deducting" | "Settled" | "Waived" | "Disputed";
@@ -37,6 +42,8 @@ type RawFine = {
   occurred_on: string | null;
   occurred_at: string | null;
   amount: number | string;
+  /** Before migration 20261209140000 there is none. */
+  admin_fee?: number | string;
   paid: number | string;
   status: DriverFine["status"];
   description: string | null;
@@ -63,6 +70,8 @@ export async function loadDriverFines(): Promise<DriverFine[] | null> {
     occurredOn: r.occurred_on,
     occurredAt: r.occurred_at,
     amount: Number(r.amount),
+    adminFee: Number(r.admin_fee ?? 0),
+    total: Math.round((Number(r.amount) + Number(r.admin_fee ?? 0)) * 100) / 100,
     paid: Number(r.paid),
     status: r.status,
     description: r.description,
@@ -78,7 +87,7 @@ export async function loadDriverFines(): Promise<DriverFine[] | null> {
 
 /** Still to pay off: nothing once settled or waived. */
 export const fineOpen = (f: DriverFine) =>
-  f.status === "Settled" || f.status === "Waived" ? 0 : Math.max(0, Math.round((f.amount - f.paid) * 100) / 100);
+  f.status === "Settled" || f.status === "Waived" ? 0 : Math.max(0, Math.round((f.total - f.paid) * 100) / 100);
 
 /**
  * The file of the signed-in driver's accepted selfie (their profile photo), or

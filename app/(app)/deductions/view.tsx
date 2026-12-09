@@ -41,7 +41,12 @@ export type ChargeLine = {
   kind: string;
   /** When it happened (or was recorded). */
   date: string | null;
+  /** The amount on the fine (or of the charge). */
   amount: number;
+  /** The company's administration fee on it, VAT excluded (0 when none). */
+  adminFee: number;
+  /** What the driver pays: amount + adminFee. */
+  total: number;
   /** Taken from pay so far. */
   deducted: number;
   /** Still to deduct; 0 when settled or waived. */
@@ -84,7 +89,7 @@ function perDriver(charges: ChargeLine[]): DriverTotal[] {
       map.set(key, t);
     }
     t.count += 1;
-    t.amount += c.amount;
+    t.amount += c.total;
     t.deducted += c.deducted;
     t.open += c.open;
     if (c.date && (!t.last || c.date > t.last)) t.last = c.date;
@@ -149,7 +154,7 @@ function DeductionsBody({ charges, year }: { charges: ChargeLine[]; year: number
     .reduce((sum, p) => sum + p.amount, 0);
   const driversOpen = new Set(charges.filter((c) => c.open > 0).map((c) => c.driverId ?? c.driver)).size;
   const sums = {
-    amount: filtered.reduce((sum, c) => sum + c.amount, 0),
+    amount: filtered.reduce((sum, c) => sum + c.total, 0),
     deducted: filtered.reduce((sum, c) => sum + c.deducted, 0),
     open: filtered.reduce((sum, c) => sum + c.open, 0),
   };
@@ -181,7 +186,9 @@ function DeductionsBody({ charges, year }: { charges: ChargeLine[]; year: number
         { label: tf.location, value: (c) => c.location },
         { label: tf.reference, value: (c) => c.reference },
         { label: tf.plate, value: (c) => c.plate },
-        { label: t.colAmount, value: (c) => c.amount },
+        { label: t.csvFine, value: (c) => c.amount },
+        { label: t.csvAdminFee, value: (c) => c.adminFee },
+        { label: t.csvTotal, value: (c) => c.total },
         { label: t.colDeducted, value: (c) => c.deducted },
         { label: t.colOpen, value: (c) => c.open },
         { label: t.colStatus, value: (c) => c.status },
@@ -217,7 +224,22 @@ function DeductionsBody({ charges, year }: { charges: ChargeLine[]; year: number
         );
       },
     },
-    { label: t.colAmount, field: "amount", align: "right", render: (c) => money(c.amount) },
+    {
+      label: t.colAmount,
+      field: "amount",
+      align: "right",
+      render: (c) =>
+        c.adminFee ? (
+          <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+            <span>{money(c.total)}</span>
+            <span style={{ fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap" }}>
+              {t.withFee(money(c.amount), money(c.adminFee))}
+            </span>
+          </span>
+        ) : (
+          money(c.amount)
+        ),
+    },
     {
       label: t.colDeducted,
       align: "right",

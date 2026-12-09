@@ -24,12 +24,13 @@ import { toast } from "@/lib/toast";
 import { addMember, inviteMember, resetMemberMfa, saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
 import { AccessDialog, type NewPerson } from "./AccessDialog";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
+import { FineFeeSection } from "./fine-fee-section";
 import { VanCheckSection } from "./van-check-section";
 import type { VanCheckRule } from "@/lib/van-check-rule";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
 
-export type SectionId = "team" | "company" | "vancheck" | "notif";
+export type SectionId = "team" | "company" | "vancheck" | "fines" | "notif";
 
 export type Member = {
   id: string;
@@ -80,6 +81,8 @@ export type SettingsData = {
   depots: { id: string; label: string }[];
   /** When the driver app asks for the van photos; null before migration 20261209120000. */
   vanCheckRule: VanCheckRule | null;
+  /** The administration fee on a new traffic fine; null before migration 20261209140000. */
+  fineAdminFee: number | null;
   /** Full access: may change what others can do. */
   canManageTeam: boolean;
   canEditCompany: boolean;
@@ -89,6 +92,7 @@ const SECTIONS: { id: SectionId; d: string }[] = [
   { id: "team", d: ICONS.drivers },
   { id: "company", d: ICONS.partners },
   { id: "vancheck", d: ICONS.qr },
+  { id: "fines", d: ICONS.deductions },
   { id: "notif", d: ICONS.bell },
 ];
 
@@ -149,6 +153,7 @@ export function SettingsView({
   notifs,
   depots,
   vanCheckRule,
+  fineAdminFee,
   canManageTeam,
   canEditCompany,
   initialSection = "team",
@@ -921,6 +926,7 @@ export function SettingsView({
           )}
 
           {sec === "vancheck" && <VanCheckSection rule={vanCheckRule} canEdit={canEditCompany} />}
+          {sec === "fines" && <FineFeeSection fee={fineAdminFee} canEdit={canEditCompany} />}
 
           {sec === "notif" && (
             <section className="glass" style={{ borderRadius: 24, padding: "8px 22px", maxWidth: 760 }}>

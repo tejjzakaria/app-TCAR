@@ -98,15 +98,11 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     "id, kind, occurred_on, amount, description, location, reference, plate, status, recorded_on, settled_on, payments:driver_charge_payments(amount), vehicle:vehicles(id, plate)";
   const readCharges = (select: string) =>
     supabase.from("driver_charges").select(select).eq("driver_id", id).order("occurred_on", { ascending: false, nullsFirst: false });
-  // Without the driver's dispute, then without the fine's file and time, then without the pay-by date,
-  // while the database has none yet (migrations 20261209040000, 20261209020000 and 20261208220000).
+  // Without the administration fee while the database has none yet (migration 20261209140000).
   const chargesQ = see.charges
-    ? readCharges(`${CHARGE_SELECT}, due_on, file_path, occurred_at, disputed_at, dispute_reason`)
-        .then((res) =>
-          res.error && /disputed_at|dispute_reason/.test(res.error.message) ? readCharges(`${CHARGE_SELECT}, due_on, file_path, occurred_at`) : res,
-        )
-        .then((res) => (res.error && /file_path|occurred_at/.test(res.error.message) ? readCharges(`${CHARGE_SELECT}, due_on`) : res))
-        .then((res) => (res.error && /due_on/.test(res.error.message) ? readCharges(CHARGE_SELECT) : res))
+    ? readCharges(`${CHARGE_SELECT}, due_on, file_path, occurred_at, disputed_at, dispute_reason, admin_fee`).then((res) =>
+        res.error && /admin_fee/.test(res.error.message) ? readCharges(`${CHARGE_SELECT}, due_on, file_path, occurred_at, disputed_at, dispute_reason`) : res,
+      )
     : null;
   const leaveQ = see.leave
     ? supabase
@@ -385,6 +381,7 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
       occurred_at?: string | null;
       disputed_at?: string | null;
       dispute_reason?: string | null;
+      admin_fee?: number | string;
       payments: { amount: number }[];
       vehicle: One<{ id: string; plate: string }>;
     };
@@ -425,6 +422,8 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
     }
     const charges: Charge[] = chargeRows.map((c) => {
       const amount = num(c.amount);
+      const adminFee = num(c.admin_fee ?? 0);
+      const total = Math.round((amount + adminFee) * 100) / 100;
       const paid = (c.payments ?? []).reduce((t, p) => t + num(p.amount), 0);
       const closed = c.status === "Settled" || c.status === "Waived";
       return {
@@ -432,8 +431,10 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         kind: c.kind,
         occurredOn: c.occurred_on,
         amount,
+        adminFee,
+        total,
         paid,
-        open: closed ? 0 : Math.max(0, Math.round((amount - paid) * 100) / 100),
+        open: closed ? 0 : Math.max(0, Math.round((total - paid) * 100) / 100),
         status: c.status,
         description: c.description,
         location: c.location,
@@ -446,19 +447,11 @@ export async function loadDriverProfile(id: string): Promise<ProfileData> {
         hasFile: !!c.file_path,
         dispute: c.disputed_at ? { at: c.disputed_at, reason: c.dispute_reason ?? "" } : null,
         van: vanOnDay.get(c.id) ?? null,
-        raw: pickRaw(c, [
-          "kind",
-          "occurred_on",
-          "amount",
-          "description",
-          "location",
-          "reference",
-          "plate",
-          "status",
-          "recorded_on",
-          "settled_on",
-          "due_on",
-        ]),
+        raw: {
+          ...pickRaw(c, ["kind", "occurred_on", "amount"]),
+          ...(c.admin_fee === undefined ? {} : { admin_fee: adminFee }),
+          ...pickRaw(c, ["description", "location", "reference", "plate", "status", "recorded_on", "settled_on", "due_on"]),
+        },
       };
     });
     type LeaveDbRow = {

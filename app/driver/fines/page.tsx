@@ -30,7 +30,7 @@ async function Fines({ searchParams }: Pick<PageProps<"/driver/fines">, "searchP
   const [fines, sp, tAll, f] = await Promise.all([loadDriverFines(), searchParams, getT("driverApp"), getFormat()]);
   const t = tAll.fines;
   const open = (fines ?? []).reduce((s, x) => s + fineOpen(x), 0);
-  const disputed = (fines ?? []).filter((x) => x.status === "Disputed").reduce((s, x) => s + x.amount, 0);
+  const disputed = (fines ?? []).filter((x) => x.status === "Disputed").reduce((s, x) => s + x.total, 0);
 
   return (
     <main className="drv-main">

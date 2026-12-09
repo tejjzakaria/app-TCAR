@@ -27,6 +27,7 @@ export function FineCard({
   scans,
   drivers,
   canSave,
+  adminFee,
   disabled,
   onChange,
   onLookup,
@@ -39,6 +40,8 @@ export function FineCard({
   scans: Record<string, ScanFile>;
   drivers: { id: string; name: string; employment: string }[];
   canSave: boolean;
+  /** The administration fee the fine gets when saved; null when unknown. */
+  adminFee: number | null;
   disabled: boolean;
   onChange: (patch: Partial<FineItem>) => void;
   onLookup: () => void;
@@ -161,6 +164,11 @@ export function FineCard({
               <TextInput value={fine.location} onChange={(x) => onChange({ location: x })} disabled={lock} />
             </Field>
           </Grid>
+          {!!adminFee && amount !== null && amount > 0 && (
+            <div style={{ fontSize: 12.5, color: "var(--text2)", padding: "8px 10px", borderRadius: 10, background: "var(--head)" }}>
+              {t.withFee(eur(amount, 2), eur(adminFee, 2), eur(Math.round((amount + adminFee) * 100) / 100, 2))}
+            </div>
+          )}
         </div>
 
         {/* The van and who drove it */}

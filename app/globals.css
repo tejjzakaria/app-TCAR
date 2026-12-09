@@ -1897,6 +1897,11 @@ article[data-sel] {
 .drv-sheet.drv-sheet-cam::backdrop {
   background: #000;
 }
+/* The sheet with a fine's letter: tall, the pages scroll inside it. */
+.drv-sheet.drv-sheet-doc {
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 28px);
+  overflow: hidden;
+}
 /* The live camera with a frame and a guide drawing over it. */
 .drv-cam {
   position: relative;

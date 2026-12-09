@@ -15,8 +15,14 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("pages")).app.settings.heading };
 }
 
-/** ?tab=notifications, ?tab=company or ?tab=van-check opens that section (the profile and bell menus link here). */
-const TABS: Record<string, SectionId> = { team: "team", company: "company", "van-check": "vancheck", notifications: "notif" };
+/** ?tab=notifications, ?tab=company, ?tab=van-check or ?tab=fines opens that section (the profile and bell menus link here). */
+const TABS: Record<string, SectionId> = {
+  team: "team",
+  company: "company",
+  "van-check": "vancheck",
+  fines: "fines",
+  notifications: "notif",
+};
 
 export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
   return (

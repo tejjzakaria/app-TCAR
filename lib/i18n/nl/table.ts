@@ -142,6 +142,7 @@ const nl: typeof en = {
       kind: "Soort",
       occurred_on: "Datum",
       amount: "Bedrag",
+      admin_fee: "Administratiekosten (excl. btw)",
       description: "Omschrijving",
       location: "Locatie",
       reference: "Referentie",

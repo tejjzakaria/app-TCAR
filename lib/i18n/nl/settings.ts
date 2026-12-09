@@ -8,7 +8,7 @@ import type en from "../en/settings";
 
 /** Dutch: The Settings page. Same keys as ../en/settings.ts. */
 const nl: typeof en = {
-  sections: { team: "Team en toegang", company: "Bedrijfsgegevens", notif: "Meldingen", vancheck: "Buscheck" },
+  sections: { team: "Team en toegang", company: "Bedrijfsgegevens", notif: "Meldingen", vancheck: "Buscheck", fines: "Boetes" },
   sectionsLabel: "Onderdelen van instellingen",
   tiles: {
     members: "Teamleden",
@@ -117,6 +117,21 @@ const nl: typeof en = {
     invalid: "Kies minstens één dag, of een aantal dagen van 1 tot 60.",
     notAllowed: "Je mag de buscheckregel niet wijzigen.",
     save: (msg: string) => `De buscheckregel kon niet worden opgeslagen: ${msg}`,
+  },
+  fineFee: {
+    title: "Boetes",
+    text: "Wat het bedrijf toevoegt aan elke verkeersboete die aan een chauffeur wordt doorberekend",
+    label: "Administratiekosten per verkeersboete",
+    unit: "€, excl. btw",
+    hint: "Komt bovenop het bedrag op de boetebrief; er komt geen btw bij. De chauffeur ziet de boete, de kosten en het totaal in de app.",
+    keeps: "Een boete houdt de kosten die hij kreeg toen hij werd vastgelegd: een wijziging hier geldt alleen voor nieuwe boetes. Eén boete aanpassen doe je bij Inhoudingen via de administratiekosten.",
+    example: (fine, fee, total) => `Voorbeeld: een boete van ${fine} + ${fee} = ${total} voor de chauffeur.`,
+    saved: "Administratiekosten opgeslagen",
+    notReady: "Hiervoor is de database-update voor de administratiekosten nodig (migratie 20261209140000). Tot die is uitgevoerd, krijgen boetes geen kosten.",
+    readOnly: "Alleen wie Bedrijfsgegevens mag bewerken, kan dit wijzigen.",
+    invalid: "Vul een bedrag in van € 0 tot € 1.000.",
+    notAllowed: "Je mag de administratiekosten niet wijzigen.",
+    save: (msg) => `Kon de administratiekosten niet opslaan: ${msg}`,
   },
   notifs: {
     doc_expiry: { label: "Herinneringen bij verlopende documenten", text: "Mail me 30 dagen voordat een document van een chauffeur verloopt" },
