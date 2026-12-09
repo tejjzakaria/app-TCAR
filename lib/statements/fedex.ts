@@ -4,6 +4,8 @@
  * Phone: +31682057991
  */
 
+// Two FedEx files are read here.
+//
 // FedEx's package export (Excel): one row per package scan, with its route,
 // service day, scan code and address. Turned into stops per route and day:
 // packages for the same address and postal code on the same route and day
@@ -12,6 +14,14 @@
 // Each day of a route becomes a "Payable stops" line, plus a "Non-payable
 // stops" line when there were any, so a driver can be set per day and paid
 // per payable stop.
+//
+// FedEx's Stop Activity Report (Excel, one file per day, decided 2026-12-09
+// to be the count drivers are paid on): one row per scan with FedEx's own
+// Stop ID and its Payable Stop Y/N, deliveries and pickups alike. A stop is
+// one Stop ID on that day; it is payable when FedEx says so. These reports
+// only cover the areas they were downloaded for, so on import they replace the
+// package export's count for the routes they have, and the export keeps the
+// others (combineFedex).
 
 import "server-only";
 
@@ -27,8 +37,14 @@ export type StopCounts = {
   non_payable: number;
   /** Package scans per scan code. */
   codes: Record<string, number>;
+  /** Stop Activity Report only: payable stops that were pickups. */
+  pickups?: number;
 };
-export type RouteDetails = StopCounts & { days: (StopCounts & { date: string })[] };
+export type RouteDetails = StopCounts & {
+  days: (StopCounts & { date: string })[];
+  /** Where the count comes from: FedEx's Stop Activity Report, or the package export (also when missing: older imports). */
+  source?: "stop-activity" | "package-export";
+};
 
 export type ExportLine = {
   description: string;
@@ -116,41 +132,184 @@ export function readFedexExport(rows: string[][]): FedexExport | null {
   }
   if (!routes.size) return null;
 
-  const add = (to: StopCounts, c: StopCounts) => {
-    to.packages += c.packages;
-    to.stops += c.stops;
-    to.payable += c.payable;
-    to.non_payable += c.non_payable;
-    for (const [k, n] of Object.entries(c.codes)) to.codes[k] = (to.codes[k] ?? 0) + n;
-  };
-
-  const totals = empty();
-  const allDays: string[] = [];
-  const out: ExportRoute[] = [...routes.keys()].sort(byCode).map((code) => {
-    const details: RouteDetails = { ...empty(), days: [] };
-    const lines: ExportLine[] = [];
-    for (const date of [...routes.get(code)!.keys()].sort()) {
-      const d = routes.get(code)!.get(date)!;
+  const days = new Map<string, Map<string, StopCounts>>();
+  for (const [code, byDay] of routes) {
+    const out = new Map<string, StopCounts>();
+    for (const [date, d] of byDay) {
       const stops = [...d.stops_.values()];
-      const day: StopCounts & { date: string } = {
-        date,
+      out.set(date, {
         packages: d.packages,
         stops: stops.length,
         payable: stops.filter((s) => s.paid).length,
         non_payable: stops.filter((s) => !s.paid).length,
-        codes: Object.fromEntries(Object.entries(d.codes).sort((a, b) => b[1] - a[1])),
-      };
-      details.days.push(day);
-      add(details, day);
-      allDays.push(date);
-      lines.push({ description: PAYABLE_LINE, date, quantity: day.payable, unit_price: null, amount: 0, remark: null });
-      if (day.non_payable)
-        lines.push({ description: NON_PAYABLE_LINE, date, quantity: day.non_payable, unit_price: null, amount: 0, remark: null });
+        codes: d.codes,
+      });
     }
-    details.codes = Object.fromEntries(Object.entries(details.codes).sort((a, b) => b[1] - a[1]));
-    add(totals, details);
-    return { code, label: null, printed_subtotal: null, amount: 0, details, lines };
-  });
-  allDays.sort();
-  return { periodStart: allDays[0], periodEnd: allDays[allDays.length - 1], routes: out, totals };
+    days.set(code, out);
+  }
+  return build(days, "package-export");
+}
+
+// ── Shared: day counts → routes, lines and totals ───────────────────────────
+
+const add = (to: StopCounts, c: StopCounts) => {
+  to.packages += c.packages;
+  to.stops += c.stops;
+  to.payable += c.payable;
+  to.non_payable += c.non_payable;
+  if (c.pickups !== undefined) to.pickups = (to.pickups ?? 0) + c.pickups;
+  for (const [k, n] of Object.entries(c.codes)) to.codes[k] = (to.codes[k] ?? 0) + n;
+};
+const sortCodes = (codes: Record<string, number>) => Object.fromEntries(Object.entries(codes).sort((a, b) => b[1] - a[1]));
+
+/** One route from its days: a "Payable stops" line per day, plus "Non-payable stops" where there were any. */
+function buildRoute(code: string, byDay: Map<string, StopCounts>, source: RouteDetails["source"]): ExportRoute {
+  const details: RouteDetails = { ...empty(), days: [], source };
+  const lines: ExportLine[] = [];
+  for (const date of [...byDay.keys()].sort()) {
+    const c = byDay.get(date)!;
+    const day: StopCounts & { date: string } = { date, ...c, codes: sortCodes(c.codes) };
+    details.days.push(day);
+    add(details, day);
+    lines.push({ description: PAYABLE_LINE, date, quantity: day.payable, unit_price: null, amount: 0, remark: null });
+    if (day.non_payable)
+      lines.push({ description: NON_PAYABLE_LINE, date, quantity: day.non_payable, unit_price: null, amount: 0, remark: null });
+  }
+  details.codes = sortCodes(details.codes);
+  return { code, label: null, printed_subtotal: null, amount: 0, details, lines };
+}
+
+function totalsOf(routes: ExportRoute[]) {
+  const totals = empty();
+  for (const r of routes) add(totals, r.details);
+  return totals;
+}
+
+function build(days: Map<string, Map<string, StopCounts>>, source: RouteDetails["source"]): FedexExport | null {
+  const out = [...days.keys()].sort(byCode).map((code) => buildRoute(code, days.get(code)!, source));
+  const allDays = out.flatMap((r) => r.details.days.map((d) => d.date)).sort();
+  if (!allDays.length) return null;
+  return { periodStart: allDays[0], periodEnd: allDays[allDays.length - 1], routes: out, totals: totalsOf(out) };
+}
+
+// ── FedEx's Stop Activity Report ────────────────────────────────────────────
+
+const STOP_HEADERS = {
+  route: "route",
+  date: "stop date",
+  type: "stop type",
+  code: "scan cd",
+  stop: "stop id",
+  payable: "payable stop",
+} as const;
+
+/** Stops per route and day in one or more Stop Activity Reports (route → day → counts). */
+export type StopActivity = Map<string, Map<string, StopCounts>>;
+
+/** Null when the rows are not a FedEx Stop Activity Report. */
+export function readStopActivity(rows: string[][]): StopActivity | null {
+  let header: { row: number; at: Record<keyof typeof STOP_HEADERS, number> } | null = null;
+  for (let i = 0; i < Math.min(rows.length, 10) && !header; i++) {
+    const names = rows[i].map(norm);
+    const at = Object.fromEntries(Object.entries(STOP_HEADERS).map(([k, h]) => [k, names.indexOf(h)])) as Record<
+      keyof typeof STOP_HEADERS,
+      number
+    >;
+    if (Object.values(at).every((x) => x >= 0)) header = { row: i, at };
+  }
+  if (!header) return null;
+  const { at } = header;
+
+  // route → day → Stop ID → payable, pickup. FedEx numbers stops per day, so the same day in two files collapses.
+  type Stop = { paid: boolean; pickup: boolean };
+  const routes = new Map<string, Map<string, { packages: number; codes: Record<string, number>; stops: Map<string, Stop> }>>();
+  const seenScan = new Set<string>();
+  for (const row of rows.slice(header.row + 1)) {
+    const code = (row[at.route] ?? "").trim();
+    const date = isoDay(row[at.date] ?? "");
+    const stopId = (row[at.stop] ?? "").trim().replace(/\.0+$/, "");
+    if (!code || !date || !stopId) continue;
+    const scan = (row[at.code] ?? "").trim().toUpperCase();
+    let days = routes.get(code);
+    if (!days) routes.set(code, (days = new Map()));
+    let day = days.get(date);
+    if (!day) days.set(date, (day = { packages: 0, codes: {}, stops: new Map() }));
+    // The same report twice (a day downloaded again) must not count its scans twice.
+    const scanKey = `${code}|${date}|${row.join("\u0001")}`;
+    if (!seenScan.has(scanKey)) {
+      seenScan.add(scanKey);
+      day.packages++;
+      if (scan) day.codes[scan] = (day.codes[scan] ?? 0) + 1;
+    }
+    const paid = (row[at.payable] ?? "").trim().toUpperCase() === "Y";
+    const pickup = norm(row[at.type] ?? "") === "pickup";
+    const stop = day.stops.get(stopId);
+    if (stop) {
+      stop.paid ||= paid;
+      stop.pickup &&= pickup;
+    } else day.stops.set(stopId, { paid, pickup });
+  }
+  if (!routes.size) return null;
+
+  const out: StopActivity = new Map();
+  for (const [code, byDay] of routes) {
+    const days = new Map<string, StopCounts>();
+    for (const [date, d] of byDay) {
+      const stops = [...d.stops.values()];
+      days.set(date, {
+        packages: d.packages,
+        stops: stops.length,
+        payable: stops.filter((s) => s.paid).length,
+        non_payable: stops.filter((s) => !s.paid).length,
+        pickups: stops.filter((s) => s.paid && s.pickup).length,
+        codes: d.codes,
+      });
+    }
+    out.set(code, days);
+  }
+  return out;
+}
+
+/** Several Stop Activity Reports (one per day) as one; a day in more than one file is counted once. */
+export function mergeStopActivity(reports: StopActivity[]): StopActivity {
+  const out: StopActivity = new Map();
+  for (const report of reports)
+    for (const [code, days] of report) {
+      let to = out.get(code);
+      if (!to) out.set(code, (to = new Map()));
+      for (const [date, c] of days) {
+        const seen = to.get(date);
+        // The same day again: keep the larger count (a later download has every scan of the earlier one).
+        if (!seen || c.stops > seen.stops) to.set(date, c);
+      }
+    }
+  return out;
+}
+
+/**
+ * The statement from FedEx's files: routes in the Stop Activity Reports are
+ * counted from them (FedEx's Stop IDs, pickups included), every other route
+ * from the package export. With a package export, its period is the
+ * statement's and report days outside it are left out; without one, the
+ * reports' own days are.
+ */
+export function combineFedex(exported: FedexExport | null, stops: StopActivity | null): FedexExport | null {
+  if (!stops?.size) return exported;
+  const from = exported?.periodStart ?? null;
+  const to = exported?.periodEnd ?? null;
+  const routes = new Map<string, ExportRoute>();
+  for (const r of exported?.routes ?? []) routes.set(r.code, r);
+  for (const [code, days] of stops) {
+    const within = new Map([...days].filter(([date]) => (!from || date >= from) && (!to || date <= to)));
+    if (within.size) routes.set(code, buildRoute(code, within, "stop-activity"));
+  }
+  const out = [...routes.values()].sort((a, b) => byCode(a.code, b.code));
+  const allDays = out.flatMap((r) => r.details.days.map((d) => d.date)).sort();
+  if (!allDays.length) return null;
+  return {
+    periodStart: from ?? allDays[0],
+    periodEnd: to ?? allDays[allDays.length - 1],
+    routes: out,
+    totals: totalsOf(out),
+  };
 }

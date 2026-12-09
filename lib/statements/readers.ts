@@ -6,8 +6,9 @@
 
 /**
  * The partners whose statements have a reader of their own: instructions for
- * reading their PDF and a daily report that says who drove what. Any other
- * partner's statement goes through the general reader.
+ * reading their PDF and a daily report that says who drove what (DPD), or
+ * several Excel files read together (FedEx). Any other partner's statement
+ * goes through the general reader.
  */
 export const READERS = {
   dpd: {
@@ -15,6 +16,14 @@ export const READERS = {
     match: /\bdpd\b/i,
     /** Asks for the partner's daily report next to the invoice. */
     daily: true,
+    /** Takes several files at once. */
+    many: false,
+  },
+  fedex: {
+    match: /\bfed\s*ex\b/i,
+    daily: false,
+    /** FedEx's package export and its Stop Activity Reports (one per day), dropped together. */
+    many: true,
   },
 } as const;
 

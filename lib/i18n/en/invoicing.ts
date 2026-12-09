@@ -31,7 +31,12 @@ const en = {
     notFound: "Statement not found.",
     unknownPartner: "Choose the partner this statement is from.",
     unknownDaily: (partner: string) => `The daily report could not be read. Upload the Excel export ${partner} sends with the invoice.`,
-    unknownExport: "This spreadsheet is not an export we can read. For now that is FedEx's package export (Excel).",
+    unknownExport:
+      "This spreadsheet is not an export we can read. For now that is FedEx's package export or its Stop Activity Report (Excel).",
+    /** FedEx: one of several files dropped together. */
+    unknownFile: (name: string) => `"${name}" is not a FedEx package export or Stop Activity Report.`,
+    twoExports: "Add only one FedEx package export. The Stop Activity Reports can be as many as you like.",
+    noStopsInPeriod: "The Stop Activity Reports have no days inside the package export's period.",
   },
 
   partner: "Partner",
@@ -54,7 +59,7 @@ const en = {
     imported: "Statement imported. Set who drove each route.",
     importTitle: "Import a partner statement",
     importIntro:
-      "Upload an invoice from DPD, GLS, FedEx or another partner, or FedEx's package export (Excel). Every route and service line is read into a table.",
+      "Upload an invoice from DPD, GLS, FedEx or another partner, or FedEx's package export and Stop Activity Reports (Excel). Every route and service line is read into a table.",
     chooseLabel: "Choose a PDF or Excel file to import",
     uploading: (name: string) => `Uploading ${name}…`,
     storing: "Storing the PDF securely.",
@@ -62,6 +67,8 @@ const en = {
     readingNote: "Reading every route and line. This usually takes under a minute.",
     readingExport: "Counting stops per route and day.",
     dropOr: "Drop a PDF or Excel file here or",
+    dropFilesOr: "Drop the Excel files here or",
+    chooseFiles: "choose files",
     chooseFile: "choose a file",
     dropHint: "PDF or .xlsx, up to 20 MB. The file is kept with the statement.",
 
@@ -75,6 +82,8 @@ const en = {
     changePartner: "Change partner",
     readerHelp: {
       dpd: "Add the invoice PDF and the daily Excel report DPD sends with it. Drivers are matched from the report's Tour and Driver columns, and shared routes are split by the work each driver did. You can change everything afterwards.",
+      fedex:
+        "Drop FedEx's package export and the Stop Activity Reports (one per day) together. Routes in the Stop Activity Reports are counted by FedEx's own stops, pickups included; the other routes by the package export, which also sets the period.",
     } as Record<ReaderKey, string>,
     invoiceFile: "Invoice",
     invoiceHint: "The PDF invoice",
@@ -88,6 +97,13 @@ const en = {
     readHint: "Reading takes about a minute. You can check every match afterwards.",
     readingMatching: "Reading every route and line, then matching drivers from the daily report.",
     removeFile: (name: string) => `Remove ${name}`,
+    // FedEx: several Excel files at once
+    fedexFiles: "FedEx files",
+    fedexFilesHint: "Package export and Stop Activity Reports (.xlsx), several at once",
+    filesChosen: (n: number) => count(n, "file", "files"),
+    addFiles: "Add more",
+    clearFiles: "Remove all",
+    readFiles: (n: number) => `Read ${count(n, "file", "files")}`,
 
     // History
     openStatement: "Open statement",
@@ -144,6 +160,10 @@ const en = {
     ofStops: (n: string) => `of ${n} stops`,
     notDelivered: "Nothing delivered",
     nonPayableRule: "Not paid: stops where every package was scanned DEX08, DEX03 or DEX01.",
+    /** A route counted from FedEx's Stop Activity Report. */
+    nonPayableRuleStops:
+      "Counted from FedEx's Stop Activity Report: a stop is one FedEx Stop ID, pickups included. Not paid: stops FedEx marks as not payable.",
+    pickups: (n: string) => `${n} pickups`,
     exportSummary: (days: number, stops: string, nonPayable: string) =>
       `${count(days, "day", "days")} · ${stops} stops · ${nonPayable} not payable`,
     scanCodes: "Scan codes:",

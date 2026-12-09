@@ -34,7 +34,11 @@ const nl: typeof en = {
     notFound: "Overzicht niet gevonden.",
     unknownPartner: "Kies van welke partner dit overzicht is.",
     unknownDaily: (partner) => `Het dagrapport kon niet worden gelezen. Upload de Excel-export die ${partner} bij de factuur stuurt.`,
-    unknownExport: "Dit spreadsheet is geen export die we kunnen lezen. Voorlopig is dat de pakketexport van FedEx (Excel).",
+    unknownExport:
+      "Dit spreadsheet is geen export die we kunnen lezen. Voorlopig is dat de pakketexport of het Stop Activity Report van FedEx (Excel).",
+    unknownFile: (name) => `"${name}" is geen pakketexport of Stop Activity Report van FedEx.`,
+    twoExports: "Voeg maar één pakketexport van FedEx toe. Stop Activity Reports mogen er zoveel zijn als je wilt.",
+    noStopsInPeriod: "De Stop Activity Reports hebben geen dagen binnen de periode van de pakketexport.",
   },
 
   partner: "Partner",
@@ -55,7 +59,7 @@ const nl: typeof en = {
     imported: "Partneroverzicht geïmporteerd. Stel in wie elke route reed.",
     importTitle: "Partneroverzicht importeren",
     importIntro:
-      "Upload een factuur van DPD, GLS, FedEx of een andere partner, of de pakketexport van FedEx (Excel). Elke route en elke regel wordt in een tabel gezet.",
+      "Upload een factuur van DPD, GLS, FedEx of een andere partner, of de pakketexport en Stop Activity Reports van FedEx (Excel). Elke route en elke regel wordt in een tabel gezet.",
     chooseLabel: "Kies een pdf- of Excel-bestand om te importeren",
     uploading: (name) => `${name} uploaden…`,
     storing: "De pdf wordt veilig opgeslagen.",
@@ -63,6 +67,8 @@ const nl: typeof en = {
     readingNote: "Elke route en regel wordt gelezen. Dit duurt meestal minder dan een minuut.",
     readingExport: "Stops per route en dag tellen.",
     dropOr: "Sleep een pdf- of Excel-bestand hierheen of",
+    dropFilesOr: "Sleep de Excel-bestanden hierheen of",
+    chooseFiles: "kies bestanden",
     chooseFile: "kies een bestand",
     dropHint: "Pdf of .xlsx, maximaal 20 MB. Het bestand wordt bij het overzicht bewaard.",
 
@@ -76,6 +82,8 @@ const nl: typeof en = {
     changePartner: "Andere partner kiezen",
     readerHelp: {
       dpd: "Voeg de pdf-factuur toe en het Excel-dagrapport dat DPD erbij stuurt. Chauffeurs worden gekoppeld via de kolommen Tour en Driver, en gedeelde routes worden verdeeld naar het werk dat elke chauffeur deed. Je kunt alles achteraf aanpassen.",
+      fedex:
+        "Sleep de pakketexport van FedEx en de Stop Activity Reports (één per dag) samen hierheen. Routes in de Stop Activity Reports worden geteld met de eigen stops van FedEx, ophalingen inbegrepen; de andere routes met de pakketexport, die ook de periode bepaalt.",
     },
     invoiceFile: "Factuur",
     invoiceHint: "De pdf-factuur",
@@ -89,6 +97,12 @@ const nl: typeof en = {
     readHint: "Lezen duurt ongeveer een minuut. Je kunt elke koppeling daarna controleren.",
     readingMatching: "Elke route en regel wordt gelezen, daarna worden chauffeurs gekoppeld via het dagrapport.",
     removeFile: (name) => `${name} verwijderen`,
+    fedexFiles: "FedEx-bestanden",
+    fedexFilesHint: "Pakketexport en Stop Activity Reports (.xlsx), meerdere tegelijk",
+    filesChosen: (n) => count(n, "bestand", "bestanden"),
+    addFiles: "Meer toevoegen",
+    clearFiles: "Alles verwijderen",
+    readFiles: (n) => `${count(n, "bestand", "bestanden")} lezen`,
 
     // History
     openStatement: "Overzicht openen",
@@ -144,6 +158,9 @@ const nl: typeof en = {
     ofStops: (n) => `van ${n} stops`,
     notDelivered: "Niets bezorgd",
     nonPayableRule: "Niet betaald: stops waar elk pakket is gescand met DEX08, DEX03 of DEX01.",
+    nonPayableRuleStops:
+      "Geteld uit het Stop Activity Report van FedEx: een stop is één Stop ID van FedEx, ophalingen inbegrepen. Niet betaald: stops die FedEx als niet betaalbaar markeert.",
+    pickups: (n) => `${n} ophalingen`,
     exportSummary: (days, stops, nonPayable) => `${count(days, "dag", "dagen")} · ${stops} stops · ${nonPayable} niet betaald`,
     scanCodes: "Scancodes:",
     daysByOthers: (n, of) => `${n} van ${of} dagen door een ander`,

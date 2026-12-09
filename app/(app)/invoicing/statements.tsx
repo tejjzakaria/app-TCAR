@@ -142,6 +142,8 @@ export type StatementsData = {
 
 const BUCKET = "partner-statements";
 const MAX_BYTES = 20 * 1024 * 1024;
+/** Most Excel files in one FedEx import (as in actions.ts). */
+const MAX_FILES = 70;
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /** A day of a route driven by the route's own driver. */
 const SAME = "route";
@@ -331,12 +333,15 @@ function Uploader({
   const [choice, setChoice] = useState<string | null>(null);
   const [pdf, setPdf] = useState<File | null>(null);
   const [report, setReport] = useState<File | null>(null);
+  /** FedEx: its package export and Stop Activity Reports, read together. */
+  const [files, setFiles] = useState<File[]>([]);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [now, setNow] = useState(0);
   const busy = phase.kind === "uploading" || phase.kind === "reading";
   const partner = partners.find((p) => p.id === choice) ?? null;
   const reader = partner?.reader ?? null;
   const withDaily = !!reader && READERS[reader].daily;
+  const many = !!reader && READERS[reader].many;
 
   useEffect(() => {
     if (phase.kind !== "reading") return;
@@ -349,7 +354,39 @@ function Uploader({
     setChoice(id);
     setPdf(null);
     setReport(null);
+    setFiles([]);
     setPhase({ kind: "idle" });
+  }
+
+  function addFiles(list: File[]) {
+    const xlsx = list.filter(isXlsx);
+    setPhase(xlsx.length < list.length ? { kind: "error", msg: t.onlyXlsxHere } : { kind: "idle" });
+    setFiles((had) => {
+      const seen = new Set(had.map((f) => `${f.name}|${f.size}`));
+      return [...had, ...xlsx.filter((f) => !seen.has(`${f.name}|${f.size}`))].slice(0, MAX_FILES);
+    });
+  }
+
+  /** FedEx: every file goes up, the first is the statement's file and the rest are read with it. */
+  async function runMany(list: File[]) {
+    if (busy || !list.length) return;
+    if (list.some((f) => f.size > MAX_BYTES)) return setPhase({ kind: "error", msg: t.tooLarge });
+    setPhase({ kind: "uploading", name: t.filesChosen(list.length) });
+    const paths = await Promise.all(list.map((f) => store(f, true)));
+    if (paths.some((p) => !p)) return setPhase({ kind: "error", msg: t.uploadFailed });
+    const started = Date.now();
+    setNow(started);
+    setPhase({ kind: "reading", name: t.filesChosen(list.length), started, excel: true, matching: false });
+    const res = await importStatement(paths[0]!, list[0].name, {
+      partnerId: partner?.id ?? null,
+      extraPaths: paths.slice(1) as string[],
+      extraNames: list.slice(1).map((f) => f.name),
+    }).catch(() => ({ ok: false as const, error: t.connectionLost }));
+    if (!res.ok) return setPhase({ kind: "error", msg: res.error });
+    setPhase({ kind: "idle" });
+    setFiles([]);
+    toast(t.imported);
+    onImported(res.id);
   }
 
   async function store(file: File, excel: boolean) {
@@ -463,7 +500,101 @@ function Uploader({
             </button>
           </div>
 
-          {withDaily && reader ? (
+          {many && reader ? (
+            <>
+              <div
+                role="note"
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 14,
+                  background: "var(--chip)",
+                  color: "var(--text2)",
+                  fontSize: 13,
+                  marginBottom: 12,
+                }}
+              >
+                {t.readerHelp[reader]}
+              </div>
+              <DropZone
+                big
+                multiple
+                label={files.length ? t.addFiles : t.dropFilesOr}
+                link={files.length ? undefined : t.chooseFiles}
+                hint={files.length ? t.filesChosen(files.length) : t.fedexFilesHint}
+                accept={`${XLSX},.xlsx`}
+                file={null}
+                busy={busy}
+                status={status}
+                onFile={(f) => addFiles([f])}
+                onFiles={addFiles}
+              />
+              {files.length > 0 && (
+                <ul
+                  aria-label={t.fedexFiles}
+                  style={{
+                    listStyle: "none",
+                    margin: "10px 0 0",
+                    padding: 0,
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 6,
+                    maxHeight: 132,
+                    overflow: "auto",
+                  }}
+                >
+                  {files.map((f) => (
+                    <li
+                      key={`${f.name}|${f.size}`}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        padding: "3px 4px 3px 10px",
+                        borderRadius: 10,
+                        background: "var(--chip)",
+                        fontSize: 12,
+                        color: "var(--text2)",
+                      }}
+                    >
+                      <span style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
+                      {!busy && (
+                        <button
+                          type="button"
+                          aria-label={t.removeFile(f.name)}
+                          onClick={() => setFiles((had) => had.filter((x) => x !== f))}
+                          style={{ ...btnGhost, width: 22, height: 22, padding: 0, justifyContent: "center", border: 0 }}
+                        >
+                          <Icon d="M6 6l12 12M18 6L6 18" size={12} />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btnl"
+                  disabled={!files.length || busy}
+                  onClick={() => void runMany(files)}
+                  style={{ ...btnPrimary, height: 40, opacity: !files.length || busy ? 0.6 : 1 }}
+                >
+                  {busy ? <span className={styles.spin} style={{ ...spinner, width: 14, height: 14 }} /> : null}{" "}
+                  {files.length ? t.readFiles(files.length) : t.readStatement}
+                </button>
+                {files.length > 0 && !busy && (
+                  <button type="button" className="btn2" onClick={() => setFiles([])} style={{ ...btnGhost, height: 40 }}>
+                    {t.clearFiles}
+                  </button>
+                )}
+                {phase.kind === "error" && (
+                  <div role="alert" style={{ fontSize: 13, color: "var(--crit)", minWidth: 0, flex: 1 }}>
+                    {phase.msg}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : withDaily && reader ? (
             <>
               <div
                 role="note"
@@ -571,6 +702,8 @@ function DropZone({
   error,
   big,
   status,
+  multiple,
+  onFiles,
 }: {
   label: string;
   link?: string;
@@ -584,9 +717,18 @@ function DropZone({
   error?: boolean;
   big?: boolean;
   status?: ReactNode;
+  /** Takes several files at once (onFiles gets them all). */
+  multiple?: boolean;
+  onFiles?: (fs: File[]) => void;
 }) {
   const t = useT("invoicing").statements;
   const input = useRef<HTMLInputElement>(null);
+  const take = (list: FileList | null | undefined) => {
+    const all = Array.from(list ?? []);
+    if (!all.length || busy) return;
+    if (multiple && onFiles) onFiles(all);
+    else onFile(all[0]);
+  };
   const [over, setOver] = useState(false);
   const open = () => !busy && input.current?.click();
   return (
@@ -605,8 +747,7 @@ function DropZone({
       onDrop={(e: DragEvent) => {
         e.preventDefault();
         setOver(false);
-        const f = e.dataTransfer.files?.[0];
-        if (f && !busy) onFile(f);
+        take(e.dataTransfer.files);
       }}
       style={{
         position: "relative",
@@ -626,10 +767,10 @@ function DropZone({
         ref={input}
         type="file"
         accept={accept}
+        multiple={multiple}
         hidden
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onFile(f);
+          take(e.target.files);
           e.target.value = "";
         }}
       />
@@ -1410,7 +1551,10 @@ function StatementReview({
                       </td>
                       <td data-label={t.colServices} style={{ ...td, color: "var(--text2)", fontSize: 13, whiteSpace: "nowrap" }}>
                         {r.details ? (
-                          t.exportSummary(r.details.days.length, fmtNum(r.details.stops, 0), fmtNum(r.details.non_payable, 0))
+                          <>
+                            {t.exportSummary(r.details.days.length, fmtNum(r.details.stops, 0), fmtNum(r.details.non_payable, 0))}
+                            {r.details.pickups ? <> · {t.pickups(fmtNum(r.details.pickups, 0))}</> : null}
+                          </>
                         ) : (
                           <>
                             {t.lineCount(r.lines.length)}
@@ -2088,7 +2232,7 @@ function DaysTable({
               {codes.map(([k, n]) => `${k} ${fmtNum(n, 0)}`).join(" · ")}
             </div>
           )}
-          <div>{t.nonPayableRule}</div>
+          <div>{route.details.source === "stop-activity" ? t.nonPayableRuleStops : t.nonPayableRule}</div>
         </div>
       )}
     </div>

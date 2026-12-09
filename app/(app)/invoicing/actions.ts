@@ -10,7 +10,14 @@ import { getT } from "@/lib/i18n/server";
 import { ExtractionError, extractStatement, type ExtractedStatement } from "@/lib/statements/extract";
 import { assignDrivers, saveAssigned } from "@/lib/statements/assign";
 import { DPD_INSTRUCTIONS, readDpdDaily, type DpdDay } from "@/lib/statements/dpd";
-import { readFedexExport } from "@/lib/statements/fedex";
+import {
+  combineFedex,
+  mergeStopActivity,
+  readFedexExport,
+  readStopActivity,
+  type FedexExport,
+  type StopActivity,
+} from "@/lib/statements/fedex";
 import { mainDriver, nameKey, readMatching } from "@/lib/statements/matching";
 import { readerFor } from "@/lib/statements/readers";
 import { readFirstSheet, XlsxError } from "@/lib/statements/xlsx";
@@ -56,10 +63,8 @@ function mergeRoutes(routes: ExtractedStatement["routes"]) {
   return Array.from(byCode.values());
 }
 
-/** A partner's Excel export as a statement to save; null when it is no export we know. */
-function fromExcel(file: Buffer, partners: { id: string; name: string }[]) {
-  const fedex = readFedexExport(readFirstSheet(file));
-  if (!fedex) return null;
+/** FedEx's files as a statement to save. */
+function fromFedex(fedex: FedexExport, partners: { id: string; name: string }[]) {
   return {
     partner_id: matchPartner("FedEx", partners),
     partner_name: "FedEx",
@@ -79,8 +84,21 @@ function fromExcel(file: Buffer, partners: { id: string; name: string }[]) {
   };
 }
 
-/** What the upload says besides the file: the partner chosen, and that partner's daily report. */
-export type ImportOptions = { partnerId?: string | null; dailyPath?: string | null; dailyName?: string | null };
+/** Most Excel files in one FedEx import: a package export plus a Stop Activity Report per day of the period. */
+const MAX_FILES = 70;
+
+/**
+ * What the upload says besides the file: the partner chosen, that partner's
+ * daily report (DPD), and more Excel files read with it (FedEx's Stop Activity
+ * Reports, or its package export when the first file is a report).
+ */
+export type ImportOptions = {
+  partnerId?: string | null;
+  dailyPath?: string | null;
+  dailyName?: string | null;
+  extraPaths?: string[] | null;
+  extraNames?: string[] | null;
+};
 
 /**
  * Reads an uploaded partner statement and saves the routes and lines: a PDF
@@ -100,9 +118,21 @@ export async function importStatement(path: string, fileName: string, options: I
   const name = typeof fileName === "string" && fileName.trim() ? fileName.trim().slice(0, 200) : excel ? "statement.xlsx" : "statement.pdf";
   const dailyName =
     dailyPath && typeof options.dailyName === "string" && options.dailyName.trim() ? options.dailyName.trim().slice(0, 200) : "daily.xlsx";
+  const extraPaths = Array.isArray(options.extraPaths) ? options.extraPaths : [];
+  if (
+    extraPaths.length > MAX_FILES - 1 ||
+    extraPaths.some((p) => typeof p !== "string" || !PATH.test(p) || !p.toLowerCase().endsWith(".xlsx"))
+  )
+    return { ok: false, error: t.invalidUpload };
+  if (extraPaths.length && !excel) return { ok: false, error: t.invalidUpload };
+  const extraNames = extraPaths.map((_, i) => {
+    const n = Array.isArray(options.extraNames) ? options.extraNames[i] : null;
+    return typeof n === "string" && n.trim() ? n.trim().slice(0, 200) : `file-${i + 2}.xlsx`;
+  });
 
   const storage = supabase.storage.from(BUCKET);
-  const discard = () => storage.remove(dailyPath ? [path, dailyPath] : [path]);
+  const uploaded = [path, ...(dailyPath ? [dailyPath] : []), ...extraPaths];
+  const discard = () => storage.remove(uploaded);
 
   const { data: partners } = await supabase.from("partners").select("id, name");
   const chosen =
@@ -141,25 +171,57 @@ export async function importStatement(path: string, fileName: string, options: I
   }
 
   if (excel) {
-    let read: ReturnType<typeof fromExcel>;
-    try {
-      read = fromExcel(Buffer.from(await file.arrayBuffer()), partners ?? []);
-    } catch (error) {
-      if (!(error instanceof XlsxError)) console.error("Reading statement export failed", error);
-      read = null;
+    // Every Excel file is FedEx's package export or one of its Stop Activity Reports (one per day).
+    const files = [{ path, name, data: file }];
+    for (const [i, p] of extraPaths.entries()) {
+      const { data, error } = await storage.download(p);
+      if (error || !data) {
+        await discard();
+        return { ok: false, error: t.fileNotFound };
+      }
+      files.push({ path: p, name: extraNames[i], data });
     }
-    if (!read) {
+    let exported: { fedex: FedexExport; path: string; name: string } | null = null;
+    const reports: StopActivity[] = [];
+    for (const f of files) {
+      let rows: string[][] | null = null;
+      try {
+        rows = readFirstSheet(Buffer.from(await f.data.arrayBuffer()));
+      } catch (error) {
+        if (!(error instanceof XlsxError)) console.error("Reading statement export failed", error);
+      }
+      const asExport = rows ? readFedexExport(rows) : null;
+      const asReport = !asExport && rows ? readStopActivity(rows) : null;
+      if (asExport) {
+        if (exported) {
+          await discard();
+          return { ok: false, error: t.twoExports };
+        }
+        exported = { fedex: asExport, path: f.path, name: f.name };
+      } else if (asReport) reports.push(asReport);
+      else {
+        await discard();
+        return { ok: false, error: files.length > 1 ? t.unknownFile(f.name) : t.unknownExport };
+      }
+    }
+    const fedex = combineFedex(exported?.fedex ?? null, reports.length ? mergeStopActivity(reports) : null);
+    if (!fedex) {
       await discard();
-      return { ok: false, error: t.unknownExport };
+      return { ok: false, error: t.noStopsInPeriod };
     }
+    // The statement keeps the package export (else the first report); the reports were only counted.
+    const kept = exported ?? files[0];
+    const read = fromFedex(fedex, partners ?? []);
     const { data: id, error } = await supabase.rpc("import_partner_statement", {
-      payload: { ...read, partner_id: chosen?.id ?? read.partner_id, file_path: path, file_name: name },
+      payload: { ...read, partner_id: chosen?.id ?? read.partner_id, file_path: kept.path, file_name: kept.name },
     });
     if (error || typeof id !== "string") {
       await discard();
       console.error("Saving statement failed", error);
       return { ok: false, error: t.notSaved };
     }
+    const counted = uploaded.filter((p) => p !== kept.path);
+    if (counted.length) await storage.remove(counted);
     revalidatePath("/invoicing");
     return { ok: true, id };
   }
