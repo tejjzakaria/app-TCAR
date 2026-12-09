@@ -9,7 +9,16 @@ const en = {
   appName: "Team Cargo Driver",
   /** Monday first, as the office settings count them (1 = Monday). */
   weekdays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-  tabs: { label: "Main", today: "Today", shifts: "Shifts", hours: "Hours", docs: "Documents", me: "Me", fines: "Fines", profile: "Your profile" },
+  tabs: {
+    label: "Main",
+    today: "Today",
+    shifts: "Shifts",
+    hours: "Hours",
+    docs: "Documents",
+    me: "Me",
+    fines: "Fines",
+    profile: "Your profile",
+  },
 
   signIn: {
     pageTitle: "Sign in",
@@ -35,7 +44,6 @@ const en = {
       otherDevice: "You signed in on another phone, so you were signed out here. The app works on one phone at a time.",
     },
   },
-
 
   install: {
     title: "Put the app on your home screen",
@@ -66,8 +74,7 @@ const en = {
   today: {
     pageTitle: "Today",
     /** "Morning, Ahmed" */
-    greeting: (name: string, hour: number) =>
-      `${hour < 12 ? "Morning" : hour < 18 ? "Afternoon" : "Evening"}${name ? `, ${name}` : ""}`,
+    greeting: (name: string, hour: number) => `${hour < 12 ? "Morning" : hour < 18 ? "Afternoon" : "Evening"}${name ? `, ${name}` : ""}`,
     route: "TODAY'S ROUTE",
     noRoute: "No route number yet",
     start: "Start at depot",
@@ -534,7 +541,8 @@ const en = {
       tooManyBreaks: "That's the most breaks for one shift. Tell the office if you need another.",
       notClocked: "You are not clocked in.",
       /** Another shift of today is still clocked in. "Clock out of route A first, then start this shift." */
-      otherShift: (route: string) => (route ? `Clock out of ${route} first, then start this shift.` : "Clock out of your other shift first, then start this one."),
+      otherShift: (route: string) =>
+        route ? `Clock out of ${route} first, then start this shift.` : "Clock out of your other shift first, then start this one.",
       describe: "Describe the damage first.",
       settled: "The office has already settled this shift.",
       notYours: "This shift is no longer yours today. Go back to Today.",
@@ -806,7 +814,8 @@ const en = {
     pageTitle: "Call in sick",
     back: "Back",
     title: "Not feeling well?",
-    body: (time: string) => `Your planner is told straight away so your route can be covered. For today, please report before ${time} if you can.`,
+    body: (time: string) =>
+      `Your planner is told straight away so your route can be covered. For today, please report before ${time} if you can.`,
     when: "When are you sick?",
     today: "Today",
     tomorrow: "Tomorrow",
@@ -834,6 +843,22 @@ const en = {
     backToday: "Back to today",
     mistake: "I sent this by mistake",
     undoing: "Undoing…",
+    // Better again
+    better: "I'm better",
+    betterQ: "When can you work again?",
+    betterToday: "Today",
+    betterTomorrow: "Tomorrow",
+    betterSend: "Let my planner know",
+    betterSending: "Sending…",
+    betterCancel: "Not yet",
+    /** "Good to have you back, Ahmed" */
+    betterTitle: (name: string) => `Good to have you back${name ? `, ${name}` : ""}`,
+    betterBody: "Your planner can see you're better. Check Today for your shifts.",
+    betterOffice: "Planning marked you as recovered.",
+    workingFrom: "Working again from",
+    cardBetterTitle: "You're better",
+    /** "Working again from Thu 10 Dec" */
+    cardBetterBody: (day: string) => `Working again from ${day}`,
     cardTitle: "You called in sick",
     /** "Since Mon 7 Dec · back: not sure yet" */
     cardBody: (from: string, back: string) => `From ${from} · back: ${back.toLowerCase()}`,
@@ -844,6 +869,8 @@ const en = {
       range: "Pick a day from today up to two weeks ahead.",
       already: "You already reported sick for that day.",
       late: "Too late to undo it here. Call the office.",
+      betterRange: "Pick today or tomorrow.",
+      betterAlready: "You're already marked as back.",
       generic: "Could not send it. Check your connection, or call the office.",
     },
   },
@@ -926,7 +953,8 @@ const en = {
     pageTitle: "Fines",
     kicker: (open: string) => `${open} STILL TO PAY`,
     kickerNone: "NOTHING TO PAY",
-    intro: "Traffic fines and other costs that come off your pay. A traffic fine also has an administration fee on top. Tap View the fine to see the letter.",
+    intro:
+      "Traffic fines and other costs that come off your pay. A traffic fine also has an administration fee on top. Tap View the fine to see the letter.",
     unavailable: "Fines are not available yet. Try again later.",
     gone: "That fine could not be opened. It may have been removed.",
     none: "No fines. Keep it up!",

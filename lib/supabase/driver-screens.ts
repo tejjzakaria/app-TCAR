@@ -160,6 +160,9 @@ export type RawSick = {
   created_at: string;
   handled: boolean;
   can_undo: boolean;
+  recovered?: boolean;
+  recovered_by_office?: boolean;
+  can_recover?: boolean;
   released: { day: string; route: string | null; depot: string }[] | null;
 };
 
@@ -173,6 +176,9 @@ export function parseSick(r: RawSick): DriverSick {
     callback: r.callback,
     createdAt: r.created_at,
     handled: r.handled,
+    recovered: r.recovered === true,
+    recoveredByOffice: r.recovered_by_office === true,
+    canRecover: r.can_recover === true,
     canUndo: r.can_undo,
     released: r.released ?? [],
   };

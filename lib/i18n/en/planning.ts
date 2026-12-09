@@ -374,6 +374,21 @@ const en = {
     cancel: "Cancel",
     backSaved: "Back date saved",
     backFailed: "Could not save the back date. It must be after the first sick day.",
+    // The driver is better again
+    markRecovered: "Recovered",
+    workingFrom: "Working again from",
+    workingFromHint: "The first day they can work. From the first sick day up to tomorrow.",
+    restoreShifts: (n: number) => `Put their ${n === 1 ? "cancelled shift" : `${n} cancelled shifts`} from that day back on the plan`,
+    recovered: (driver: string, n: number) =>
+      `${driver} is marked as recovered${n ? `, ${n === 1 ? "1 shift" : `${n} shifts`} back on the plan` : ""}`,
+    recoverRange: "Pick a day from the first sick day up to tomorrow.",
+    recoverAlready: "This driver is already back. Refresh the page.",
+    recoverFailed: "Could not mark them recovered. Refresh and try again.",
+    /** "Sick from Mon 7 Dec · back at work Wed 9 Dec" */
+    spanRecovered: (from: string, back: string) => `Sick from ${from} · back at work ${back}`,
+    /** "Recovered, back Wed 9 Dec (driver)" */
+    recoveredDriver: (back: string) => `Better, back ${back} · said by the driver`,
+    recoveredOffice: (back: string, who: string) => `Recovered, back ${back} · ${who}`,
   },
   requests: {
     /** "3 requests from drivers" */
@@ -526,7 +541,8 @@ const en = {
     alreadyThere: "This driver is already planned at this depot that day.",
     gone: "This shift no longer exists. Reload the page.",
     settled: "This shift is already confirmed. Change it under Confirm hours.",
-    clocked: "The driver has already clocked in on this shift, so it can't be removed. Change the hours under Confirm hours, or mark a no-show.",
+    clocked:
+      "The driver has already clocked in on this shift, so it can't be removed. Change the hours under Confirm hours, or mark a no-show.",
     save: (m: string) => `Could not save: ${m}`,
   },
 };

@@ -22,6 +22,8 @@ type Row = {
   created_at: string;
   handled_at: string | null;
   handled_by: string | null;
+  recovered_at?: string | null;
+  recovered_by?: string | null;
   driver: { full_name: string; phone: string | null } | null;
 };
 
@@ -35,19 +37,30 @@ export async function loadSickReports(
   opts: { history?: boolean; days?: number; driverId?: string } = {},
 ): Promise<{ reports: SickReport[]; canHandle: boolean; days: number }> {
   const days = opts.days ?? 14;
-  const [{ supabase, allowed }, edit, leave] = await Promise.all([requireAccess("planning", 1), requireAccess("planning", 2), requireAccess("leave", 1)]);
+  const [{ supabase, allowed }, edit, leave] = await Promise.all([
+    requireAccess("planning", 1),
+    requireAccess("planning", 2),
+    requireAccess("leave", 1),
+  ]);
   // Leave people read them too (the history), but only Planning handles them.
   if (!allowed && !(opts.history && leave.allowed)) return { reports: [], canHandle: false, days };
-  let q = supabase
-    .from("sick_reports")
-    .select("id, driver_id, starts_on, back, back_on, note, callback, released, created_at, handled_at, handled_by, driver:drivers(full_name, phone)")
-    .is("withdrawn_at", null)
-    .gte("created_at", `${addDays(todayIso(), -days)}T00:00:00Z`)
-    .order("created_at", { ascending: false })
-    .limit(opts.history ? 200 : 50);
-  if (!opts.history) q = q.is("handled_at", null);
-  if (opts.driverId) q = q.eq("driver_id", opts.driverId);
-  const { data, error } = await q;
+  const query = (cols: string) => {
+    let q = supabase
+      .from("sick_reports")
+      .select(cols)
+      .is("withdrawn_at", null)
+      .gte("created_at", `${addDays(todayIso(), -days)}T00:00:00Z`)
+      .order("created_at", { ascending: false })
+      .limit(opts.history ? 200 : 50);
+    if (!opts.history) q = q.is("handled_at", null);
+    if (opts.driverId) q = q.eq("driver_id", opts.driverId);
+    return q;
+  };
+  const base =
+    "id, driver_id, starts_on, back, back_on, note, callback, released, created_at, handled_at, handled_by, driver:drivers(full_name, phone)";
+  let { data, error } = await query(`${base}, recovered_at, recovered_by`);
+  // Before 20261209210000_sick_recovered there is no recovery yet.
+  if (error) ({ data, error } = await query(base));
   // Before the migration the table is not there: show nothing rather than break Planning.
   if (error) return { reports: [], canHandle: false, days };
   const rows = (data ?? []) as unknown as Row[];
@@ -85,6 +98,8 @@ export async function loadSickReports(
       createdAt: r.created_at,
       handledAt: r.handled_at,
       handledBy: r.handled_by,
+      recoveredAt: r.recovered_at ?? null,
+      recoveredBy: r.recovered_by ?? null,
       released: (r.released ?? [])
         .map((id) => shifts.get(id))
         .filter((s): s is NonNullable<typeof s> => Boolean(s))

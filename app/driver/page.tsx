@@ -10,13 +10,7 @@ import { Suspense } from "react";
 import { addDays } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
-import {
-  loadDriverTimecardsMissing,
-  loadDriverToday,
-  loadDriverWeek,
-  requireDriver,
-  type DriverShift,
-} from "@/lib/supabase/driver";
+import { loadDriverTimecardsMissing, loadDriverToday, loadDriverWeek, requireDriver, type DriverShift } from "@/lib/supabase/driver";
 import { loadDriverSick, loadDriverSwaps } from "@/lib/supabase/driver-screens";
 import type { Formatters } from "@/lib/i18n/format";
 import type { DriverSick } from "@/lib/driver-sick";
@@ -97,8 +91,24 @@ async function Today() {
       {askPhone && <PhoneAsk driverId={me.id} current={me.phone?.trim() || null} />}
 
       {me.unreadMessages > 0 && (
-        <Link href="/driver/messages" className="glass press" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12, color: "var(--text)", border: "1px solid var(--ok-line)" }}>
-          <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 13, flex: "none", display: "grid", placeItems: "center", background: "var(--ok-bg)", color: "var(--ok)" }}>
+        <Link
+          href="/driver/messages"
+          className="glass press"
+          style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12, color: "var(--text)", border: "1px solid var(--ok-line)" }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 13,
+              flex: "none",
+              display: "grid",
+              placeItems: "center",
+              background: "var(--ok-bg)",
+              color: "var(--ok)",
+            }}
+          >
             <Ic d={D.chat} size={20} />
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
@@ -171,13 +181,31 @@ async function Today() {
 /** "You called in sick" while a sick report covers today or later. */
 function SickCard({ r, t, f }: { r: DriverSick; t: Awaited<ReturnType<typeof getT<"driverApp">>>["sick"]; f: Formatters }) {
   return (
-    <Link href="/driver/sick" className="glass press" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12, color: "var(--text)", border: "1px solid var(--crit-line)" }}>
-      <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 13, flex: "none", display: "grid", placeItems: "center", background: "var(--crit-bg)", color: "var(--crit)" }}>
+    <Link
+      href="/driver/sick"
+      className="glass press"
+      style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12, color: "var(--text)", border: "1px solid var(--crit-line)" }}
+    >
+      <span
+        aria-hidden="true"
+        style={{
+          width: 42,
+          height: 42,
+          borderRadius: 13,
+          flex: "none",
+          display: "grid",
+          placeItems: "center",
+          background: "var(--crit-bg)",
+          color: "var(--crit)",
+        }}
+      >
         <Ic d={D.thermo} size={20} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 16, fontWeight: 700 }}>{t.cardTitle}</div>
-        <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.cardBody(f.weekdayDay(r.startsOn), t.backs[r.back])}</div>
+        <div style={{ fontSize: 16, fontWeight: 700 }}>{r.recovered ? t.cardBetterTitle : t.cardTitle}</div>
+        <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
+          {r.recovered && r.backOn ? t.cardBetterBody(f.weekdayDay(r.backOn)) : t.cardBody(f.weekdayDay(r.startsOn), t.backs[r.back])}
+        </div>
       </div>
       <Ic d={D.right} size={18} />
     </Link>

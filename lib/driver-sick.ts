@@ -20,6 +20,12 @@ export type DriverSick = {
   handled: boolean;
   /** Within two hours and not handled by the office yet. */
   canUndo: boolean;
+  /** Someone said they're better: backOn is then the first day they work again. */
+  recovered: boolean;
+  /** The office said so, not the driver. */
+  recoveredByOffice: boolean;
+  /** They can still say they're better. */
+  canRecover: boolean;
   /** The planned shifts it cancelled. */
   released: { day: string; route: string | null; depot: string }[];
 };

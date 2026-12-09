@@ -185,7 +185,8 @@ const nl: typeof en = {
         .filter(Boolean)
         .join(" "),
     doneDays: (n) => `Chauffeurs nodig en tijden gekopieerd naar ${count(n, "dag", "dagen")}.`,
-    introOptions: "Kies een dag, wat er meegaat en waarheen. Chauffeurs met verlof, die nee zeiden of al ergens anders staan, worden overgeslagen.",
+    introOptions:
+      "Kies een dag, wat er meegaat en waarheen. Chauffeurs met verlof, die nee zeiden of al ergens anders staan, worden overgeslagen.",
     holds: (day, needed, planned) => `${day}: ${needed} nodig, ${planned} ingepland.`,
     what: "Wat kopiëren",
     whatDays: "Chauffeurs nodig, tijden en notitie",
@@ -343,6 +344,19 @@ const nl: typeof en = {
     cancel: "Annuleren",
     backSaved: "Terugdatum opgeslagen",
     backFailed: "Opslaan lukte niet. De terugdatum moet na de eerste ziektedag liggen.",
+    markRecovered: "Hersteld",
+    workingFrom: "Werkt weer vanaf",
+    workingFromHint: "De eerste dag dat ze kunnen werken. Van de eerste ziektedag tot en met morgen.",
+    restoreShifts: (n: number) =>
+      `Zet hun ${n === 1 ? "geannuleerde dienst" : `${n} geannuleerde diensten`} vanaf die dag terug op de planning`,
+    recovered: (driver: string, n: number) =>
+      `${driver} is hersteld gemeld${n ? `, ${n === 1 ? "1 dienst" : `${n} diensten`} terug op de planning` : ""}`,
+    recoverRange: "Kies een dag van de eerste ziektedag tot en met morgen.",
+    recoverAlready: "Deze chauffeur is al terug. Vernieuw de pagina.",
+    recoverFailed: "Hersteld melden lukte niet. Vernieuw de pagina en probeer het opnieuw.",
+    spanRecovered: (from: string, back: string) => `Ziek vanaf ${from} · weer aan het werk ${back}`,
+    recoveredDriver: (back: string) => `Beter, terug ${back} · gemeld door de chauffeur`,
+    recoveredOffice: (back: string, who: string) => `Hersteld, terug ${back} · ${who}`,
   },
   requests: {
     title: (n: number): string => (n === 1 ? "1 aanvraag van een chauffeur" : `${n} aanvragen van chauffeurs`),
@@ -364,7 +378,9 @@ const nl: typeof en = {
     confirmReject: "Afwijzen",
     cancel: "Annuleren",
     leaveApproved: (driver: string, n: number) =>
-      n > 0 ? `Verlof goedgekeurd voor ${driver} · ${n === 1 ? "1 dienst" : `${n} diensten`} van de planning gehaald` : `Verlof goedgekeurd voor ${driver}`,
+      n > 0
+        ? `Verlof goedgekeurd voor ${driver} · ${n === 1 ? "1 dienst" : `${n} diensten`} van de planning gehaald`
+        : `Verlof goedgekeurd voor ${driver}`,
     leaveRejected: (driver: string) => `Verlof afgewezen voor ${driver}`,
     swapApproved: (to: string) => `Ruil goedgekeurd · de dienst is nu van ${to}`,
     swapRejected: "Ruil afgewezen",
@@ -478,7 +494,8 @@ const nl: typeof en = {
     alreadyThere: "Deze chauffeur is die dag al ingepland bij dit depot.",
     gone: "Deze dienst bestaat niet meer. Laad de pagina opnieuw.",
     settled: "Deze dienst is al bevestigd. Wijzig hem onder Uren bevestigen.",
-    clocked: "De chauffeur is al ingeklokt op deze dienst, dus hij kan niet weg. Pas de uren aan onder Uren bevestigen, of zet hem op Niet gekomen.",
+    clocked:
+      "De chauffeur is al ingeklokt op deze dienst, dus hij kan niet weg. Pas de uren aan onder Uren bevestigen, of zet hem op Niet gekomen.",
     save: (m) => `Kon niet opslaan: ${m}`,
   },
 };

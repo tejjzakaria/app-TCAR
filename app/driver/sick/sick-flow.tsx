@@ -28,6 +28,9 @@ type RawSick = {
   created_at: string;
   handled: boolean;
   can_undo: boolean;
+  recovered?: boolean;
+  recovered_by_office?: boolean;
+  can_recover?: boolean;
   released: DriverSick["released"] | null;
 };
 
@@ -41,6 +44,9 @@ const fromRaw = (r: RawSick): DriverSick => ({
   createdAt: r.created_at,
   handled: r.handled,
   canUndo: r.can_undo,
+  recovered: r.recovered === true,
+  recoveredByOffice: r.recovered_by_office === true,
+  canRecover: r.can_recover === true,
   released: r.released ?? [],
 });
 
@@ -111,6 +117,21 @@ export function SickFlow({
     router.refresh();
   }
 
+  /** "I'm better": working again today or tomorrow (from the first sick day when that is still to come). */
+  async function better(day: string) {
+    if (!report) return;
+    setBusy(true);
+    setError(null);
+    const { data, error: err } = await createDriverBrowserClient().rpc("driver_sick_recovered", { report: report.id, back_day: day });
+    setBusy(false);
+    if (err) {
+      setError(err.code === "22023" ? t.errors.betterRange : err.code === "55000" ? t.errors.betterAlready : t.errors.generic);
+      return;
+    }
+    setReport(fromRaw(data as RawSick));
+    router.refresh();
+  }
+
   return (
     <main className="drv-main bare">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -122,11 +143,23 @@ export function SickFlow({
       </div>
 
       {report ? (
-        <Sent report={report} firstName={firstName} busy={busy} error={error} onUndo={undo} />
+        <Sent report={report} today={today} firstName={firstName} busy={busy} error={error} onUndo={undo} onBetter={better} />
       ) : (
         <>
           <section className="glass" style={{ ...card, flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-            <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 13, flex: "none", display: "grid", placeItems: "center", background: "var(--crit-bg)", color: "var(--crit)" }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 13,
+                flex: "none",
+                display: "grid",
+                placeItems: "center",
+                background: "var(--crit-bg)",
+                color: "var(--crit)",
+              }}
+            >
               <Ic d={D.thermo} size={20} />
             </span>
             <div>
@@ -142,7 +175,12 @@ export function SickFlow({
             <div role="group" aria-labelledby="drv-sick-when" style={chipRow}>
               <Chip on={when === "today"} onClick={() => setWhen("today")} label={t.today} sub={f.weekdayDay(today)} />
               <Chip on={when === "tomorrow"} onClick={() => setWhen("tomorrow")} label={t.tomorrow} sub={f.weekdayDay(addDays(today, 1))} />
-              <Chip on={when === "other"} onClick={() => setWhen("other")} label={t.other} sub={when === "other" ? f.weekdayDay(other) : undefined} />
+              <Chip
+                on={when === "other"}
+                onClick={() => setWhen("other")}
+                label={t.other}
+                sub={when === "other" ? f.weekdayDay(other) : undefined}
+              />
             </div>
             {when === "other" && (
               <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, fontWeight: 600 }}>
@@ -185,7 +223,17 @@ export function SickFlow({
                 style={{ ...field, height: "auto", padding: 12, resize: "vertical", fontFamily: "inherit" }}
               />
             </label>
-            <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: 15, fontWeight: 600, minHeight: 44 }}>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                fontSize: 15,
+                fontWeight: 600,
+                minHeight: 44,
+              }}
+            >
               {t.callback}
               <input type="checkbox" className="drv-switch" checked={callback} onChange={(e) => setCallback(e.target.checked)} />
             </label>
@@ -216,19 +264,101 @@ export function SickFlow({
   );
 }
 
-function Sent({ report, firstName, busy, error, onUndo }: { report: DriverSick; firstName: string; busy: boolean; error: string | null; onUndo: () => void }) {
+function Sent({
+  report,
+  today,
+  firstName,
+  busy,
+  error,
+  onUndo,
+  onBetter,
+}: {
+  report: DriverSick;
+  today: string;
+  firstName: string;
+  busy: boolean;
+  error: string | null;
+  onUndo: () => void;
+  onBetter: (day: string) => void;
+}) {
   const t = useT("driverApp").sick;
   const f = useFormat();
+  const [asking, setAsking] = useState(false);
+  // Working again today or tomorrow; never before the first sick day.
+  const first = report.startsOn > today ? report.startsOn : today;
+  const [day, setDay] = useState(first);
   const shifts = report.released.map((r) => `${r.route ?? r.depot} · ${f.weekdayDay(r.day)}`);
-  const rows: [string, ReactNode][] = [
-    [t.sickFrom, f.weekdayDay(report.startsOn)],
-    [t.expectedBack, report.backOn ? `${t.backs[report.back]} · ${f.weekdayDay(report.backOn)}` : t.backs[report.back]],
-    [t.released(shifts.length), shifts.length ? shifts.map((s) => <div key={s}>{s}</div>) : t.noneReleased],
-  ];
+  const rows: [string, ReactNode][] = report.recovered
+    ? [
+        [t.sickFrom, f.weekdayDay(report.startsOn)],
+        [t.workingFrom, report.backOn ? f.weekdayDay(report.backOn) : "—"],
+      ]
+    : [
+        [t.sickFrom, f.weekdayDay(report.startsOn)],
+        [t.expectedBack, report.backOn ? `${t.backs[report.back]} · ${f.weekdayDay(report.backOn)}` : t.backs[report.back]],
+        [t.released(shifts.length), shifts.length ? shifts.map((s) => <div key={s}>{s}</div>) : t.noneReleased],
+      ];
+  if (report.recovered)
+    return (
+      <>
+        <section className="glass drv-pop" style={{ ...card, alignItems: "center", textAlign: "center", padding: "26px 18px" }}>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: 22,
+              display: "grid",
+              placeItems: "center",
+              background: "var(--ok-bg)",
+              color: "var(--ok)",
+            }}
+          >
+            <Ic d={D.check} size={30} />
+          </span>
+          <h1 style={{ margin: 0, font: `700 24px ${F.display}`, letterSpacing: "-.02em" }}>{t.betterTitle(firstName)}</h1>
+          <p style={{ ...muted, fontSize: 14 }}>{report.recoveredByOffice ? t.betterOffice : t.betterBody}</p>
+        </section>
+        <section className="glass" style={{ borderRadius: 24, padding: 6 }}>
+          <dl style={{ margin: 0 }}>
+            {rows.map(([k, v], i) => (
+              <div
+                key={k}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  padding: 12,
+                  fontSize: 14,
+                  borderBottom: i === rows.length - 1 ? "none" : "1px solid var(--row-line)",
+                }}
+              >
+                <dt style={{ color: "var(--muted)" }}>{k}</dt>
+                <dd style={{ margin: 0, fontWeight: 600, textAlign: "right" }}>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <Link href="/driver" className="drv-cta press" style={{ height: 54 }}>
+          {t.backToday}
+        </Link>
+      </>
+    );
   return (
     <>
       <section className="glass drv-pop" style={{ ...card, alignItems: "center", textAlign: "center", padding: "26px 18px" }}>
-        <span aria-hidden="true" style={{ width: 64, height: 64, borderRadius: 22, display: "grid", placeItems: "center", background: "var(--ok-bg)", color: "var(--ok)" }}>
+        <span
+          aria-hidden="true"
+          style={{
+            width: 64,
+            height: 64,
+            borderRadius: 22,
+            display: "grid",
+            placeItems: "center",
+            background: "var(--ok-bg)",
+            color: "var(--ok)",
+          }}
+        >
           <Ic d={D.check} size={30} />
         </span>
         <h1 style={{ margin: 0, font: `700 24px ${F.display}`, letterSpacing: "-.02em" }}>{t.sentTitle(firstName)}</h1>
@@ -240,7 +370,14 @@ function Sent({ report, firstName, busy, error, onUndo }: { report: DriverSick; 
           {rows.map(([k, v], i) => (
             <div
               key={k}
-              style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: 12, fontSize: 14, borderBottom: i === rows.length - 1 && !report.callback ? "none" : "1px solid var(--row-line)" }}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 12,
+                padding: 12,
+                fontSize: 14,
+                borderBottom: i === rows.length - 1 && !report.callback ? "none" : "1px solid var(--row-line)",
+              }}
             >
               <dt style={{ color: "var(--muted)" }}>{k}</dt>
               <dd style={{ margin: 0, fontWeight: 600, textAlign: "right" }}>{v}</dd>
@@ -261,11 +398,46 @@ function Sent({ report, firstName, busy, error, onUndo }: { report: DriverSick; 
         </p>
       )}
 
+      {asking && (
+        <section className="glass" style={card}>
+          <h2 id="drv-better-when" style={{ ...h2, fontSize: 15 }}>
+            {t.betterQ}
+          </h2>
+          <div role="group" aria-labelledby="drv-better-when" style={chipRow}>
+            <Chip
+              on={day === first}
+              onClick={() => setDay(first)}
+              label={first === today ? t.betterToday : f.weekdayDay(first)}
+              sub={first === today ? f.weekdayDay(first) : undefined}
+            />
+            <Chip
+              on={day === addDays(first, 1)}
+              onClick={() => setDay(addDays(first, 1))}
+              label={first === today ? t.betterTomorrow : f.weekdayDay(addDays(first, 1))}
+              sub={first === today ? f.weekdayDay(addDays(first, 1)) : undefined}
+            />
+          </div>
+          <button type="button" className="drv-cta press" style={{ height: 54 }} disabled={busy} onClick={() => onBetter(day)}>
+            {busy && <span className="drv-spin" aria-hidden="true" />}
+            {busy ? t.betterSending : t.betterSend}
+          </button>
+          <button type="button" className="drv-btn2 press" style={{ height: 48 }} disabled={busy} onClick={() => setAsking(false)}>
+            {t.betterCancel}
+          </button>
+        </section>
+      )}
+
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <Link href="/driver" className="drv-cta press" style={{ height: 54 }}>
+        {report.canRecover && !asking && (
+          <button type="button" className="drv-cta press" style={{ height: 54 }} disabled={busy} onClick={() => setAsking(true)}>
+            <Ic d={D.check} size={19} />
+            {t.better}
+          </button>
+        )}
+        <Link href="/driver" className={report.canRecover && !asking ? "drv-btn2 press" : "drv-cta press"} style={{ height: 54 }}>
           {t.backToday}
         </Link>
-        {report.canUndo && (
+        {report.canUndo && !asking && (
           <button type="button" className="drv-btn2 press" style={{ height: 50 }} disabled={busy} onClick={onUndo}>
             {busy ? t.undoing : t.mistake}
           </button>
