@@ -92,6 +92,15 @@ const en = {
     call: "Call",
     beforeTitle: "Before you clock in",
     beforeBody: "Clock in unlocks once your van check is done.",
+    beforeBodyQr: "Today only the QR scan: no photos needed.",
+    /** Why the photos are asked today (Settings → Van check), by van_checks.photos_reason. */
+    photosWhy: {
+      every_shift: "Asked on every shift",
+      first: "Your first van check with photos",
+      asked: "The office asked for photos",
+      van_changed: "Another van than at your last check",
+      schedule: "Your regular van check",
+    } as Record<string, string>,
     stepScan: "Scan your van",
     stepScanSub: "The QR sticker on the windshield",
     stepPhotos: "Take 6 vehicle photos",
@@ -278,8 +287,8 @@ const en = {
     pageTitle: "Van check",
     title: "Van check",
     back: "Back",
-    /** "1 / 3" */
-    step: (n: number) => `${n} / 3`,
+    /** "1 / 3"; "1 / 2" when no photos are needed today. */
+    step: (n: number, of: number) => `${n} / ${of}`,
     noShift: "You have no shift today, so there is no van to check.",
     backToToday: "Back to today",
 
@@ -302,6 +311,15 @@ const en = {
     otherVanBody: (planned: string) => `You are planned on ${planned}. Scan that van, or ask the office to change your van.`,
     offRoad: "This van is marked off the road. Check with the office before you drive it.",
     continuePhotos: "Continue to photos",
+    /** Why the photos are asked today, by van_checks.photos_reason. */
+    photosWhy: {
+      every_shift: "Asked on every shift",
+      first: "Your first van check with photos",
+      asked: "The office asked for photos",
+      van_changed: "Another van than at your last check",
+      schedule: "Your regular van check",
+    } as Record<string, string>,
+    noPhotosToday: "No photos needed today. Continue to clock in.",
     scanAgain: "Scan again",
 
     photosTitle: "Vehicle photos",
@@ -339,6 +357,8 @@ const en = {
     sumPhotosSub: "Sent to the office",
     sumDamage: "New damage reported",
     sumNoDamage: "No new damage",
+    sumNoPhotos: "No photos needed today",
+    sumNoPhotosSub: "Only the QR scan today",
     timeNow: "Time now",
     slideClockIn: "Slide to clock in",
     releaseClockIn: "Let go to clock in",

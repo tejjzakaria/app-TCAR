@@ -24,10 +24,12 @@ import { toast } from "@/lib/toast";
 import { addMember, inviteMember, resetMemberMfa, saveCompany, setMemberAccess, setNotification, type Result } from "./actions";
 import { AccessDialog, type NewPerson } from "./AccessDialog";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
+import { VanCheckSection } from "./van-check-section";
+import type { VanCheckRule } from "@/lib/van-check-rule";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
 
-export type SectionId = "team" | "company" | "notif";
+export type SectionId = "team" | "company" | "vancheck" | "notif";
 
 export type Member = {
   id: string;
@@ -76,6 +78,8 @@ export type SettingsData = {
   notifs: Record<NotifKey, boolean>;
   /** Every depot, for the depots someone may plan. */
   depots: { id: string; label: string }[];
+  /** When the driver app asks for the van photos; null before migration 20261209120000. */
+  vanCheckRule: VanCheckRule | null;
   /** Full access: may change what others can do. */
   canManageTeam: boolean;
   canEditCompany: boolean;
@@ -84,6 +88,7 @@ export type SettingsData = {
 const SECTIONS: { id: SectionId; d: string }[] = [
   { id: "team", d: ICONS.drivers },
   { id: "company", d: ICONS.partners },
+  { id: "vancheck", d: ICONS.qr },
   { id: "notif", d: ICONS.bell },
 ];
 
@@ -143,6 +148,7 @@ export function SettingsView({
   company,
   notifs,
   depots,
+  vanCheckRule,
   canManageTeam,
   canEditCompany,
   initialSection = "team",
@@ -913,6 +919,8 @@ export function SettingsView({
               </div>
             </section>
           )}
+
+          {sec === "vancheck" && <VanCheckSection rule={vanCheckRule} canEdit={canEditCompany} />}
 
           {sec === "notif" && (
             <section className="glass" style={{ borderRadius: 24, padding: "8px 22px", maxWidth: 760 }}>

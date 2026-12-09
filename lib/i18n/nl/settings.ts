@@ -8,7 +8,7 @@ import type en from "../en/settings";
 
 /** Dutch: The Settings page. Same keys as ../en/settings.ts. */
 const nl: typeof en = {
-  sections: { team: "Team en toegang", company: "Bedrijfsgegevens", notif: "Meldingen" },
+  sections: { team: "Team en toegang", company: "Bedrijfsgegevens", notif: "Meldingen", vancheck: "Buscheck" },
   sectionsLabel: "Onderdelen van instellingen",
   tiles: {
     members: "Teamleden",
@@ -81,6 +81,42 @@ const nl: typeof en = {
     termDays: (n: number) => `${n} dagen`,
     saved: "Wijzigingen opgeslagen",
     readOnly: "Alleen mensen die Bedrijfsgegevens mogen bewerken, kunnen dit wijzigen.",
+  },
+  /** Instellingen → Buscheck, en dezelfde regel op de chauffeurspagina. */
+  vanCheck: {
+    title: "Buscheck",
+    text: "Wanneer de chauffeursapp om de zes foto's van de bus vraagt voordat de chauffeur inklokt",
+    qrNote: "Chauffeurs scannen elke dienst de QR-code in hun bus. De zes foto's en de vraag over schade volgen deze regel.",
+    photos: "Zes foto's",
+    modes: { weekdays: "Wekelijks", every_days: "Om de paar dagen", every_shift: "Elke dienst", never: "Nooit" },
+    modeHints: {
+      weekdays: "Op de dagen die je kiest. Is de chauffeur die dag vrij, dan bij de eerste dienst daarna.",
+      every_days: "Als de laatste check met foto's zoveel dagen of langer geleden is.",
+      every_shift: "Voor elke dienst, zoals eerst.",
+      never: "Alleen de QR-scan, tenzij kantoor op de chauffeurspagina om foto's vraagt.",
+    },
+    onDays: "Op",
+    dayChips: ["ma", "di", "wo", "do", "vr", "za", "zo"],
+    everyDays: "Minstens eens per",
+    daysUnit: (n: number) => (n === 1 ? "dag" : "dagen"),
+    vanChange: "Ook als de bus is gewisseld",
+    vanChangeHint: "Als de bus die ze scannen een andere is dan bij hun laatste check met foto's.",
+    always: "De eerste buscheck van een chauffeur is altijd met foto's, net als een check waar kantoor op de chauffeurspagina om vraagt.",
+    summary: {
+      every_shift: "Foto's voor elke dienst",
+      never: "Alleen de QR-scan",
+      weekdays: (days: string) => `Foto's elke ${days}`,
+      every_days: (n: number) => (n === 1 ? "Foto's elke dag" : `Foto's minstens eens per ${n} dagen`),
+      vanChange: ", en ook als de bus is gewisseld",
+      and: "en",
+      dayNames: ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"],
+    },
+    saved: "Buscheckregel opgeslagen",
+    notReady: "Hiervoor is de database-update voor de buscheckregel nodig (migratie 20261209120000). Tot die is uitgevoerd, maken chauffeurs elke dienst de foto's.",
+    readOnly: "Alleen wie Bedrijfsgegevens mag wijzigen, kan dit aanpassen.",
+    invalid: "Kies minstens één dag, of een aantal dagen van 1 tot 60.",
+    notAllowed: "Je mag de buscheckregel niet wijzigen.",
+    save: (msg: string) => `De buscheckregel kon niet worden opgeslagen: ${msg}`,
   },
   notifs: {
     doc_expiry: { label: "Herinneringen bij verlopende documenten", text: "Mail me 30 dagen voordat een document van een chauffeur verloopt" },

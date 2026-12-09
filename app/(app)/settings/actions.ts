@@ -12,6 +12,7 @@ import { cleanAccess, cleanDepots, may } from "@/lib/access";
 import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { teamGuard } from "@/lib/tables/server";
+import { vanCheckRuleJson, type VanCheckRule } from "@/lib/van-check-rule";
 import { NOTIFS, PAYMENT_TERMS } from "./config";
 import type { Company } from "./view";
 
@@ -228,6 +229,20 @@ export async function saveCompany(input: Company): Promise<Result> {
       error: t.saveCompany(error.message),
     };
 
+  revalidatePath(PATH);
+  return { ok: true };
+}
+
+/** Save when the driver app asks for the six van photos (Settings → Van check). */
+export async function saveVanCheckRule(input: VanCheckRule): Promise<Result> {
+  const { supabase, user } = await requireUser();
+  const t = (await getT("settings")).vanCheck;
+  if (!may(user, "company", 2)) return { ok: false, error: t.notAllowed };
+  const rule = vanCheckRuleJson(input);
+  if (!rule) return { ok: false, error: t.invalid };
+  const { data, error } = await supabase.from("company_settings").update({ van_check_rule: rule }).eq("id", 1).select("id");
+  if (error) return { ok: false, error: t.save(error.message) };
+  if (!data?.length) return { ok: false, error: t.notAllowed };
   revalidatePath(PATH);
   return { ok: true };
 }

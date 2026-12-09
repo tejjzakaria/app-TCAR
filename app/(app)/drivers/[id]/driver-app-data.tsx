@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { may, planningLimit } from "@/lib/access";
 import { requireUser } from "@/lib/supabase/server";
 import { SickHistorySlot } from "../../planning/sick-data";
+import { readVanCheckRule, DEFAULT_VAN_CHECK_RULE } from "@/lib/van-check-rule";
 import { DriverAppPanel, type AppPanelData } from "./DriverAppPanel";
 
 type Status = { invited_at: string; last_sign_in_at: string | null; last_seen_at: string | null; phones: number; reminders: boolean };
@@ -25,7 +26,7 @@ async function DriverAppLoader({ driverId, driverName }: { driverId: string; dri
   if (!status) return null;
 
   const canFleet = may(user, "fleet", 1) || may(user, "planning", 1);
-  const [pushRes, msgRes, vanRes] = await Promise.all([
+  const [pushRes, msgRes, vanRes, ownRuleRes, companyRuleRes] = await Promise.all([
     supabase.rpc("driver_push_status", { driver: driverId }),
     supabase.from("driver_messages").select("id, body, audience, sent_by, sent_at, read_at").eq("driver_id", driverId).order("sent_at", { ascending: false }).limit(20),
     canFleet
@@ -36,7 +37,11 @@ async function DriverAppLoader({ driverId, driverName }: { driverId: string; dri
           .order("day", { ascending: false })
           .limit(10)
       : Promise.resolve({ data: null, error: null }),
+    // Apart: before migration 20261209120000 these columns are not there, and the rest still loads.
+    supabase.from("drivers").select("van_check_rule, van_check_requested_at").eq("id", driverId).maybeSingle(),
+    supabase.from("company_settings").select("van_check_rule").eq("id", 1).maybeSingle(),
   ]);
+  const ownRule = ownRuleRes.data as { van_check_rule: unknown; van_check_requested_at: string | null } | null;
 
   const data: AppPanelData = {
     driverId,
@@ -56,6 +61,15 @@ async function DriverAppLoader({ driverId, driverName }: { driverId: string; dri
       : (
           (msgRes.data ?? []) as { id: string; body: string; audience: string | null; sent_by: string; sent_at: string; read_at: string | null }[]
         ).map((m) => ({ id: m.id, body: m.body, audience: m.audience, sentBy: m.sent_by, sentAt: m.sent_at, readAt: m.read_at })),
+    vanRule:
+      ownRuleRes.error || !ownRule
+        ? null
+        : {
+            own: readVanCheckRule(ownRule.van_check_rule),
+            company: readVanCheckRule((companyRuleRes.data as { van_check_rule: unknown } | null)?.van_check_rule) ?? DEFAULT_VAN_CHECK_RULE,
+            requestedAt: ownRule.van_check_requested_at,
+            canEdit: may(user, "drivers", 2),
+          },
     vanChecks:
       vanRes.error || !vanRes.data
         ? null
@@ -78,6 +92,8 @@ async function DriverAppLoader({ driverId, driverName }: { driverId: string; dri
             damage: c.damage,
             damageNote: c.damage_note,
             completed: c.completed_at !== null,
+            // Finished without the damage question: the QR scan was enough (migration 20261209120000).
+            qrOnly: c.completed_at !== null && c.damage === null,
             handled: c.handled_at !== null,
           })),
   };

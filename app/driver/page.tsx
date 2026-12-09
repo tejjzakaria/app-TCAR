@@ -343,9 +343,21 @@ function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
 
   const c = s.check;
   const photos = c?.photos.length ?? 0;
+  // The six photos only when the rule asks for them today (Settings → Van check).
+  const withPhotos = c ? c.withPhotos : s.photos.needed;
+  const reason = c ? c.photosReason : s.photos.reason;
   const steps = [
     { title: t.stepScan, sub: c ? t.scanned(showPlate(c.plate)) : t.stepScanSub, done: Boolean(c), d: D.scan },
-    { title: t.stepPhotos, sub: c?.completedAt ? t.photosTaken(6) : photos ? t.photosTaken(photos) : t.stepPhotosSub, done: Boolean(c?.completedAt), d: D.camera },
+    ...(withPhotos
+      ? [
+          {
+            title: t.stepPhotos,
+            sub: c?.completedAt ? t.photosTaken(6) : photos ? t.photosTaken(photos) : reason ? t.photosWhy[reason] : t.stepPhotosSub,
+            done: Boolean(c?.completedAt),
+            d: D.camera,
+          },
+        ]
+      : []),
     { title: t.stepClock, sub: t.stepClockSub, done: false, d: D.clock },
   ];
   const current = steps.findIndex((x) => !x.done);
@@ -353,7 +365,7 @@ function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
     <section className="glass" style={card}>
       <div>
         <h2 style={h2}>{t.beforeTitle}</h2>
-        <p style={{ ...muted, fontSize: 13, marginTop: 3 }}>{t.beforeBody}</p>
+        <p style={{ ...muted, fontSize: 13, marginTop: 3 }}>{withPhotos ? t.beforeBody : t.beforeBodyQr}</p>
       </div>
       <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
         {steps.map((x, i) => (
@@ -377,7 +389,7 @@ function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
         ))}
       </ol>
       <Link href="/driver/check" className="drv-cta press">
-        {current === 2 ? t.goClockIn : c ? t.continueCheck : t.startCheck}
+        {current === steps.length - 1 ? t.goClockIn : c ? t.continueCheck : t.startCheck}
         <Ic d={D.arrow} size={18} />
       </Link>
     </section>

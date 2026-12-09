@@ -299,6 +299,8 @@ export async function loadFleet(): Promise<FleetData> {
       damage: c.damage,
       damageNote: c.damage_note,
       completed: Boolean(c.completed_at),
+      // Finished without the damage question: only the QR scan (migration 20261209120000).
+      qrOnly: Boolean(c.completed_at) && c.damage === null,
       clockIn: clock?.clock_in_at ?? null,
       clockOut: clock?.clock_out_at ?? null,
       handledAt: c.handled_at,

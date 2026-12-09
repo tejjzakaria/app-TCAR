@@ -63,8 +63,12 @@ export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; first
     );
   }
 
-  const n = step === "scan" ? 1 : step === "photos" ? 2 : 3;
-  const back = step === "photos" ? () => setStep("scan") : step === "clock" ? () => setStep("photos") : null;
+  // The six photos only when the rule asks for them today (Settings → Van check).
+  const photos = check ? check.withPhotos : shift.photos.needed;
+  const total = photos ? 3 : 2;
+  const n = step === "scan" ? 1 : step === "photos" ? 2 : total;
+  const back =
+    step === "photos" ? () => setStep("scan") : step === "clock" ? () => setStep(check?.withPhotos === false ? "scan" : "photos") : null;
 
   return (
     <main className="drv-main bare">
@@ -80,11 +84,11 @@ export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; first
         )}
         <div style={{ fontSize: 16, fontWeight: 700 }}>{t.title}</div>
         <span style={{ font: `500 11px ${F.mono}`, letterSpacing: ".12em", color: "var(--muted)", width: 44, textAlign: "right" }}>
-          {t.step(n)}
+          {t.step(n, total)}
         </span>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }} aria-hidden="true">
-        {[1, 2, 3].map((i) => (
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))`, gap: 6 }} aria-hidden="true">
+        {Array.from({ length: total }, (_, i) => i + 1).map((i) => (
           <span key={i} style={{ height: 5, borderRadius: 4, background: i <= n ? "var(--bar)" : "var(--chip)" }} />
         ))}
       </div>
@@ -101,7 +105,7 @@ export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; first
             setInfo(i);
             setRescan(false);
           }}
-          onContinue={() => setStep("photos")}
+          onContinue={() => setStep(check && !check.withPhotos && check.completedAt ? "clock" : "photos")}
         />
       )}
       {step === "photos" && check && (
@@ -213,12 +217,18 @@ function ClockIn({
           sub={check.matched ? t.sumVanMatched(shift.route) : t.sumVanOther}
           warn={!check.matched}
         />
-        <SumRow title={t.sumPhotos} sub={t.sumPhotosSub} />
-        <SumRow
-          title={check.damage ? t.sumDamage : t.sumNoDamage}
-          sub={check.damage ? (check.damageNote ?? "") : t.sumPhotosSub}
-          warn={Boolean(check.damage)}
-        />
+        {check.withPhotos ? (
+          <>
+            <SumRow title={t.sumPhotos} sub={t.sumPhotosSub} />
+            <SumRow
+              title={check.damage ? t.sumDamage : t.sumNoDamage}
+              sub={check.damage ? (check.damageNote ?? "") : t.sumPhotosSub}
+              warn={Boolean(check.damage)}
+            />
+          </>
+        ) : (
+          <SumRow title={t.sumNoPhotos} sub={t.sumNoPhotosSub} />
+        )}
       </div>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "12px 0 4px" }}>
         <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.timeNow}</span>

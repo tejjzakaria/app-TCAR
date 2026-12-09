@@ -166,6 +166,8 @@ export function ShiftSheet({
                           <span>{s.check.doneAt ? t.checkDone(nlClock(s.check.doneAt)) : t.checkBusy}</span>
                           {!s.check.matched && <span style={{ fontSize: 12, color: "var(--warn)", fontWeight: 600 }}>{t.checkOtherVan(showPlate(s.check.plate))}</span>}
                           {s.check.damage && <span style={{ fontSize: 12, color: "var(--warn)", fontWeight: 600 }}>{t.checkDamage}</span>}
+                          {/* Finished without the damage question: only the QR scan today (Settings → Van check). */}
+                          {s.check.doneAt && s.check.damage == null && <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.checkQrOnly}</span>}
                         </span>
                       )}
                     </Row>

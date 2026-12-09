@@ -183,7 +183,7 @@ const en = {
     searchLabel: "Search van checks",
     searchPlaceholder: "Plate, driver, route…",
     show: "Show",
-    focus: { all: "All checks", action: "Needs follow-up", damage: "New damage", other: "Not the planned van", open: "Not finished" },
+    focus: { all: "All checks", action: "Needs follow-up", damage: "New damage", other: "Not the planned van", open: "Not finished", photos: "With photos" },
     cols: {
       day: "Day",
       driver: "Driver",
@@ -201,6 +201,8 @@ const en = {
     methods: { plate: "Plate scanned", qr: "QR scanned", typed: "Plate typed" } as Record<string, string>,
     damage: "New damage",
     noDamage: "None",
+    qrOnly: "QR only",
+    qrOnlyHint: "No photos asked that day (Settings → Van check)",
     open: "Not finished",
     /** "07:02 – 15:31" */
     clockRange: (from: string, to: string | null) => (to ? `${from} – ${to}` : `${from} – …`),

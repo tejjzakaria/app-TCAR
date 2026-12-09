@@ -59,6 +59,7 @@ const en = {
     check: "Van check",
     checkDone: (time: string) => `Done at ${time}`,
     checkBusy: "Started, not finished",
+    checkQrOnly: "QR scan only, no photos asked today",
     checkNone: "Not done yet",
     checkDamage: "New damage reported",
     checkOtherVan: (plate: string) => `Checked ${plate}, not the planned van`,

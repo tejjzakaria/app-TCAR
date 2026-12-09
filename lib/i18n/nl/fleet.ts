@@ -170,7 +170,7 @@ const nl: typeof en = {
     searchLabel: "Zoek buschecks",
     searchPlaceholder: "Kenteken, chauffeur, route…",
     show: "Tonen",
-    focus: { all: "Alle checks", action: "Opvolgen", damage: "Nieuwe schade", other: "Niet de ingeplande bus", open: "Niet afgerond" },
+    focus: { all: "Alle checks", action: "Opvolgen", damage: "Nieuwe schade", other: "Niet de ingeplande bus", open: "Niet afgerond", photos: "Met foto's" },
     cols: {
       day: "Dag",
       driver: "Chauffeur",
@@ -187,6 +187,8 @@ const nl: typeof en = {
     methods: { plate: "Kenteken gescand", qr: "QR gescand", typed: "Kenteken getypt" } as Record<string, string>,
     damage: "Nieuwe schade",
     noDamage: "Geen",
+    qrOnly: "Alleen QR",
+    qrOnlyHint: "Die dag geen foto's gevraagd (Instellingen → Buscheck)",
     open: "Niet afgerond",
     clockRange: (from, to) => (to ? `${from} – ${to}` : `${from} – …`),
     notClocked: "Niet ingeklokt",

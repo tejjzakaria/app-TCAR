@@ -10,6 +10,7 @@ import { initials } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
+import { readVanCheckRule } from "@/lib/van-check-rule";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
 import type { Company, Member, SettingsData } from "./view";
 
@@ -48,7 +49,7 @@ export async function loadSettings(): Promise<SettingsData> {
   const now = new Date();
   const [t, tc, f] = await Promise.all([getT("settings"), getT("common"), getFormat()]);
 
-  const [membersRes, companyRes, prefsRes, mfaRes, depotsRes] = await Promise.all([
+  const [membersRes, companyRes, prefsRes, mfaRes, depotsRes, ruleRes] = await Promise.all([
     supabase
       .from("team_members")
       .select("id, full_name, email, full_access, access, planning_depots, mfa_reset_requested_at, active, mfa, last_active_at")
@@ -60,6 +61,8 @@ export async function loadSettings(): Promise<SettingsData> {
     supabase.rpc("team_mfa_status"),
     // For the depots someone may plan.
     supabase.from("depots").select("id, city, sort, partner:partners(name, sort)"),
+    // On its own: before migration 20261209120000 the column is not there, and the rest still loads.
+    supabase.from("company_settings").select("van_check_rule").eq("id", 1).maybeSingle(),
   ]);
   if (membersRes.error) throw new Error(t.errors.loadMembers(membersRes.error.message));
   if (companyRes.error) throw new Error(t.errors.loadCompany(companyRes.error.message));
@@ -114,5 +117,8 @@ export async function loadSettings(): Promise<SettingsData> {
       return { id: d.id, label };
     });
 
-  return { members, company, notifs, depots, canManageTeam: user.fullAccess, canEditCompany: may(user, "company", 2) };
+  // Null: the database does not have the rule yet (Settings says so).
+  const vanCheckRule = ruleRes.error ? null : (readVanCheckRule((ruleRes.data as { van_check_rule: unknown } | null)?.van_check_rule) ?? null);
+
+  return { members, company, notifs, depots, vanCheckRule, canManageTeam: user.fullAccess, canEditCompany: may(user, "company", 2) };
 }

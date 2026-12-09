@@ -11,6 +11,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { cache } from "react";
+import type { PhotosReason } from "@/lib/van-check-rule";
 import { DRIVER_COOKIE, SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "./env";
 
 /**
@@ -295,6 +296,10 @@ export type DriverCheck = {
   damage: boolean | null;
   damageNote: string | null;
   completedAt: string | null;
+  /** The check has (or needs) the six photos. False: the QR scan was enough today. */
+  withPhotos: boolean;
+  /** Why the photos are asked (migration 20261209120000). */
+  photosReason: PhotosReason | null;
 };
 
 export type DriverClock = {
@@ -307,8 +312,19 @@ export type DriverClock = {
   autoAt: string | null;
 };
 
+/**
+ * Whether today's van check asks for the six photos, and why (Settings → Van
+ * check). From the check once scanned; before that what the rule says for the
+ * planned van. Always needed before migration 20261209120000.
+ */
+export type DriverPhotos = { needed: boolean; reason: PhotosReason | null };
+
 /** Today's shift as the van check and the clock see it. */
-export type DriverTodayShift = Omit<DriverShift, "cancelled" | "changed"> & { check: DriverCheck | null; clock: DriverClock | null };
+export type DriverTodayShift = Omit<DriverShift, "cancelled" | "changed"> & {
+  check: DriverCheck | null;
+  photos: DriverPhotos;
+  clock: DriverClock | null;
+};
 
 type RawTodayShift = {
   id: string;
@@ -330,7 +346,12 @@ type RawTodayShift = {
     damage: boolean | null;
     damage_note: string | null;
     completed_at: string | null;
+    /** Since migration 20261209120000. */
+    with_photos?: boolean;
+    photos_reason?: PhotosReason | null;
   } | null;
+  /** Since migration 20261209120000. */
+  photos?: { needed: boolean; reason: PhotosReason | null };
   /** auto and auto_at since migration 20261209110000. */
   clock: { in: string; out: string | null; break_minutes: number | null; auto?: boolean; auto_at?: string | null } | null;
 };
@@ -368,7 +389,10 @@ export async function loadDriverToday(): Promise<{ today: string; shift: DriverT
         damage: s.check.damage,
         damageNote: s.check.damage_note,
         completedAt: s.check.completed_at,
+        withPhotos: s.check.with_photos ?? true,
+        photosReason: s.check.photos_reason ?? null,
       },
+      photos: s.photos ?? { needed: true, reason: null },
       clock: s.clock && {
         in: s.clock.in,
         out: s.clock.out,

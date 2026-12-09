@@ -16,6 +16,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { toast } from "@/lib/toast";
 import { nlClock, showPlate } from "@/lib/van-check";
 import { sendDriverMessage } from "../message-actions";
+import { VanRuleBox, type VanRuleData } from "./van-rule-box";
 
 export type AppPanelData = {
   driverId: string;
@@ -27,8 +28,23 @@ export type AppPanelData = {
   pushes: { kind: string; at: string; status: string; error: string | null }[];
   /** Null when the person may not read messages. */
   messages: { id: string; body: string; audience: string | null; sentBy: string; sentAt: string; readAt: string | null }[] | null;
+  /** When this driver takes the van photos; null before migration 20261209120000. */
+  vanRule: VanRuleData | null;
   /** Null when the person may not read van checks. */
-  vanChecks: { id: string; day: string; plate: string; matched: boolean; damage: boolean | null; damageNote: string | null; completed: boolean; handled: boolean }[] | null;
+  vanChecks:
+    | {
+        id: string;
+        day: string;
+        plate: string;
+        matched: boolean;
+        damage: boolean | null;
+        damageNote: string | null;
+        completed: boolean;
+        /** Only the QR scan, no photos asked that day. */
+        qrOnly: boolean;
+        handled: boolean;
+      }[]
+    | null;
 };
 
 const STATUS_TONE: Record<string, Tone> = { sent: "ok", waiting: "neutral", retrying: "warn", failed: "crit" };
@@ -134,6 +150,12 @@ export function DriverAppPanel(d: AppPanelData) {
         )}
       </Group>
 
+      {d.vanRule && (
+        <Group title={t.vanRule.title}>
+          <VanRuleBox driverId={d.driverId} driverName={d.driverName} data={d.vanRule} />
+        </Group>
+      )}
+
       {d.vanChecks && (
         <Group
           title={t.vanChecks}
@@ -159,7 +181,8 @@ export function DriverAppPanel(d: AppPanelData) {
                   {c.damage === true && <Chip tone={c.handled ? "neutral" : "crit"}>{t.damage}</Chip>}
                   {!c.matched && <Chip tone={c.handled ? "neutral" : "warn"}>{t.otherVan}</Chip>}
                   {c.handled && <Chip tone="ok">{t.handled}</Chip>}
-                  {c.completed && c.damage !== true && c.matched && <Chip tone="ok">{t.ok}</Chip>}
+                  {c.qrOnly && <Chip tone="neutral">{t.qrOnly}</Chip>}
+                  {c.completed && !c.qrOnly && c.damage !== true && c.matched && <Chip tone="ok">{t.ok}</Chip>}
                 </div>
               </div>
             ))

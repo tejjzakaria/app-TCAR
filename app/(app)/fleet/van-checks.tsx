@@ -38,6 +38,8 @@ export type VanCheck = {
   damage: boolean | null;
   damageNote: string | null;
   completed: boolean;
+  /** Only the QR scan: the rule did not ask for photos that day (Settings → Van check). */
+  qrOnly: boolean;
   clockIn: string | null;
   clockOut: string | null;
   /** When the office followed up a damage or wrong-van report, and who. */
@@ -45,7 +47,7 @@ export type VanCheck = {
   handledBy: string | null;
 };
 
-export type Focus = "all" | "action" | "damage" | "other" | "open";
+export type Focus = "all" | "action" | "damage" | "other" | "open" | "photos";
 
 /** New damage or not the planned van: someone in the office should follow it up. */
 export const needsFollowUp = (c: Pick<VanCheck, "damage" | "matched">) => c.damage === true || !c.matched;
@@ -78,7 +80,8 @@ export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCh
         (focus === "action" && needsFollowUp(c) && !c.handledAt) ||
         (focus === "damage" && c.damage) ||
         (focus === "other" && !c.matched) ||
-        (focus === "open" && !c.completed)) &&
+        (focus === "open" && !c.completed) ||
+        (focus === "photos" && !c.qrOnly)) &&
       matches(q, c.plate, showPlate(c.plate), c.planned, c.driver, c.where, c.damageNote),
   );
   const narrowed = q.trim() !== "" || focus !== "all";
@@ -119,8 +122,8 @@ export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCh
         { label: tk.cols.van, value: (c) => showPlate(c.plate) },
         { label: tk.csvPlanned, value: (c) => (c.planned ? showPlate(c.planned) : null) },
         { label: tk.cols.route, value: (c) => c.where },
-        { label: tk.cols.photos, value: (c) => c.photos },
-        { label: tk.cols.damage, value: (c) => (c.completed ? c.damage === true : null) },
+        { label: tk.cols.photos, value: (c) => (c.qrOnly ? tk.qrOnly : c.photos) },
+        { label: tk.cols.damage, value: (c) => (c.completed && !c.qrOnly ? c.damage === true : null) },
         { label: tk.note, value: (c) => c.damageNote },
         { label: tk.csvClockIn, value: (c) => (c.clockIn ? nlClock(c.clockIn) : null) },
         { label: tk.csvClockOut, value: (c) => (c.clockOut ? nlClock(c.clockOut) : null) },
@@ -153,7 +156,12 @@ export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCh
     { label: tk.cols.route, muted: true, render: (c) => c.where ?? "—" },
     {
       label: tk.cols.photos,
-      render: (c) => (
+      render: (c) =>
+        c.qrOnly ? (
+          <span title={tk.qrOnlyHint}>
+            <Chip tone="neutral">{tk.qrOnly}</Chip>
+          </span>
+        ) : (
         <button
           type="button"
           onClick={() => setOpen(c)}
@@ -172,13 +180,15 @@ export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCh
         >
           {`${tk.view} ${c.photos}/6`}
         </button>
-      ),
+        ),
     },
     {
       label: tk.cols.damage,
       render: (c) =>
         !c.completed ? (
           <Chip tone="neutral">{tk.open}</Chip>
+        ) : c.qrOnly ? (
+          <span style={{ color: "var(--muted)" }}>—</span>
         ) : c.damage ? (
           <span style={{ display: "flex", flexDirection: "column", gap: 3, maxWidth: 260 }}>
             <span>
@@ -269,6 +279,7 @@ export function VanChecksTable({ checks, initialFocus = "all" }: { checks: VanCh
             { value: "damage", label: tk.focus.damage },
             { value: "other", label: tk.focus.other },
             { value: "open", label: tk.focus.open },
+            { value: "photos", label: tk.focus.photos },
           ]}
         />
         {narrowed && <ClearButton onClick={clear} />}

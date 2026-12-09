@@ -58,6 +58,7 @@ const nl: typeof en = {
     check: "Buscheck",
     checkDone: (time: string) => `Klaar om ${time}`,
     checkBusy: "Begonnen, nog niet klaar",
+    checkQrOnly: "Alleen QR-scan, vandaag geen foto's gevraagd",
     checkNone: "Nog niet gedaan",
     checkDamage: "Nieuwe schade gemeld",
     checkOtherVan: (plate: string) => `${plate} gecheckt, niet de geplande bus`,

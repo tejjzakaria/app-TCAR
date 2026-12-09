@@ -10,6 +10,7 @@ import { F } from "@/lib/fonts";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import type { DriverCheck, DriverTodayShift } from "@/lib/supabase/driver";
 import { looksLikeVanQr, showPlate } from "@/lib/van-check";
+import type { PhotosReason } from "@/lib/van-check-rule";
 import { D, Ic } from "../_ui/icons";
 import { explain } from "./errors";
 import { errorBox, h1, intro, type CheckT } from "./flow";
@@ -18,7 +19,18 @@ import { qrReader } from "./qr-reader";
 /** What the scan told us beyond the check itself, for the message under the van. */
 export type VanInfo = { planned: string | null; offRoad: boolean };
 
-type StartResult = { id: string; plate: string; make: string; matched: boolean; planned: string | null; off_road: boolean };
+type StartResult = {
+  id: string;
+  plate: string;
+  make: string;
+  matched: boolean;
+  planned: string | null;
+  off_road: boolean;
+  /** Since migration 20261209120000: whether the photos are asked, why, and the scan finishing the check without them. */
+  with_photos?: boolean;
+  photos_reason?: PhotosReason | null;
+  completed_at?: string | null;
+};
 
 /**
  * Step 1: the driver scans the QR sticker on the windshield. Only a sticker
@@ -76,7 +88,9 @@ export function ScanStep({
           photos: same ? check.photos : [],
           damage: same ? check.damage : null,
           damageNote: same ? check.damageNote : null,
-          completedAt: same ? check.completedAt : null,
+          completedAt: r.completed_at !== undefined ? r.completed_at : same ? check.completedAt : null,
+          withPhotos: r.with_photos ?? true,
+          photosReason: r.photos_reason ?? null,
         },
         { planned: r.planned, offRoad: r.off_road },
       );
@@ -234,12 +248,17 @@ export function ScanStep({
         </p>
       )}
       {done && offRoad && <p style={{ ...errorBox, background: "var(--warn-bg)", color: "var(--warn)" }}>{t.offRoad}</p>}
+      {done && (
+        <p style={{ ...errorBox, background: "var(--ok-bg)", color: "var(--ok)" }}>
+          {check.withPhotos ? (check.photosReason ? t.photosWhy[check.photosReason] : t.photosBody) : t.noPhotosToday}
+        </p>
+      )}
 
       <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
         {done ? (
           <>
             <button type="button" className="drv-cta press" onClick={onContinue}>
-              {t.continuePhotos}
+              {check.withPhotos ? t.continuePhotos : t.continueClock}
               <Ic d={D.arrow} size={18} />
             </button>
             <button

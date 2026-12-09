@@ -6,7 +6,7 @@
 
 /** English: The Settings page. Dutch is in ../nl/settings.ts with the same keys. */
 const en = {
-  sections: { team: "Team and access", company: "Company details", notif: "Notifications" },
+  sections: { team: "Team and access", company: "Company details", notif: "Notifications", vancheck: "Van check" },
   sectionsLabel: "Settings sections",
   tiles: {
     members: "Team members",
@@ -81,6 +81,43 @@ const en = {
     termDays: (n: number) => `${n} days`,
     saved: "Changes saved",
     readOnly: "Only people allowed to edit Company details can change these.",
+  },
+  /** Settings → Van check, and the same rule editor on the driver page. */
+  vanCheck: {
+    title: "Van check",
+    text: "When the driver app asks drivers for the six van photos before they clock in",
+    qrNote: "Drivers scan the QR code in their van on every shift. The six photos and the damage question follow this rule.",
+    photos: "Six photos",
+    modes: { weekdays: "Weekly", every_days: "Every few days", every_shift: "Every shift", never: "Never" },
+    modeHints: {
+      weekdays: "On the days you pick. A driver who is off that day takes them on their first shift after it.",
+      every_days: "When their last check with photos is this many days ago or more.",
+      every_shift: "Before every shift, as before.",
+      never: "Only the QR scan, unless the office asks for photos on the driver page.",
+    },
+    onDays: "On",
+    dayChips: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    everyDays: "At least once every",
+    daysUnit: (n: number): string => (n === 1 ? "day" : "days"),
+    vanChange: "Also when the van changed",
+    vanChangeHint: "When the van they scan is another one than at their last check with photos.",
+    always: "A driver's first van check is always with photos, and so is one the office asks for on the driver page.",
+    /** One line for the rule, e.g. "Photos every Monday, and when the van changed". */
+    summary: {
+      every_shift: "Photos before every shift",
+      never: "Only the QR scan",
+      weekdays: (days: string) => `Photos every ${days}`,
+      every_days: (n: number) => (n === 1 ? "Photos every day" : `Photos at least once every ${n} days`),
+      vanChange: ", and when the van changed",
+      and: "and",
+      dayNames: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    },
+    saved: "Van check rule saved",
+    notReady: "This needs the database update for the van check rule (migration 20261209120000). Until it is applied, drivers take the photos on every shift.",
+    readOnly: "Only people allowed to edit Company details can change this.",
+    invalid: "Pick at least one day, or a number of days from 1 to 60.",
+    notAllowed: "You are not allowed to change the van check rule.",
+    save: (msg: string) => `Could not save the van check rule: ${msg}`,
   },
   /** Notification settings, by stored key (config.ts). */
   notifs: {
