@@ -636,7 +636,7 @@ const en = {
     phone: "Phone",
     licence: "Licence",
     works: "Works at",
-    detailsNote: "Something wrong? Tell the office and they will change it.",
+    detailsNote: "You can change your phone number here. Something else wrong? Tell the office and they will change it.",
     email: "Email",
     bank: "Bank account",
     /** "B · valid until 14 Aug 2031" */
@@ -669,6 +669,32 @@ const en = {
     language: "Language",
     signOut: "Sign out",
     signingOut: "Signing out…",
+  },
+
+  /** Asking for, and changing, the driver's own phone number (Today popup and Me). */
+  phone: {
+    askTitle: "Add your phone number",
+    askBody: "So the office and your team leader can reach you on the road. It takes ten seconds.",
+    fixTitle: "Check your phone number",
+    /** The number on file cannot be read as a phone number. */
+    fixBody: (current: string) => `We can't read the number on file (${current}). Please enter it again.`,
+    changeTitle: "Change your phone number",
+    label: "Mobile number",
+    placeholder: "06 1234 5678",
+    hint: "Dutch (06…) or with country code (+32…, +48…)",
+    save: "Save number",
+    saving: "Saving…",
+    saved: "Saved",
+    later: "Later",
+    close: "Close",
+    add: "Add",
+    change: "Change",
+    errors: {
+      empty: "Enter your phone number.",
+      invalid: "That is not a phone number we can use. Try 06 1234 5678, or +32 470 12 34 56 with the country code.",
+      notReady: "Saving your number is not available yet. Try again later, or tell the office.",
+      failed: "Could not save. Check your connection and try again.",
+    },
   },
 
   fines: {

@@ -10,10 +10,10 @@ import { Suspense } from "react";
 import { initials } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
-import { e164, prettyPhone } from "@/lib/phone";
 import { requireDriver } from "@/lib/supabase/driver";
 import { loadDriverPhoto, photoUrl } from "@/lib/supabase/driver-fines";
 import { HelpCard } from "../_ui/help-card";
+import { PhoneEdit } from "../_ui/phone";
 import { DriverAvatar } from "../_ui/profile";
 import { LanguageSwitch } from "../_ui/language";
 import { DriverSkeleton } from "../_ui/skeleton";
@@ -40,10 +40,8 @@ async function Me() {
   const [{ me }, tAll, f, photo] = await Promise.all([requireDriver(), getT("driverApp"), getFormat(), loadDriverPhoto()]);
   const t = tAll.me;
   const works = me.placements.map((p) => (p.depot.toLowerCase().startsWith(p.partner.toLowerCase()) ? p.depot : `${p.partner} ${p.depot}`));
-  const phone = e164(me.phone);
   const faq = t.faq(me.office?.swapHours ?? 48, tAll.weekdays[(me.office?.hoursDay ?? 2) - 1]);
   const details: [string, string][] = [
-    [t.phone, phone ? prettyPhone(phone) : (me.phone ?? "–")],
     ...(me.email ? ([[t.email, me.email]] as [string, string][]) : []),
     ...(me.ibanLast4 ? ([[t.bank, `•••• ${me.ibanLast4}`]] as [string, string][]) : []),
     [t.licence, me.licenceExpires ? t.licenceUntil(me.licences, f.date(me.licenceExpires)) : me.licences],
@@ -105,6 +103,12 @@ async function Me() {
           {t.details}
         </h2>
         <dl style={{ margin: 0 }}>
+          <div style={{ ...row(false), alignItems: "center" }}>
+            <dt style={{ color: "var(--muted)" }}>{t.phone}</dt>
+            <dd style={{ margin: 0, fontWeight: 600, textAlign: "right" }}>
+              <PhoneEdit current={me.phone?.trim() || null} />
+            </dd>
+          </div>
           {details.map(([k, v], i) => (
             <div key={k} style={row(i === details.length - 1)}>
               <dt style={{ color: "var(--muted)" }}>{k}</dt>

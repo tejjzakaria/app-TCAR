@@ -14,12 +14,14 @@ import { loadDriverToday, loadDriverWeek, requireDriver, type DriverShift, type 
 import { loadDriverSick, loadDriverSwaps } from "@/lib/supabase/driver-screens";
 import type { Formatters } from "@/lib/i18n/format";
 import type { DriverSick } from "@/lib/driver-sick";
+import { e164 } from "@/lib/phone";
 import { nlClock, showPlate } from "@/lib/van-check";
 import { Elapsed } from "./_ui/elapsed";
 import { D, Ic } from "./_ui/icons";
 import { HelpCard } from "./_ui/help-card";
 import { InstallCard } from "./_ui/install-card";
 import { NotifyCard } from "./_ui/notify-card";
+import { PhoneAsk } from "./_ui/phone";
 import { RefreshAt } from "./_ui/refresh-at";
 import { SwapAsks } from "./_ui/swap-ask";
 import { nlHour, place } from "./_ui/shift";
@@ -65,6 +67,10 @@ async function Today() {
   }
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(week.weekStart, i));
+  // Ask for a phone number when none (or none we can read) is on file, but
+  // not while they are between the van check and clocking in.
+  const startingShift = Boolean(now.shift?.check && !now.shift.clock);
+  const askPhone = !e164(me.phone) && !startingShift;
 
   return (
     <main className="drv-main">
@@ -75,6 +81,7 @@ async function Today() {
 
       <InstallCard />
       <NotifyCard />
+      {askPhone && <PhoneAsk driverId={me.id} current={me.phone?.trim() || null} />}
 
       {me.unreadMessages > 0 && (
         <Link href="/driver/messages" className="glass press" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12, color: "var(--text)", border: "1px solid var(--ok-line)" }}>
