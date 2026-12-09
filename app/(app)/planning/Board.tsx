@@ -301,7 +301,11 @@ function liveStatus(shift: PlanShift, now: string | null, t: ReturnType<typeof u
   const c = shift.clock;
   const v = shift.vanCheck;
   if (c?.endsAt) out.push(c.auto ? { tone: "warn", text: t.autoOut(c.endsAt) } : { tone: "ok", text: t.out(c.endsAt) });
-  else if (c) out.push({ tone: "ok", text: t.in(c.startsAt) });
+  else if (c) {
+    out.push({ tone: "ok", text: t.in(c.startsAt) });
+    const running = c.breaks?.find((b) => b.end === null);
+    if (running) out.push({ tone: "info", text: t.onBreak(running.start) });
+  }
   else if (now && shift.status === "planned") {
     const late = shift.startsAt !== null && minutes(now) > minutes(shift.startsAt) + LATE_AFTER;
     if (v?.done) out.push(late ? { tone: "crit", text: t.lateChecked } : { tone: "info", text: t.checked });

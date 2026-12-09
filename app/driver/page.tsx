@@ -23,13 +23,12 @@ import type { Formatters } from "@/lib/i18n/format";
 import type { DriverSick } from "@/lib/driver-sick";
 import { e164 } from "@/lib/phone";
 import { nlClock, showPlate } from "@/lib/van-check";
-import { Elapsed } from "./_ui/elapsed";
 import { D, Ic } from "./_ui/icons";
 import { HelpCard } from "./_ui/help-card";
 import { InstallCard } from "./_ui/install-card";
 import { NotifyCard } from "./_ui/notify-card";
 import { PhoneAsk } from "./_ui/phone";
-import { RefreshAt } from "./_ui/refresh-at";
+import { ShiftSteps } from "./_ui/shift-steps";
 import { SwapAsks } from "./_ui/swap-ask";
 import { TimecardCard } from "./_ui/timecard";
 import { nlHour, place } from "./_ui/shift";
@@ -318,7 +317,7 @@ function RouteCard({ s, t }: { s: DriverShift; t: TodayT }) {
   );
 }
 
-/** The van check and the clock for today's shift: the steps, the running timer, or done. */
+/** Today's shift: the guided steps until clocked out, then what was worked. */
 function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
   if (s.clock?.out) {
     return (
@@ -339,98 +338,8 @@ function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
     );
   }
 
-  if (s.clock) {
-    return (
-      <section className="glass" style={card}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <span style={kicker}>{t.onShift}</span>
-          <span style={{ ...badge, background: "var(--ok-bg)", color: "var(--ok)" }}>
-            <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--dot, #00A651)" }} />
-            {t.clockedInAt(nlClock(s.clock.in))}
-          </span>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
-          <div style={tile}>
-            <div style={tileLabel}>{t.timeOnShift}</div>
-            <div style={{ font: `700 20px ${F.mono}`, marginTop: 2 }}>
-              <Elapsed since={s.clock.in} />
-            </div>
-          </div>
-          <div style={tile}>
-            <div style={tileLabel}>{t.plannedFinish}</div>
-            <div style={tileValue}>{s.endsAt ?? "–"}</div>
-          </div>
-        </div>
-        {s.clock.autoAt && (
-          <p style={{ ...muted, fontSize: 13, margin: 0 }}>
-            {t.autoAt(nlClock(s.clock.autoAt))}
-            <RefreshAt at={s.clock.autoAt} />
-          </p>
-        )}
-        {s.timecard.needed && !s.timecard.at && (
-          <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "var(--warn)" }}>{t.timecardBeforeOut}</p>
-        )}
-        <Link href="/driver/check" className="drv-cta press">
-          {t.clockOut}
-          <Ic d={D.arrow} size={18} />
-        </Link>
-      </section>
-    );
-  }
-
-  const c = s.check;
-  const photos = c?.photos.length ?? 0;
-  // The six photos only when the rule asks for them today (Settings → Van check).
-  const withPhotos = c ? c.withPhotos : s.photos.needed;
-  const reason = c ? c.photosReason : s.photos.reason;
-  const steps = [
-    { title: t.stepScan, sub: c ? t.scanned(showPlate(c.plate)) : t.stepScanSub, done: Boolean(c), d: D.scan },
-    ...(withPhotos
-      ? [
-          {
-            title: t.stepPhotos,
-            sub: c?.completedAt ? t.photosTaken(6) : photos ? t.photosTaken(photos) : reason ? t.photosWhy[reason] : t.stepPhotosSub,
-            done: Boolean(c?.completedAt),
-            d: D.camera,
-          },
-        ]
-      : []),
-    { title: t.stepClock, sub: t.stepClockSub, done: false, d: D.clock },
-  ];
-  const current = steps.findIndex((x) => !x.done);
-  return (
-    <section className="glass" style={card}>
-      <div>
-        <h2 style={h2}>{t.beforeTitle}</h2>
-        <p style={{ ...muted, fontSize: 13, marginTop: 3 }}>{withPhotos ? t.beforeBody : t.beforeBodyQr}</p>
-      </div>
-      <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-        {steps.map((x, i) => (
-          <li key={x.title} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 16, background: "var(--field)" }}>
-            <span
-              aria-hidden="true"
-              style={{
-                ...stepIcon,
-                background: x.done ? "#D4F25A" : i === current ? "#063A1F" : "var(--chip)",
-                color: x.done ? "#1B2A06" : i === current ? "#D4F25A" : "var(--text2)",
-              }}
-            >
-              <Ic d={x.done ? D.check : x.d} size={18} style={x.done ? { strokeWidth: 2.6 } : undefined} />
-            </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>{x.title}</div>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>{x.sub}</div>
-            </div>
-            <span style={{ font: `500 11px ${F.mono}`, color: "var(--muted)" }}>{`0${i + 1}`}</span>
-          </li>
-        ))}
-      </ol>
-      <Link href="/driver/check" className="drv-cta press">
-        {current === steps.length - 1 ? t.goClockIn : c ? t.continueCheck : t.startCheck}
-        <Ic d={D.arrow} size={18} />
-      </Link>
-    </section>
-  );
+  // Not clocked out yet: the steps as a guided list (van check, clock in, break, timecard, clock out).
+  return <ShiftSteps shift={s} />;
 }
 
 const stepIcon: CSSProperties = { width: 36, height: 36, borderRadius: 12, flex: "none", display: "grid", placeItems: "center" };

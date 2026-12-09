@@ -83,3 +83,87 @@ export function vanCheckRuleJson(input: unknown): Record<string, unknown> | null
 export function sameVanCheckRule(a: VanCheckRule, b: VanCheckRule): boolean {
   return JSON.stringify(vanCheckRuleJson(a)) === JSON.stringify(vanCheckRuleJson(b));
 }
+
+// ── A rule per step (migration 20261209160000_van_check_steps) ──────────────
+
+/**
+ * The steps of the van check that each have their own rule: the QR scan, each
+ * of the six photos, and the damage question (as in the database).
+ */
+export const VAN_CHECK_ITEMS = ["qr", "front", "back", "left", "right", "interior", "dashboard", "damage"] as const;
+export type VanCheckItem = (typeof VAN_CHECK_ITEMS)[number];
+
+/** The six photos among the items, in the order the app asks for them. */
+export const PHOTO_ITEMS = ["front", "back", "left", "right", "interior", "dashboard"] as const satisfies readonly VanCheckItem[];
+
+/** Why an item is asked on a shift: as for the photos, plus "no_van" (QR scan without a planned van). */
+export type ItemReason = PhotosReason | "no_van";
+
+/** A rule for every item (company_settings.van_check_rules). */
+export type VanCheckRules = Record<VanCheckItem, VanCheckRule>;
+/** A driver's own rules for some items (drivers.van_check_rules); the rest follow the company's. */
+export type VanCheckOverrides = Partial<Record<VanCheckItem, VanCheckRule>>;
+
+const EVERY_SHIFT: VanCheckRule = { ...DEFAULT_VAN_CHECK_RULE, mode: "every_shift" };
+
+/** The QR scan every shift; the photos and the damage question weekly on Monday and when the van changed. */
+export const DEFAULT_VAN_CHECK_RULES: VanCheckRules = {
+  qr: EVERY_SHIFT,
+  front: DEFAULT_VAN_CHECK_RULE,
+  back: DEFAULT_VAN_CHECK_RULE,
+  left: DEFAULT_VAN_CHECK_RULE,
+  right: DEFAULT_VAN_CHECK_RULE,
+  interior: DEFAULT_VAN_CHECK_RULE,
+  dashboard: DEFAULT_VAN_CHECK_RULE,
+  damage: DEFAULT_VAN_CHECK_RULE,
+};
+
+export const isVanCheckItem = (v: unknown): v is VanCheckItem => typeof v === "string" && (VAN_CHECK_ITEMS as readonly string[]).includes(v);
+
+/** A driver's stored rules (only the items that are valid), or null when there are none. */
+export function readVanCheckOverrides(raw: unknown): VanCheckOverrides | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: VanCheckOverrides = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const rule = isVanCheckItem(k) ? readVanCheckRule(v) : null;
+    if (rule) out[k as VanCheckItem] = rule;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** The company's stored rules, every item filled (a missing one by the default), or null when there are none. */
+export function readVanCheckRules(raw: unknown): VanCheckRules | null {
+  const some = readVanCheckOverrides(raw);
+  return some ? { ...DEFAULT_VAN_CHECK_RULES, ...some } : null;
+}
+
+/** The rules that count: the company's with a driver's own on top. */
+export function mergeVanCheckRules(company: VanCheckRules, own: VanCheckOverrides | null): VanCheckRules {
+  return { ...company, ...(own ?? {}) };
+}
+
+/**
+ * Rules sent by the browser, checked, in the shape the database stores; or
+ * null when one is not valid. `complete`: every item must be there (the
+ * company's); else at least one (a driver's).
+ */
+export function vanCheckRulesJson(input: unknown, complete: boolean): Record<string, unknown> | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+    if (!isVanCheckItem(k)) return null;
+    const json = vanCheckRuleJson(v);
+    if (!json) return null;
+    out[k] = json;
+  }
+  if (complete && VAN_CHECK_ITEMS.some((i) => !(i in out))) return null;
+  if (!Object.keys(out).length) return null;
+  return out;
+}
+
+/** The items asked at the next check (drivers.van_check_asked); null: all of them. */
+export function readAskedItems(raw: unknown): VanCheckItem[] | null {
+  if (!Array.isArray(raw)) return null;
+  const items = VAN_CHECK_ITEMS.filter((i) => raw.includes(i));
+  return items.length ? items : null;
+}

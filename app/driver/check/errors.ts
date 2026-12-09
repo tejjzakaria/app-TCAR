@@ -35,11 +35,15 @@ export function explain(error: DbError, t: Errors): string {
       if (/timecard is already sent/i.test(msg)) return t.timecardSent;
       if (/timecard in the app/i.test(msg)) return t.timecardLate;
       if (/Check the van/i.test(msg)) return t.photos;
+      if (/break has already started/i.test(msg)) return t.breakStarted;
+      if (/No break has started/i.test(msg)) return t.noBreak;
+      if (/Not clocked in/i.test(msg)) return t.notClocked;
       return t.clocked;
     case "22023":
       if (/van QR code/i.test(msg)) return t.notQr;
       if (/Scan the QR code/i.test(msg)) return t.qrOnly;
-      if (/six photos/i.test(msg)) return t.photos;
+      if (/six photos|photos first/i.test(msg)) return t.photos;
+      if (/Too many breaks/i.test(msg)) return t.tooManyBreaks;
       if (/Describe/i.test(msg)) return t.describe;
       if (/longer than/i.test(msg)) return t.breakTooLong;
       if (/break/i.test(msg)) return t.breakInvalid;

@@ -11,7 +11,7 @@ import { useT } from "@/lib/i18n/client";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import type { DriverCheck, DriverTodayShift } from "@/lib/supabase/driver";
 import { looksLikeVanQr, showPlate } from "@/lib/van-check";
-import type { PhotosReason } from "@/lib/van-check-rule";
+import { isVanCheckItem, VAN_CHECK_ITEMS, type PhotosReason } from "@/lib/van-check-rule";
 import { cameraProblem, openCamera, type CameraProblem } from "../_ui/camera-access";
 import { CameraHelp } from "../_ui/camera-help";
 import { D, Ic } from "../_ui/icons";
@@ -22,7 +22,8 @@ import { qrReader, readQrFromPhoto } from "./qr-reader";
 /** What the scan told us beyond the check itself, for the message under the van. */
 export type VanInfo = { planned: string | null; offRoad: boolean };
 
-type StartResult = {
+/** What driver_van_check_scan and driver_van_check_begin send back. */
+export type StartResult = {
   id: string;
   plate: string;
   make: string;
@@ -33,7 +34,33 @@ type StartResult = {
   with_photos?: boolean;
   photos_reason?: PhotosReason | null;
   completed_at?: string | null;
+  /** Since migration 20261209160000: how the van was found, what the check asks, and the photos it holds. */
+  method?: DriverCheck["method"];
+  items?: string[];
+  photos?: string[];
 };
+
+/** The check from the database's answer; `prev` keeps what was done for the same van. */
+export function checkFromResult(r: StartResult, prev: DriverCheck | null): DriverCheck {
+  const same = prev !== null && prev.plate === r.plate;
+  const withPhotos = r.with_photos ?? true;
+  return {
+    id: r.id,
+    plate: r.plate,
+    method: r.method ?? "qr",
+    matched: r.matched,
+    photos: r.photos ?? (same ? prev.photos : []),
+    damage: same ? prev.damage : null,
+    damageNote: same ? prev.damageNote : null,
+    completedAt: r.completed_at !== undefined ? r.completed_at : same ? prev.completedAt : null,
+    withPhotos,
+    photosReason: r.photos_reason ?? null,
+    items: r.items ? r.items.filter(isVanCheckItem) : withPhotos ? [...VAN_CHECK_ITEMS] : ["qr"],
+  };
+}
+
+/** How long the scanned van shows before the check moves on by itself. */
+const AUTO_NEXT_MS = 1400;
 
 /**
  * Step 1: the driver scans the QR sticker on the windshield. Only a sticker
@@ -46,6 +73,7 @@ export function ScanStep({
   info,
   rescan = false,
   t,
+  next,
   onStarted,
   onContinue,
 }: {
@@ -55,10 +83,18 @@ export function ScanStep({
   /** Open straight on the camera, also when a van was checked (the office changed the van). */
   rescan?: boolean;
   t: CheckT;
+  /** Where the check goes after the scan: the photos, the damage question or clocking in. */
+  next: "photos" | "damage" | "clock" | "begin" | "scan" | null;
   onStarted: (c: DriverCheck, i: VanInfo) => void;
   onContinue: () => void;
 }) {
   const [scanning, setScanning] = useState(!check || rescan);
+  // Scanned on this screen just now: the check moves on by itself.
+  const [justScanned, setJustScanned] = useState(false);
+  const goOn = useRef(onContinue);
+  useEffect(() => {
+    goOn.current = onContinue;
+  }, [onContinue]);
   const [camera, setCamera] = useState<"starting" | "on" | "off">("starting");
   // Why the camera did not start; kept while "Try again" asks once more.
   const [problem, setProblem] = useState<CameraProblem | null>(null);
@@ -89,23 +125,9 @@ export function ScanStep({
         return false;
       }
       const r = data as StartResult;
-      const same = check && check.plate === r.plate;
-      onStarted(
-        {
-          id: r.id,
-          plate: r.plate,
-          method: "qr",
-          matched: r.matched,
-          photos: same ? check.photos : [],
-          damage: same ? check.damage : null,
-          damageNote: same ? check.damageNote : null,
-          completedAt: r.completed_at !== undefined ? r.completed_at : same ? check.completedAt : null,
-          withPhotos: r.with_photos ?? true,
-          photosReason: r.photos_reason ?? null,
-        },
-        { planned: r.planned, offRoad: r.off_road },
-      );
+      onStarted(checkFromResult(r, check), { planned: r.planned, offRoad: r.off_road });
       setScanning(false);
+      setJustScanned(true);
       return true;
     },
     [shift.id, check, t.errors, onStarted],
@@ -191,6 +213,13 @@ export function ScanStep({
 
   const done = !scanning && check;
   const offRoad = info?.offRoad;
+  // A good scan: show the van a moment, then on to the next step. An off-road van waits for a tap.
+  const auto = Boolean(done && justScanned && !offRoad);
+  useEffect(() => {
+    if (!auto) return;
+    const id = setTimeout(() => goOn.current(), AUTO_NEXT_MS);
+    return () => clearTimeout(id);
+  }, [auto]);
   // The help instead of the camera while it is off, and while "Try again" asks.
   const help = !done && problem !== null && camera !== "on";
 
@@ -330,24 +359,35 @@ export function ScanStep({
         </p>
       )}
       {done && offRoad && <p style={{ ...errorBox, background: "var(--warn-bg)", color: "var(--warn)" }}>{t.offRoad}</p>}
-      {done && (
-        <p style={{ ...errorBox, background: "var(--ok-bg)", color: "var(--ok)" }}>
-          {check.withPhotos ? (check.photosReason ? t.photosWhy[check.photosReason] : t.photosBody) : t.noPhotosToday}
-        </p>
-      )}
+      {done && <p style={{ ...errorBox, background: "var(--ok-bg)", color: "var(--ok)" }}>{todayLine(check, t)}</p>}
 
       <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
         {done ? (
           <>
-            <button type="button" className="drv-cta press" onClick={onContinue}>
-              {check.withPhotos ? t.continuePhotos : t.continueClock}
-              <Ic d={D.arrow} size={18} />
-            </button>
+            {auto ? (
+              <div role="status" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <span style={{ fontSize: 14, fontWeight: 600, textAlign: "center" }}>
+                  {next === "photos" ? t.nextPhotos : next === "damage" ? t.nextDamage : t.nextClock}
+                </span>
+                <span aria-hidden="true" style={{ height: 6, borderRadius: 4, background: "var(--chip)", overflow: "hidden" }}>
+                  <span
+                    className="drv-autonext"
+                    style={{ display: "block", height: "100%", background: "#D4F25A", ["--drv-autonext" as string]: `${AUTO_NEXT_MS}ms` }}
+                  />
+                </span>
+              </div>
+            ) : (
+              <button type="button" className="drv-cta press" onClick={onContinue}>
+                {next === "photos" ? t.continuePhotos : next === "damage" ? t.continueDamage : t.continueClock}
+                <Ic d={D.arrow} size={18} />
+              </button>
+            )}
             <button
               type="button"
               className="drv-btn2 press"
               onClick={() => {
                 setError(null);
+                setJustScanned(false);
                 setScanning(true);
               }}
             >
@@ -435,3 +475,12 @@ const banner: CSSProperties = {
   alignItems: "center",
   gap: 12,
 };
+
+/** Under the scanned van: what the check asks next today. */
+function todayLine(check: DriverCheck, t: CheckT): string {
+  const photos = check.items.filter((i) => i !== "qr" && i !== "damage").length;
+  const damage = check.items.includes("damage");
+  if (!photos && !damage) return t.noPhotosToday;
+  const why = check.photosReason ? ` · ${t.photosWhy[check.photosReason]}` : "";
+  return t.todayAsks(photos, damage) + why;
+}

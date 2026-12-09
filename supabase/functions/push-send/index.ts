@@ -40,14 +40,14 @@ type Message = { title: string; body: string; url: string; tag: string };
 
 const CONTACT = Deno.env.get("PUSH_CONTACT") ?? "https://app-tcar.vercel.app";
 /** How long a push service keeps a message for a phone that is off, in seconds. */
-const TTL: Record<string, number> = { reminder_soon: 60 * 60, reminder_evening: 12 * 60 * 60, welcome: 60 * 60, team_late: 2 * 60 * 60, team_weekly: 24 * 60 * 60 };
+const TTL: Record<string, number> = { reminder_soon: 60 * 60, reminder_evening: 12 * 60 * 60, welcome: 60 * 60, team_late: 2 * 60 * 60, break_reminder: 2 * 60 * 60, team_weekly: 24 * 60 * 60 };
 const DEFAULT_TTL = 3 * 24 * 60 * 60;
 /**
  * Shown on the phone at once (high urgency): reminders, shift news, swaps,
- * messages, an automatic clock-out and a team leader's alerts (not the weekly
+ * messages, an automatic clock-out, the break reminder and a team leader's alerts (not the weekly
  * summary). The rest may wait until the phone wakes, to save its battery.
  */
-const URGENT = /^(reminder_|shift_|swap_|message$|clock_auto$|team_(sick|late|damage|request)$)/;
+const URGENT = /^(reminder_|shift_|swap_|message$|clock_auto$|break_reminder$|team_(sick|late|damage|request)$)/;
 const BATCH = 100;
 /** Stop taking new batches after this long, so one call never runs away. */
 const BUDGET_MS = 40_000;
@@ -370,6 +370,18 @@ function compose(item: Item, l: Locale): Message {
         body:
           (nl ? `Het geplande einde van je dienst${breakText}. ` : `The planned end of your shift${breakText}. `) +
           (nl ? "Langer gewerkt? Laat het kantoor het weten." : "Worked longer? Let the office know."),
+        url: "/driver",
+        tag,
+      };
+    }
+    // ── Break reminder: 5½ hours clocked in without a break (migration 20261209170000) ──
+    case "break_reminder": {
+      const since = String(d.in ?? "");
+      return {
+        title: nl ? "Tijd voor je pauze" : "Time for your break",
+        body: nl
+          ? `Je bent sinds ${since} ingeklokt en hebt nog geen pauze genomen. Tik op Pauze starten in de app.`
+          : `You've been clocked in since ${since} and haven't taken a break yet. Tap Start break in the app.`,
         url: "/driver",
         tag,
       };

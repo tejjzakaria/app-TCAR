@@ -9,7 +9,7 @@ import { revalidatePath } from "next/cache";
 import { may } from "@/lib/access";
 import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
-import { vanCheckRuleJson, type VanCheckRule } from "@/lib/van-check-rule";
+import { VAN_CHECK_ITEMS, vanCheckRulesJson, type VanCheckItem, type VanCheckOverrides } from "@/lib/van-check-rule";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,19 +27,29 @@ async function updateDriver(driverId: string, row: Record<string, unknown>): Pro
   return { ok: true };
 }
 
-/** A driver's own van photo rule, or null to follow the company's (Settings → Van check). */
-export async function setDriverVanRule(driverId: string, rule: VanCheckRule | null): Promise<VanRuleResult> {
-  const json = rule === null ? null : vanCheckRuleJson(rule);
-  if (rule !== null && !json) return { ok: false, error: (await getT("settings")).vanCheck.invalid };
-  return updateDriver(driverId, { van_check_rule: json });
+/**
+ * A driver's own rules for some steps of the van check; the other steps
+ * follow the company's (Settings → Van check). Null or empty: all the company's.
+ */
+export async function setDriverVanRules(driverId: string, rules: VanCheckOverrides | null): Promise<VanRuleResult> {
+  const some = rules && Object.keys(rules).length > 0;
+  const json = some ? vanCheckRulesJson(rules, false) : null;
+  if (some && !json) return { ok: false, error: (await getT("settings")).vanCheck.invalid };
+  return updateDriver(driverId, { van_check_rules: json });
 }
 
 /**
- * Ask for the six photos at the driver's next van check, whatever the rule
- * says, or take that back. Done by itself once they finish a check with photos.
+ * Ask for these steps at the driver's next van check, whatever the rules say
+ * (all of them when every step is picked), or take that back (null). Done by
+ * itself per step once they finish a check with it.
  */
-export async function askVanPhotos(driverId: string, ask: boolean): Promise<VanRuleResult> {
-  const at = ask ? new Date().toISOString() : null;
-  const r = await updateDriver(driverId, { van_check_requested_at: at });
+export async function askVanCheck(driverId: string, items: VanCheckItem[] | null): Promise<VanRuleResult> {
+  const picked = items ? VAN_CHECK_ITEMS.filter((i) => items.includes(i)) : [];
+  if (items && !picked.length) return { ok: false, error: (await getT("driver")).appPanel.vanRule.pickOne };
+  const at = items ? new Date().toISOString() : null;
+  const r = await updateDriver(driverId, {
+    van_check_requested_at: at,
+    van_check_asked: !items || picked.length === VAN_CHECK_ITEMS.length ? null : picked,
+  });
   return r.ok ? { ok: true, at } : r;
 }

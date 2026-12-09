@@ -69,6 +69,8 @@ const en = {
       out: (time: string) => `Clocked out ${time}`,
       /** The database clocked them out at the planned end. */
       autoOut: (time: string) => `Auto clocked out ${time}`,
+      /** Started a break in the driver app and not ended it yet. */
+      onBreak: (time: string) => `On break since ${time}`,
       checking: "Doing the van check",
       checked: "Van checked, not clocked in",
       late: "Late: no van check",
@@ -454,6 +456,10 @@ const en = {
       to ? `Driver app: ${from}–${to}${pause ? ` · ${pause} min break` : ""}` : `Driver app: clocked in ${from}, not out yet`,
     /** Under a shift the database clocked out at the planned end. */
     autoOut: "Not clocked out by the driver: clocked out automatically at the planned end. Worked longer? Change the end.",
+    /** The breaks from the driver app: "Breaks 12:05–12:35, 15:00–15:10 · 40 min" */
+    breaks: (list: string, minutes: number) => `Breaks ${list} · ${minutes} min`,
+    onBreak: (time: string) => `On break since ${time}`,
+    noBreak: "No break recorded in the app",
     /** A FedEx shift: the timecard photo the driver sent from the app. "Timecard · sent 17:42" */
     timecard: (time: string) => `Timecard · sent ${time}`,
     /** The timecard button's label to screen readers. */

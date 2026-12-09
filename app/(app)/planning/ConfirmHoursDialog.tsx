@@ -246,6 +246,7 @@ function ShiftLine({ shift, row, name, onChange }: { shift: PlanShift; row: Row;
             {t.confirm.clocked(shift.clock.startsAt, shift.clock.endsAt, shift.clock.breakMinutes)}
           </div>
         )}
+        {shift.clock?.breaks && <Breaks clock={shift.clock} />}
         {shift.clock?.auto && <div style={{ fontSize: 12, color: "var(--warn)", fontWeight: 600, marginTop: 2 }}>{t.confirm.autoOut}</div>}
         {shift.clock?.timecard && <Timecard shiftId={shift.id} at={shift.clock.timecard.at} out={shift.clock.endsAt !== null} name={name} />}
         {locked && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{t.confirm.approved}</div>}
@@ -369,5 +370,26 @@ function Timecard({ shiftId, at, out, name }: { shiftId: string; at: string | nu
     >
       {t.timecard(nlTime(at))}
     </button>
+  );
+}
+
+/** The breaks the driver started and ended in the app, under the clocked times. */
+function Breaks({ clock }: { clock: NonNullable<PlanShift["clock"]> }) {
+  const t = useT("planning").confirm;
+  const list = clock.breaks ?? [];
+  const running = list.find((b) => b.end === null);
+  if (!list.length) {
+    // Only worth saying once the shift is over.
+    return clock.endsAt ? <div style={{ fontSize: 12, color: "var(--warn)", fontWeight: 600, marginTop: 2 }}>{t.noBreak}</div> : null;
+  }
+  const done = list.filter((b) => b.end !== null);
+  const minutes = list.reduce((sum, b) => sum + b.minutes, 0);
+  return (
+    <div style={{ fontSize: 12, color: "var(--text2)", fontWeight: 600, marginTop: 2 }}>
+      {done.length > 0 && t.breaks(done.map((b) => `${b.start}–${b.end}`).join(", "), minutes)}
+      {running && (
+        <span style={{ color: "var(--info)", display: "block" }}>{t.onBreak(running.start)}</span>
+      )}
+    </div>
   );
 }

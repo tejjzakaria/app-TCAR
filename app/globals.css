@@ -1739,6 +1739,34 @@ article[data-sel] {
   }
 }
 
+/* Today: the step to do now, with a soft pulse around its icon; and the bar
+   that fills while the van check moves on to the next step by itself. */
+.drv-step-pulse {
+  animation: drv-step-pulse 1.8s ease-out infinite;
+}
+@keyframes drv-step-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(212, 242, 90, 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(212, 242, 90, 0);
+  }
+}
+.drv-autonext {
+  transform-origin: left;
+  animation: drv-autonext var(--drv-autonext, 1.4s) linear both;
+}
+@keyframes drv-autonext {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drv-step-pulse {
+    animation: none;
+  }
+}
+
 /* The tab bar floats above the content and the home bar. */
 .drv-tabs {
   position: fixed;

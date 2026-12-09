@@ -31,6 +31,21 @@ function clockOf(c: ClockRow | ClockRow[] | null): PlanShift["clock"] {
     breakMinutes: row.clock_out_at ? row.break_minutes : null,
     auto: row.auto_out === true,
     timecard: row.timecard_due ? { at: row.timecard_at ?? null } : null,
+    breaks: row.breaks
+      ? [...row.breaks]
+          .sort((a, b) => a.started_at.localeCompare(b.started_at))
+          .map((b) => ({
+            start: localTime(b.started_at),
+            end: b.ended_at ? localTime(b.ended_at) : null,
+            // A running break counts until the clock-out (or now).
+            minutes: Math.max(
+              0,
+              Math.round(
+                (new Date(b.ended_at ?? row.clock_out_at ?? new Date().toISOString()).getTime() - new Date(b.started_at).getTime()) / 60000,
+              ),
+            ),
+          }))
+      : null,
   };
 }
 
@@ -61,6 +76,9 @@ async function withoutArchive<R extends { error: { message: string } | null }>(r
  * and 20261209150000 not applied).
  */
 async function withoutAutoOut<R extends { error: { message: string } | null }>(read: (cols: string) => PromiseLike<R>): Promise<R> {
+  // The breaks since migration 20261209170000.
+  const full = await read(", auto_out, timecard_due, timecard_at, breaks:shift_breaks(started_at, ended_at)");
+  if (!full.error || !/shift_breaks/.test(full.error.message)) return full;
   const res = await read(", auto_out, timecard_due, timecard_at");
   if (!res.error || !/auto_out|timecard/.test(res.error.message)) return res;
   const older = await read(", auto_out");
@@ -93,7 +111,7 @@ function vanCheckOf(c: VanCheckRow | VanCheckRow[] | null): PlanShift["vanCheck"
   return row ? { done: row.completed_at !== null, damage: row.damage, matched: row.matched } : null;
 }
 
-/** auto_out since migration 20261209110000; the timecard since 20261209150000. */
+/** auto_out since migration 20261209110000; the timecard since 20261209150000; the breaks since 20261209170000. */
 type ClockRow = {
   clock_in_at: string;
   clock_out_at: string | null;
@@ -101,6 +119,7 @@ type ClockRow = {
   auto_out?: boolean;
   timecard_due?: boolean;
   timecard_at?: string | null;
+  breaks?: { started_at: string; ended_at: string | null }[];
 };
 
 /**

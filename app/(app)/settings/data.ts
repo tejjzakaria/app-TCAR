@@ -10,7 +10,7 @@ import { initials } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { pickRaw } from "@/lib/tables/types";
-import { readVanCheckRule } from "@/lib/van-check-rule";
+import { readVanCheckRules } from "@/lib/van-check-rule";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
 import type { Company, Member, SettingsData } from "./view";
 
@@ -61,8 +61,8 @@ export async function loadSettings(): Promise<SettingsData> {
     supabase.rpc("team_mfa_status"),
     // For the depots someone may plan.
     supabase.from("depots").select("id, city, sort, partner:partners(name, sort)"),
-    // On its own: before migration 20261209120000 the column is not there, and the rest still loads.
-    supabase.from("company_settings").select("van_check_rule").eq("id", 1).maybeSingle(),
+    // On its own: before migration 20261209160000 the column is not there, and the rest still loads.
+    supabase.from("company_settings").select("van_check_rules").eq("id", 1).maybeSingle(),
     // On its own too: the fine fee comes with migration 20261209140000.
     supabase.from("company_settings").select("fine_admin_fee").eq("id", 1).maybeSingle(),
   ]);
@@ -119,10 +119,10 @@ export async function loadSettings(): Promise<SettingsData> {
       return { id: d.id, label };
     });
 
-  // Null: the database does not have the rule yet (Settings says so).
-  const vanCheckRule = ruleRes.error ? null : (readVanCheckRule((ruleRes.data as { van_check_rule: unknown } | null)?.van_check_rule) ?? null);
+  // Null: the database does not have the rules per step yet (Settings says so).
+  const vanCheckRules = ruleRes.error ? null : (readVanCheckRules((ruleRes.data as { van_check_rules: unknown } | null)?.van_check_rules) ?? null);
 
   const feeRow = feeRes.error ? null : (feeRes.data as { fine_admin_fee: number | string } | null);
   const fineAdminFee = feeRow ? Number(feeRow.fine_admin_fee) : null;
-  return { members, company, notifs, depots, vanCheckRule, fineAdminFee, canManageTeam: user.fullAccess, canEditCompany: may(user, "company", 2) };
+  return { members, company, notifs, depots, vanCheckRules, fineAdminFee, canManageTeam: user.fullAccess, canEditCompany: may(user, "company", 2) };
 }

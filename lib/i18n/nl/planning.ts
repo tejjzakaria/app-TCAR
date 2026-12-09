@@ -62,6 +62,7 @@ const nl: typeof en = {
       in: (time: string) => `Ingeklokt ${time}`,
       out: (time: string) => `Uitgeklokt ${time}`,
       autoOut: (time: string) => `Automatisch uitgeklokt ${time}`,
+      onBreak: (time: string) => `Pauze sinds ${time}`,
       checking: "Bezig met de buscheck",
       checked: "Bus gecheckt, niet ingeklokt",
       late: "Te laat: geen buscheck",
@@ -412,6 +413,9 @@ const nl: typeof en = {
     clocked: (from, to, pause) =>
       to ? `Chauffeursapp: ${from}–${to}${pause ? ` · ${pause} min pauze` : ""}` : `Chauffeursapp: ingeklokt ${from}, nog niet uit`,
     autoOut: "Niet zelf uitgeklokt: automatisch uitgeklokt op het geplande einde. Langer gewerkt? Pas het einde aan.",
+    breaks: (list: string, minutes: number) => `Pauzes ${list} · ${minutes} min`,
+    onBreak: (time: string) => `Pauze sinds ${time}`,
+    noBreak: "Geen pauze vastgelegd in de app",
     timecard: (time) => `Timecard · verstuurd ${time}`,
     timecardOpen: (name) => `Timecard van ${name} openen`,
     timecardMissing: "Timecard ontbreekt: de chauffeur heeft hem niet in de app gestuurd.",

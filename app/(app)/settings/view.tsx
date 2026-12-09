@@ -26,7 +26,7 @@ import { AccessDialog, type NewPerson } from "./AccessDialog";
 import { NOTIFS, type NotifKey, type PaymentTerm } from "./config";
 import { FineFeeSection } from "./fine-fee-section";
 import { VanCheckSection } from "./van-check-section";
-import type { VanCheckRule } from "@/lib/van-check-rule";
+import type { VanCheckRules } from "@/lib/van-check-rule";
 
 // ── Types (data comes from Supabase via ./data.ts) ────────────────────────
 
@@ -80,7 +80,7 @@ export type SettingsData = {
   /** Every depot, for the depots someone may plan. */
   depots: { id: string; label: string }[];
   /** When the driver app asks for the van photos; null before migration 20261209120000. */
-  vanCheckRule: VanCheckRule | null;
+  vanCheckRules: VanCheckRules | null;
   /** The administration fee on a new traffic fine; null before migration 20261209140000. */
   fineAdminFee: number | null;
   /** Full access: may change what others can do. */
@@ -152,7 +152,7 @@ export function SettingsView({
   company,
   notifs,
   depots,
-  vanCheckRule,
+  vanCheckRules,
   fineAdminFee,
   canManageTeam,
   canEditCompany,
@@ -925,7 +925,7 @@ export function SettingsView({
             </section>
           )}
 
-          {sec === "vancheck" && <VanCheckSection rule={vanCheckRule} canEdit={canEditCompany} />}
+          {sec === "vancheck" && <VanCheckSection rules={vanCheckRules} canEdit={canEditCompany} />}
           {sec === "fines" && <FineFeeSection fee={fineAdminFee} canEdit={canEditCompany} />}
 
           {sec === "notif" && (

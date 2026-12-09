@@ -6,12 +6,11 @@
  */
 
 import { useState, useTransition, type CSSProperties } from "react";
-import { Icon, ICONS } from "@/components/Icon";
-import { describeVanCheckRule, VanCheckRuleEditor } from "@/components/VanCheckRuleEditor";
+import { VanCheckRulesEditor } from "@/components/VanCheckRulesEditor";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
-import { DEFAULT_VAN_CHECK_RULE, sameVanCheckRule, vanCheckRuleJson, type VanCheckRule } from "@/lib/van-check-rule";
-import { saveVanCheckRule } from "./actions";
+import { DEFAULT_VAN_CHECK_RULES, VAN_CHECK_ITEMS, vanCheckRulesJson, type VanCheckRules } from "@/lib/van-check-rule";
+import { saveVanCheckRules } from "./actions";
 
 const note: CSSProperties = {
   display: "flex",
@@ -24,20 +23,26 @@ const note: CSSProperties = {
   color: "var(--text2)",
 };
 
+const same = (a: VanCheckRules, b: VanCheckRules) => JSON.stringify(vanCheckRulesJson(a, true)) === JSON.stringify(vanCheckRulesJson(b, true));
+const complete = (r: Partial<VanCheckRules>): r is VanCheckRules => VAN_CHECK_ITEMS.every((i) => r[i] !== undefined);
+
 /**
- * Settings → Van check: when the driver app asks for the six van photos. The
- * QR scan is on every shift. A driver can have their own rule (driver page).
+ * Settings → Van check: when the driver app asks for each step of the van
+ * check (the QR scan, each of the six photos, the damage question). A driver
+ * can have their own rules (driver page).
  */
-export function VanCheckSection({ rule, canEdit }: { rule: VanCheckRule | null; canEdit: boolean }) {
+export function VanCheckSection({ rules, canEdit }: { rules: VanCheckRules | null; canEdit: boolean }) {
   const t = useT("settings").vanCheck;
   const tc = useT("common");
-  const ready = rule !== null;
-  const [saved, setSaved] = useState<VanCheckRule>(rule ?? DEFAULT_VAN_CHECK_RULE);
-  const [form, setForm] = useState<VanCheckRule>(rule ?? DEFAULT_VAN_CHECK_RULE);
+  const ready = rules !== null;
+  const [saved, setSaved] = useState<VanCheckRules>(rules ?? DEFAULT_VAN_CHECK_RULES);
+  const [form, setForm] = useState<VanCheckRules>(rules ?? DEFAULT_VAN_CHECK_RULES);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [saving, startSaving] = useTransition();
-  const valid = vanCheckRuleJson(form) !== null;
-  const changed = !valid || !sameVanCheckRule(form, saved);
+  // The editor remounts on Cancel, so its "same rule for all six" follows the saved rules.
+  const [round, setRound] = useState(0);
+  const valid = vanCheckRulesJson(form, true) !== null;
+  const changed = !valid || !same(form, saved);
   const editable = canEdit && ready;
 
   const save = () => {
@@ -45,7 +50,7 @@ export function VanCheckSection({ rule, canEdit }: { rule: VanCheckRule | null; 
     const values = form;
     setMsg(null);
     startSaving(async () => {
-      const res = await saveVanCheckRule(values).catch(() => ({ ok: false as const, error: t.save("offline") }));
+      const res = await saveVanCheckRules(values).catch(() => ({ ok: false as const, error: t.save("offline") }));
       if (res.ok) {
         setSaved(values);
         setMsg({ tone: "ok", text: t.saved });
@@ -68,16 +73,19 @@ export function VanCheckSection({ rule, canEdit }: { rule: VanCheckRule | null; 
         </div>
       )}
 
-      <div style={note}>
-        <Icon d={ICONS.qr} size={16} style={{ flex: "none", marginTop: 1, color: "var(--green)" }} />
-        <span>{t.qrNote}</span>
-      </div>
+      <VanCheckRulesEditor
+        key={round}
+        idPrefix="company-van-check"
+        value={form}
+        disabled={!editable}
+        onChange={(next) => {
+          setMsg(null);
+          if (complete(next)) setForm(next);
+        }}
+      />
 
-      <VanCheckRuleEditor idPrefix="company-van-check" value={form} disabled={!editable} onChange={(next) => (setMsg(null), setForm(next))} />
-
-      <div style={{ borderTop: "1px solid var(--row-line)", paddingTop: 14, display: "flex", flexDirection: "column", gap: 4 }}>
-        <span style={{ fontSize: 14, fontWeight: 600 }}>{valid ? describeVanCheckRule(form, t) : t.invalid}</span>
-        <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.always}</span>
+      <div style={{ ...note, borderTop: "1px solid var(--row-line)" }}>
+        <span>{t.always}</span>
       </div>
 
       <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10 }}>
@@ -94,6 +102,7 @@ export function VanCheckSection({ rule, canEdit }: { rule: VanCheckRule | null; 
               disabled={!changed || saving}
               onClick={() => {
                 setForm(saved);
+                setRound((n) => n + 1);
                 setMsg(null);
               }}
               style={{ ...btn, border: "1px solid var(--line)", background: "var(--field)", color: "var(--text)", opacity: changed ? 1 : 0.55 }}

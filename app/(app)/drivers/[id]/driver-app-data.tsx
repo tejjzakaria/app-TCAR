@@ -9,7 +9,7 @@ import { Suspense } from "react";
 import { may, planningLimit } from "@/lib/access";
 import { requireUser } from "@/lib/supabase/server";
 import { SickHistorySlot } from "../../planning/sick-data";
-import { readVanCheckRule, DEFAULT_VAN_CHECK_RULE } from "@/lib/van-check-rule";
+import { DEFAULT_VAN_CHECK_RULES, readAskedItems, readVanCheckOverrides, readVanCheckRules } from "@/lib/van-check-rule";
 import { DriverAppPanel, type AppPanelData } from "./DriverAppPanel";
 
 type Status = { invited_at: string; last_sign_in_at: string | null; last_seen_at: string | null; phones: number; reminders: boolean };
@@ -37,11 +37,11 @@ async function DriverAppLoader({ driverId, driverName }: { driverId: string; dri
           .order("day", { ascending: false })
           .limit(10)
       : Promise.resolve({ data: null, error: null }),
-    // Apart: before migration 20261209120000 these columns are not there, and the rest still loads.
-    supabase.from("drivers").select("van_check_rule, van_check_requested_at").eq("id", driverId).maybeSingle(),
-    supabase.from("company_settings").select("van_check_rule").eq("id", 1).maybeSingle(),
+    // Apart: before migration 20261209160000 these columns are not there, and the rest still loads.
+    supabase.from("drivers").select("van_check_rules, van_check_asked, van_check_requested_at").eq("id", driverId).maybeSingle(),
+    supabase.from("company_settings").select("van_check_rules").eq("id", 1).maybeSingle(),
   ]);
-  const ownRule = ownRuleRes.data as { van_check_rule: unknown; van_check_requested_at: string | null } | null;
+  const ownRule = ownRuleRes.data as { van_check_rules: unknown; van_check_asked: unknown; van_check_requested_at: string | null } | null;
 
   const data: AppPanelData = {
     driverId,
@@ -65,9 +65,10 @@ async function DriverAppLoader({ driverId, driverName }: { driverId: string; dri
       ownRuleRes.error || !ownRule
         ? null
         : {
-            own: readVanCheckRule(ownRule.van_check_rule),
-            company: readVanCheckRule((companyRuleRes.data as { van_check_rule: unknown } | null)?.van_check_rule) ?? DEFAULT_VAN_CHECK_RULE,
+            own: readVanCheckOverrides(ownRule.van_check_rules),
+            company: readVanCheckRules((companyRuleRes.data as { van_check_rules: unknown } | null)?.van_check_rules) ?? DEFAULT_VAN_CHECK_RULES,
             requestedAt: ownRule.van_check_requested_at,
+            askedItems: readAskedItems(ownRule.van_check_asked),
             canEdit: may(user, "drivers", 2),
           },
     vanChecks:

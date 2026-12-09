@@ -11,7 +11,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { cache } from "react";
-import type { PhotosReason } from "@/lib/van-check-rule";
+import { isVanCheckItem, VAN_CHECK_ITEMS, type ItemReason, type PhotosReason, type VanCheckItem } from "@/lib/van-check-rule";
 import { DRIVER_COOKIE, SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "./env";
 
 /**
@@ -290,17 +290,26 @@ export async function loadOfficePhone(): Promise<string | null> {
 export type DriverCheck = {
   id: string;
   plate: string;
-  method: "plate" | "qr" | "typed";
+  /** "planned": started without the scan, for the planned van (migration 20261209160000). */
+  method: "plate" | "qr" | "typed" | "planned";
   matched: boolean;
   photos: string[];
   damage: boolean | null;
   damageNote: string | null;
   completedAt: string | null;
-  /** The check has (or needs) the six photos. False: the QR scan was enough today. */
+  /** The check has (or needs) photos or the damage question. False: the QR scan was enough today. */
   withPhotos: boolean;
   /** Why the photos are asked (migration 20261209120000). */
   photosReason: PhotosReason | null;
+  /** What this check asks: the QR scan, the photos by kind, the damage question (migration 20261209160000). */
+  items: VanCheckItem[];
 };
+
+/** What today's van check asks, per item, and why (null: not known). Only the items asked are in it. */
+export type DriverPlan = Partial<Record<VanCheckItem, ItemReason | null>>;
+
+/** A break the driver started (and ended) in the app (migration 20261209170000). */
+export type DriverBreak = { id: string; start: string; end: string | null };
 
 export type DriverClock = {
   in: string;
@@ -310,6 +319,8 @@ export type DriverClock = {
   auto: boolean;
   /** While clocked in: when the database will clock them out. Null before that migration. */
   autoAt: string | null;
+  /** The breaks taken; null before migration 20261209170000 (no break buttons then). */
+  breaks: DriverBreak[] | null;
 };
 
 /**
@@ -328,6 +339,8 @@ export type DriverTimecard = { needed: boolean; at: string | null };
 /** Today's shift as the van check and the clock see it. */
 export type DriverTodayShift = Omit<DriverShift, "cancelled" | "changed"> & {
   check: DriverCheck | null;
+  /** What the van check asks today (the check's items once it is there). */
+  plan: DriverPlan;
   photos: DriverPhotos;
   clock: DriverClock | null;
   timecard: DriverTimecard;
@@ -347,7 +360,7 @@ type RawTodayShift = {
   check: {
     id: string;
     plate: string;
-    method: "plate" | "qr" | "typed";
+    method: DriverCheck["method"];
     matched: boolean;
     photos: string[] | null;
     damage: boolean | null;
@@ -356,14 +369,45 @@ type RawTodayShift = {
     /** Since migration 20261209120000. */
     with_photos?: boolean;
     photos_reason?: PhotosReason | null;
+    /** Since migration 20261209160000. */
+    items?: string[];
   } | null;
   /** Since migration 20261209120000. */
   photos?: { needed: boolean; reason: PhotosReason | null };
-  /** auto and auto_at since migration 20261209110000. */
-  clock: { in: string; out: string | null; break_minutes: number | null; auto?: boolean; auto_at?: string | null } | null;
+  /** Since migration 20261209160000. */
+  plan?: Record<string, string | null>;
+  /** auto and auto_at since migration 20261209110000; breaks since 20261209170000. */
+  clock: {
+    in: string;
+    out: string | null;
+    break_minutes: number | null;
+    auto?: boolean;
+    auto_at?: string | null;
+    breaks?: DriverBreak[];
+  } | null;
   /** Since migration 20261209150000. */
   timecard?: { needed: boolean; at: string | null };
 };
+
+const REASONS = new Set(["every_shift", "first", "asked", "van_changed", "schedule", "no_van"]);
+
+/** The plan as the database sends it, known items and reasons only. */
+function readPlan(raw: Record<string, string | null>): DriverPlan {
+  const out: DriverPlan = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (isVanCheckItem(k)) out[k] = typeof v === "string" && REASONS.has(v) ? (v as ItemReason) : null;
+  }
+  return out;
+}
+
+/** Before migration 20261209160000: the scan always, and the six photos with the damage question together. */
+function legacyItems(withPhotos: boolean): VanCheckItem[] {
+  return withPhotos ? [...VAN_CHECK_ITEMS] : ["qr"];
+}
+
+function legacyPlan(withPhotos: boolean, reason: PhotosReason | null): DriverPlan {
+  return Object.fromEntries(legacyItems(withPhotos).map((i) => [i, i === "qr" ? "every_shift" : reason]));
+}
 
 /**
  * The shift the driver works on now (still clocked in, else today's), with its
@@ -400,7 +444,9 @@ export async function loadDriverToday(): Promise<{ today: string; shift: DriverT
         completedAt: s.check.completed_at,
         withPhotos: s.check.with_photos ?? true,
         photosReason: s.check.photos_reason ?? null,
+        items: s.check.items ? s.check.items.filter(isVanCheckItem) : legacyItems(s.check.with_photos ?? true),
       },
+      plan: s.plan ? readPlan(s.plan) : legacyPlan(s.check ? (s.check.with_photos ?? true) : (s.photos?.needed ?? true), s.photos?.reason ?? null),
       photos: s.photos ?? { needed: true, reason: null },
       clock: s.clock && {
         in: s.clock.in,
@@ -408,6 +454,7 @@ export async function loadDriverToday(): Promise<{ today: string; shift: DriverT
         breakMinutes: s.clock.break_minutes,
         auto: s.clock.auto ?? false,
         autoAt: s.clock.auto_at ?? null,
+        breaks: s.clock.breaks ?? null,
       },
       timecard: s.timecard ?? { needed: false, at: null },
     },

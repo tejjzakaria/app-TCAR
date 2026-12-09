@@ -48,7 +48,15 @@ export type PlanShift = {
    * `timecard`: a FedEx shift asks the driver for a photo of their timecard
    * (null when not), and when it was sent (null while missing).
    */
-  clock: { startsAt: string; endsAt: string | null; breakMinutes: number | null; auto: boolean; timecard: { at: string | null } | null } | null;
+  clock: {
+    startsAt: string;
+    endsAt: string | null;
+    breakMinutes: number | null;
+    auto: boolean;
+    timecard: { at: string | null } | null;
+    /** The breaks started and ended in the driver app (Dutch local times, end null while on break); null before migration 20261209170000. */
+    breaks: { start: string; end: string | null; minutes: number }[] | null;
+  } | null;
   /** The van check in the driver app: done or still going, new damage, and whether it was the planned van. */
   vanCheck: { done: boolean; damage: boolean | null; matched: boolean } | null;
 };

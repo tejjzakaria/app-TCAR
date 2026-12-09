@@ -13,7 +13,7 @@ import { MAX_EVERY_DAYS, usesVanChange, VAN_CHECK_MODES, type VanCheckMode, type
 
 type VanCheckT = Messages<"settings">["vanCheck"];
 
-/** The rule in one line: "Photos every Monday, and when the van changed". */
+/** The rule in one line: "Every Monday, and when the van changed". */
 export function describeVanCheckRule(r: VanCheckRule, t: VanCheckT): string {
   const s = t.summary;
   if (r.mode === "every_shift") return s.every_shift;
@@ -28,21 +28,24 @@ const label: CSSProperties = { fontSize: 13, fontWeight: 600 };
 const hint: CSSProperties = { fontSize: 12, color: "var(--muted)" };
 
 /**
- * When the driver app asks for the six van photos: weekly on chosen days,
- * every few days, every shift or never, and also when the van changed.
- * Settings → Van check, and a driver's own rule on the driver page.
+ * When the driver app asks for one step of the van check: weekly on chosen
+ * days, every few days, every shift or never, and also when the van changed.
+ * Settings → Van check, and a driver's own rules on the driver page.
  */
 export function VanCheckRuleEditor({
   value,
   onChange,
   disabled,
   idPrefix,
+  label: title,
 }: {
   value: VanCheckRule;
   onChange: (next: VanCheckRule) => void;
   disabled?: boolean;
   /** Keeps the ids unique when the editor shows twice on a page. */
   idPrefix: string;
+  /** What the mode choice is called (default "When"). */
+  label?: string;
 }) {
   const t = useT("settings").vanCheck;
   const set = (patch: Partial<VanCheckRule>) => onChange({ ...value, ...patch });
@@ -50,9 +53,9 @@ export function VanCheckRuleEditor({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <span style={label}>{t.photos}</span>
+        <span style={label}>{title ?? t.when}</span>
         <Segmented
-          label={t.photos}
+          label={title ?? t.when}
           value={value.mode}
           disabled={disabled}
           onChange={(v) => set({ mode: v as VanCheckMode })}
