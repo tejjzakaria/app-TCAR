@@ -58,6 +58,9 @@ const en = {
   language: "Language",
   signOut: "Sign out",
   signingOut: "Signing out…",
+  // Refresh button
+  refresh: "Refresh this page's data",
+  refreshing: "Refreshing…",
   // Notifications menu
   notifications: "Notifications",
   notificationsUnread: (n: number) => `Notifications, ${n} unread`,

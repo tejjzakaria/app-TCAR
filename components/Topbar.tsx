@@ -15,6 +15,7 @@ import { NewDriverDialog } from "./NewDriverDialog";
 import { LanguageSwitch } from "./topbar/LanguageSwitch";
 import { NotificationsMenu } from "./topbar/NotificationsMenu";
 import { ProfileMenu } from "./topbar/ProfileMenu";
+import { RefreshButton } from "./topbar/RefreshButton";
 import { UploadDocumentsDialog } from "./UploadDocumentsDialog";
 
 const QUICK = [
@@ -73,7 +74,7 @@ type Props = {
 };
 
 /**
- * Page header: eyebrow + title, Amsterdam clock, search, notifications, Quick add and the profile menu.
+ * Page header: eyebrow + title, Amsterdam clock, search, refresh, notifications, Quick add and the profile menu.
  * Also part of every page's prerendered loading state, hence useShellT.
  */
 export function Topbar({ eyebrow, heading }: Props) {
@@ -194,6 +195,8 @@ export function Topbar({ eyebrow, heading }: Props) {
           </label>
 
           <LanguageSwitch />
+
+          <RefreshButton buttonStyle={iconBtn} />
 
           <NotificationsMenu buttonStyle={iconBtn} />
 

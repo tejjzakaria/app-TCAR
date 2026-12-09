@@ -56,6 +56,8 @@ const nl: typeof en = {
   language: "Taal",
   signOut: "Uitloggen",
   signingOut: "Uitloggen…",
+  refresh: "Gegevens van deze pagina vernieuwen",
+  refreshing: "Vernieuwen…",
   notifications: "Meldingen",
   notificationsUnread: (n) => `Meldingen, ${n} ongelezen`,
   markAllRead: "Alles als gelezen markeren",
