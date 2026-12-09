@@ -31,6 +31,9 @@ export function explain(error: DbError, t: Errors): string {
       if (/planned van changed/i.test(msg)) return t.vanChanged(showPlate(error.hint ?? ""));
       if (/settled/i.test(msg)) return t.settled;
       if (/automatically/i.test(msg)) return t.autoOut;
+      if (/timecard first/i.test(msg)) return t.timecardFirst;
+      if (/timecard is already sent/i.test(msg)) return t.timecardSent;
+      if (/timecard in the app/i.test(msg)) return t.timecardLate;
       if (/Check the van/i.test(msg)) return t.photos;
       return t.clocked;
     case "22023":

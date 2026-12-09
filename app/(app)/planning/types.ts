@@ -45,8 +45,10 @@ export type PlanShift = {
   /**
    * What the driver clocked in the driver app (Dutch local times); end and break
    * once clocked out. `auto`: the database clocked them out at the planned end.
+   * `timecard`: a FedEx shift asks the driver for a photo of their timecard
+   * (null when not), and when it was sent (null while missing).
    */
-  clock: { startsAt: string; endsAt: string | null; breakMinutes: number | null; auto: boolean } | null;
+  clock: { startsAt: string; endsAt: string | null; breakMinutes: number | null; auto: boolean; timecard: { at: string | null } | null } | null;
   /** The van check in the driver app: done or still going, new damage, and whether it was the planned van. */
   vanCheck: { done: boolean; damage: boolean | null; matched: boolean } | null;
 };

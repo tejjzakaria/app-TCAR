@@ -10,7 +10,14 @@ import { Fragment, Suspense, type CSSProperties } from "react";
 import { addDays } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
-import { loadDriverToday, loadDriverWeek, requireDriver, type DriverShift, type DriverTodayShift } from "@/lib/supabase/driver";
+import {
+  loadDriverTimecardsMissing,
+  loadDriverToday,
+  loadDriverWeek,
+  requireDriver,
+  type DriverShift,
+  type DriverTodayShift,
+} from "@/lib/supabase/driver";
 import { loadDriverSick, loadDriverSwaps } from "@/lib/supabase/driver-screens";
 import type { Formatters } from "@/lib/i18n/format";
 import type { DriverSick } from "@/lib/driver-sick";
@@ -24,6 +31,7 @@ import { NotifyCard } from "./_ui/notify-card";
 import { PhoneAsk } from "./_ui/phone";
 import { RefreshAt } from "./_ui/refresh-at";
 import { SwapAsks } from "./_ui/swap-ask";
+import { TimecardCard } from "./_ui/timecard";
 import { nlHour, place } from "./_ui/shift";
 import { DriverSkeleton } from "./_ui/skeleton";
 import { badge, card, h2, kicker, muted, smallKicker, tile, tileLabel, tileValue } from "./_ui/styles";
@@ -42,12 +50,13 @@ export default function DriverTodayPage() {
 }
 
 async function Today() {
-  const [{ me }, week, now, sick, swaps, tAll, f] = await Promise.all([
+  const [{ me }, week, now, sick, swaps, missing, tAll, f] = await Promise.all([
     requireDriver(),
     loadDriverWeek(null),
     loadDriverToday(),
     loadDriverSick(),
     loadDriverSwaps(),
+    loadDriverTimecardsMissing(),
     getT("driverApp"),
     getFormat(),
   ]);
@@ -99,6 +108,20 @@ async function Today() {
       {sick && <SickCard r={sick} t={tAll.sick} f={f} />}
 
       <SwapAsks swaps={swaps} />
+
+      {/* FedEx shifts of earlier days clocked out without the timecard (today's is under its route). */}
+      {missing
+        .filter((m) => m.id !== now.shift?.id)
+        .map((m) => (
+          <TimecardCard
+            key={m.id}
+            shiftId={m.id}
+            sentAt={null}
+            replaceable={false}
+            after
+            title={`${tAll.timecard.missingTitle} · ${tAll.timecard.missingFor(f.weekdayDay(m.day), m.route ?? m.district)}`}
+          />
+        ))}
 
       {/* Still clocked in on a shift from yesterday (past midnight). */}
       {now.shift && now.shift.day !== today && <ShiftCard s={now.shift} t={t} />}
@@ -299,16 +322,20 @@ function RouteCard({ s, t }: { s: DriverShift; t: TodayT }) {
 function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
   if (s.clock?.out) {
     return (
-      <section className="glass" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <span aria-hidden="true" style={{ ...stepIcon, background: "#D4F25A", color: "#1B2A06" }}>
-          <Ic d={D.check} size={18} style={{ strokeWidth: 2.6 }} />
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 style={{ ...h2, fontSize: 16 }}>{t.doneTitle}</h2>
-          <p style={{ ...muted, fontSize: 13 }}>{t.doneBody(nlClock(s.clock.in), nlClock(s.clock.out), s.clock.breakMinutes ?? 0)}</p>
-          {s.clock.auto && <p style={{ margin: "4px 0 0", fontSize: 13, fontWeight: 600, color: "var(--warn)" }}>{t.autoDone}</p>}
-        </div>
-      </section>
+      <>
+        <section className="glass" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <span aria-hidden="true" style={{ ...stepIcon, background: "#D4F25A", color: "#1B2A06" }}>
+            <Ic d={D.check} size={18} style={{ strokeWidth: 2.6 }} />
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h2 style={{ ...h2, fontSize: 16 }}>{t.doneTitle}</h2>
+            <p style={{ ...muted, fontSize: 13 }}>{t.doneBody(nlClock(s.clock.in), nlClock(s.clock.out), s.clock.breakMinutes ?? 0)}</p>
+            {s.clock.auto && <p style={{ margin: "4px 0 0", fontSize: 13, fontWeight: 600, color: "var(--warn)" }}>{t.autoDone}</p>}
+          </div>
+        </section>
+        {/* Clocked out without the FedEx timecard: send it now. */}
+        {s.timecard.needed && !s.timecard.at && <TimecardCard shiftId={s.id} sentAt={null} replaceable={false} after />}
+      </>
     );
   }
 
@@ -339,6 +366,9 @@ function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
             {t.autoAt(nlClock(s.clock.autoAt))}
             <RefreshAt at={s.clock.autoAt} />
           </p>
+        )}
+        {s.timecard.needed && !s.timecard.at && (
+          <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "var(--warn)" }}>{t.timecardBeforeOut}</p>
         )}
         <Link href="/driver/check" className="drv-cta press">
           {t.clockOut}

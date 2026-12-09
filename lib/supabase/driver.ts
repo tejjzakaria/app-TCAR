@@ -319,11 +319,18 @@ export type DriverClock = {
  */
 export type DriverPhotos = { needed: boolean; reason: PhotosReason | null };
 
+/**
+ * The timecard a FedEx shift asks for before clocking out (migration
+ * 20261209150000): needed, and when it was sent. Never needed before it.
+ */
+export type DriverTimecard = { needed: boolean; at: string | null };
+
 /** Today's shift as the van check and the clock see it. */
 export type DriverTodayShift = Omit<DriverShift, "cancelled" | "changed"> & {
   check: DriverCheck | null;
   photos: DriverPhotos;
   clock: DriverClock | null;
+  timecard: DriverTimecard;
 };
 
 type RawTodayShift = {
@@ -354,6 +361,8 @@ type RawTodayShift = {
   photos?: { needed: boolean; reason: PhotosReason | null };
   /** auto and auto_at since migration 20261209110000. */
   clock: { in: string; out: string | null; break_minutes: number | null; auto?: boolean; auto_at?: string | null } | null;
+  /** Since migration 20261209150000. */
+  timecard?: { needed: boolean; at: string | null };
 };
 
 /**
@@ -400,6 +409,25 @@ export async function loadDriverToday(): Promise<{ today: string; shift: DriverT
         auto: s.clock.auto ?? false,
         autoAt: s.clock.auto_at ?? null,
       },
+      timecard: s.timecard ?? { needed: false, at: null },
     },
   };
+}
+
+/** A clocked-out FedEx shift that still has no timecard (clocked out automatically). */
+export type MissingTimecard = { id: string; day: string; route: string | null; district: string };
+
+/**
+ * The driver's shifts of the last 7 days that still need their timecard,
+ * newest first. None before migration 20261209150000.
+ */
+export async function loadDriverTimecardsMissing(): Promise<MissingTimecard[]> {
+  const { supabase } = await requireDriver();
+  const { data, error } = await supabase.rpc("driver_timecards_missing");
+  if (error) {
+    // The function is not there yet (migration not applied).
+    if (error.code === "PGRST202" || /driver_timecards_missing/.test(error.message)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []) as MissingTimecard[];
 }

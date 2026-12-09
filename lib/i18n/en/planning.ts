@@ -454,6 +454,13 @@ const en = {
       to ? `Driver app: ${from}–${to}${pause ? ` · ${pause} min break` : ""}` : `Driver app: clocked in ${from}, not out yet`,
     /** Under a shift the database clocked out at the planned end. */
     autoOut: "Not clocked out by the driver: clocked out automatically at the planned end. Worked longer? Change the end.",
+    /** A FedEx shift: the timecard photo the driver sent from the app. "Timecard · sent 17:42" */
+    timecard: (time: string) => `Timecard · sent ${time}`,
+    /** The timecard button's label to screen readers. */
+    timecardOpen: (name: string) => `Open ${name}'s timecard`,
+    timecardMissing: "Timecard missing: the driver has not sent it in the app.",
+    timecardPending: "Timecard not sent yet (still clocked in).",
+    timecardFailed: "Could not open the timecard. Try again.",
     allWorked: "Mark the rest as worked",
     save: (n: number) => (n === 0 ? "Nothing changed" : `Save ${count(n, "shift", "shifts")}`),
     saving: "Saving…",

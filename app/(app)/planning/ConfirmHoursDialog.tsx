@@ -13,6 +13,7 @@ import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { toast } from "@/lib/toast";
 import { settleShifts, type Outcome, type SettleItem } from "./actions";
+import { timecardLink } from "./timecard-actions";
 import { btn1, btn2, label, PlanDialog } from "./Dialog";
 import { dayKey, run, usualBreak, workedHours } from "./plan";
 import type { PlanDay, PlanShift, PlanningData } from "./types";
@@ -246,6 +247,7 @@ function ShiftLine({ shift, row, name, onChange }: { shift: PlanShift; row: Row;
           </div>
         )}
         {shift.clock?.auto && <div style={{ fontSize: 12, color: "var(--warn)", fontWeight: 600, marginTop: 2 }}>{t.confirm.autoOut}</div>}
+        {shift.clock?.timecard && <Timecard shiftId={shift.id} at={shift.clock.timecard.at} out={shift.clock.endsAt !== null} name={name} />}
         {locked && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{t.confirm.approved}</div>}
       </div>
       <fieldset
@@ -317,3 +319,55 @@ const line: CSSProperties = {
 };
 
 const field: CSSProperties = { height: 36, padding: "0 10px" };
+
+/** "17:42" in Dutch time, from a timestamp. */
+const nlTime = (ts: string) =>
+  new Date(ts).toLocaleTimeString("nl-NL", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** A FedEx shift's timecard: a link to the photo the driver sent, or that it is missing. */
+function Timecard({ shiftId, at, out, name }: { shiftId: string; at: string | null; out: boolean; name: string }) {
+  const t = useT("planning").confirm;
+  const [opening, setOpening] = useState(false);
+  if (!at) {
+    return (
+      <div style={{ fontSize: 12, fontWeight: 600, marginTop: 2, color: out ? "var(--crit)" : "var(--muted)" }}>
+        {out ? t.timecardMissing : t.timecardPending}
+      </div>
+    );
+  }
+  const open = async () => {
+    if (opening) return;
+    // Open the tab now, while the click still counts, and point it at the file once the link is there.
+    const tab = window.open("", "_blank");
+    setOpening(true);
+    const res = await timecardLink(shiftId).catch(() => ({ ok: false as const }));
+    setOpening(false);
+    if (res.ok && tab) tab.location.href = res.url;
+    else {
+      tab?.close();
+      toast({ text: t.timecardFailed, tone: "crit" });
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={open}
+      disabled={opening}
+      aria-label={t.timecardOpen(name)}
+      style={{
+        marginTop: 2,
+        padding: 0,
+        border: 0,
+        background: "none",
+        font: "inherit",
+        fontSize: 12,
+        fontWeight: 600,
+        color: "var(--green)",
+        textDecoration: "underline",
+        cursor: opening ? "progress" : "pointer",
+      }}
+    >
+      {t.timecard(nlTime(at))}
+    </button>
+  );
+}

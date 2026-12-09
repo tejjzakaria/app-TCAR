@@ -19,6 +19,7 @@ import { D, Ic } from "../_ui/icons";
 import { RefreshAt } from "../_ui/refresh-at";
 import { SlideButton } from "../_ui/slide-button";
 import { muted } from "../_ui/styles";
+import { TimecardCard } from "../_ui/timecard";
 import { explain } from "./errors";
 import { PhotosStep } from "./photos-step";
 import { ScanStep, type VanInfo } from "./scan-step";
@@ -302,7 +303,12 @@ function OnShift({
   onOut: (c: DriverClock) => void;
 }) {
   const router = useRouter();
+  const tc = useT("driverApp").timecard;
   const [changing, setChanging] = useState(false);
+  // A FedEx shift: the timecard is sent before the slider clocks out (the database refuses too).
+  const [sentHere, setSentHere] = useState<string | null>(null);
+  const timecardAt = sentHere ?? shift.timecard.at;
+  const blocked = shift.timecard.needed && !timecardAt;
   // The break the driver picked; until then the usual one for the time worked.
   const [picked, setPicked] = useState<number | null>(null);
   const [other, setOther] = useState("");
@@ -311,6 +317,10 @@ function OnShift({
   const pause = other.trim() ? Number(other.trim()) : (picked ?? usual);
 
   const clockOut = async () => {
+    if (blocked) {
+      setError(t.errors.timecardFirst);
+      return false;
+    }
     if (!Number.isInteger(pause) || pause < 0 || pause > 600) {
       setError(t.errors.breakInvalid);
       return false;
@@ -367,6 +377,18 @@ function OnShift({
           {t.autoAt(nlClock(clock.autoAt))}
           <RefreshAt at={clock.autoAt} />
         </p>
+      )}
+
+      {shift.timecard.needed && (
+        <TimecardCard
+          shiftId={shift.id}
+          sentAt={timecardAt}
+          replaceable
+          onSent={(at) => {
+            setSentHere(at);
+            setError(null);
+          }}
+        />
       )}
 
       <section className="glass" style={{ borderRadius: 24, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -459,11 +481,12 @@ function OnShift({
       )}
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
         <SlideButton
-          label={t.slideClockOut}
+          label={blocked ? tc.slideBlocked : t.slideClockOut}
           releaseLabel={t.releaseClockOut}
           busyLabel={t.clockingOut}
           hint={t.slideHint}
-          icon={D.stop}
+          icon={blocked ? D.lock : D.stop}
+          disabled={blocked}
           onComplete={clockOut}
         />
         <Link href="/driver" className="drv-btn2 press">
@@ -531,6 +554,14 @@ function ShiftDone({ shift, clock, firstName, t }: { shift: DriverTodayShift; cl
         <Stat label={t.breakLabel}>{`${clock.breakMinutes ?? 0} ${t.minutes}`}</Stat>
         <Stat label={t.route}>{shift.route ?? shift.district}</Stat>
       </div>
+      {shift.timecard.needed && (
+        <TimecardCard
+          shiftId={shift.id}
+          sentAt={shift.timecard.at}
+          replaceable={false}
+          after
+        />
+      )}
       <Link href="/driver" className="drv-cta press" style={{ marginTop: "auto" }}>
         {t.backToToday}
       </Link>

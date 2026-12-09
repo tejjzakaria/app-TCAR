@@ -124,6 +124,7 @@ const en = {
     /** On the done card after an automatic clock-out. */
     autoDone: "Clocked out automatically at the planned end",
     clockOut: "Clock out",
+    timecardBeforeOut: "Clock out opens once you have sent your FedEx timecard.",
     doneTitle: "Shift done",
     /** "06:47 – 15:31 · 30 min break" */
     doneBody: (from: string, to: string, pause: number) => `${from} – ${to}${pause ? ` · ${pause} min break` : ""}`,
@@ -415,8 +416,37 @@ const en = {
       breakTooLong: "The break is longer than your shift.",
       autoOut: "You were already clocked out automatically at the planned end.",
       breakInvalid: "Enter the break in minutes.",
+      timecardFirst: "Send your FedEx timecard first, then clock out.",
+      timecardSent: "Your timecard is already sent.",
+      timecardLate: "This shift is too long ago to send the timecard in the app. Give it to the office.",
       network: "Could not connect. Check your internet and try again.",
       unknown: "Something went wrong. Try again.",
+    },
+  },
+
+  /** The FedEx timecard: sent from the app before clocking out on a FedEx shift. */
+  timecard: {
+    title: "FedEx timecard",
+    needed: "Take a photo of your FedEx timecard. You can clock out once it is sent.",
+    neededAfter: "You were clocked out without your timecard. Send it now so the office can check your hours.",
+    /** "Sent at 17:42" */
+    sentAt: (time: string) => `Sent at ${time}`,
+    sentBody: "Thanks. You can replace it until you clock out.",
+    sentDone: "Thanks, the office has it.",
+    take: "Take photo",
+    pick: "Choose file",
+    replace: "Replace",
+    uploading: "Sending…",
+    /** The clock-out slider while the timecard is missing. */
+    slideBlocked: "Send your timecard first",
+    /** Today: a FedEx shift from an earlier day that still has none. */
+    missingTitle: "Timecard missing",
+    /** "Mon 7 Dec · Route 12" */
+    missingFor: (day: string, place: string) => `${day} · ${place}`,
+    errors: {
+      upload: "The timecard did not upload. Check your internet and try again.",
+      tooBig: "That file is too big. Take a photo instead, or choose a file under 10 MB.",
+      type: "Send a photo or a PDF.",
     },
   },
 

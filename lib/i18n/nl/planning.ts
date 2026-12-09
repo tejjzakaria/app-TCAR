@@ -412,6 +412,11 @@ const nl: typeof en = {
     clocked: (from, to, pause) =>
       to ? `Chauffeursapp: ${from}–${to}${pause ? ` · ${pause} min pauze` : ""}` : `Chauffeursapp: ingeklokt ${from}, nog niet uit`,
     autoOut: "Niet zelf uitgeklokt: automatisch uitgeklokt op het geplande einde. Langer gewerkt? Pas het einde aan.",
+    timecard: (time) => `Timecard · verstuurd ${time}`,
+    timecardOpen: (name) => `Timecard van ${name} openen`,
+    timecardMissing: "Timecard ontbreekt: de chauffeur heeft hem niet in de app gestuurd.",
+    timecardPending: "Timecard nog niet verstuurd (nog ingeklokt).",
+    timecardFailed: "De timecard kon niet worden geopend. Probeer opnieuw.",
     allWorked: "De rest als gewerkt markeren",
     save: (n) => (n === 0 ? "Niets gewijzigd" : `${count(n, "dienst", "diensten")} opslaan`),
     saving: "Opslaan…",

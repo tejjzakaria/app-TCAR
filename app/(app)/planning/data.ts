@@ -30,6 +30,7 @@ function clockOf(c: ClockRow | ClockRow[] | null): PlanShift["clock"] {
     endsAt: row.clock_out_at ? localTime(row.clock_out_at) : null,
     breakMinutes: row.clock_out_at ? row.break_minutes : null,
     auto: row.auto_out === true,
+    timecard: row.timecard_due ? { at: row.timecard_at ?? null } : null,
   };
 }
 
@@ -55,12 +56,15 @@ async function withoutArchive<R extends { error: { message: string } | null }>(r
 }
 
 /**
- * Reads the clocks with the automatic clock-out mark, or without it while the
- * database has none yet (migration 20261209110000 not applied).
+ * Reads the clocks with the automatic clock-out mark and the FedEx timecard,
+ * or without them while the database has none yet (migrations 20261209110000
+ * and 20261209150000 not applied).
  */
 async function withoutAutoOut<R extends { error: { message: string } | null }>(read: (cols: string) => PromiseLike<R>): Promise<R> {
-  const res = await read(", auto_out");
-  return res.error && /auto_out/.test(res.error.message) ? read("") : res;
+  const res = await read(", auto_out, timecard_due, timecard_at");
+  if (!res.error || !/auto_out|timecard/.test(res.error.message)) return res;
+  const older = await read(", auto_out");
+  return older.error && /auto_out/.test(older.error.message) ? read("") : older;
 }
 
 type ShiftRow = {
@@ -89,8 +93,15 @@ function vanCheckOf(c: VanCheckRow | VanCheckRow[] | null): PlanShift["vanCheck"
   return row ? { done: row.completed_at !== null, damage: row.damage, matched: row.matched } : null;
 }
 
-/** auto_out since migration 20261209110000. */
-type ClockRow = { clock_in_at: string; clock_out_at: string | null; break_minutes: number | null; auto_out?: boolean };
+/** auto_out since migration 20261209110000; the timecard since 20261209150000. */
+type ClockRow = {
+  clock_in_at: string;
+  clock_out_at: string | null;
+  break_minutes: number | null;
+  auto_out?: boolean;
+  timecard_due?: boolean;
+  timecard_at?: string | null;
+};
 
 /**
  * Everything the Planning board shows for one week (Monday to Sunday).
