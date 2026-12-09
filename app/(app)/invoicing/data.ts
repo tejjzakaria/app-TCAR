@@ -52,10 +52,45 @@ function readReview(f: Formatters, v: unknown): StatementDetail["review"] {
         }))
     : [];
   const period = o.period as { from?: unknown; to?: unknown } | null | undefined;
+  const fx = o.fedex && typeof o.fedex === "object" ? (o.fedex as Record<string, unknown>) : null;
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]).filter((x) => x && typeof x === "object") : []);
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is string => typeof n === "string") : []);
   return {
     toursNotBilled: tours,
     period: period && typeof period.from === "string" && typeof period.to === "string" ? periodLabel(f, period.from, period.to) : null,
+    daily: typeof o.daily === "string" ? o.daily : null,
+    fedex: fx
+      ? {
+          names: list(fx.names)
+            .filter((x) => typeof x.name === "string")
+            .map((x) => ({
+              name: x.name as string,
+              driverId: typeof x.driver_id === "string" ? x.driver_id : null,
+              routes: strings(x.routes),
+              days: Number(x.days) || 0,
+            })),
+          unnamed: list(fx.unnamed)
+            .filter((x) => typeof x.code === "string" && typeof x.date === "string")
+            .map((x) => ({ code: x.code as string, date: f.dayMonth(x.date as string) })),
+          missing: list(fx.missing)
+            .filter((x) => typeof x.code === "string")
+            .map((x) => ({ code: x.code as string, dates: dayRanges(f, strings(x.dates)) })),
+        }
+      : null,
   };
+}
+
+/** Days as runs of consecutive dates: ["2026-12-01", …, "2026-12-04", "2026-12-07"] → ["1 Dec – 4 Dec", "7 Dec"]. */
+function dayRanges(f: Formatters, dates: string[]): string[] {
+  const sorted = [...new Set(dates)].sort();
+  const out: string[] = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (j + 1 < sorted.length && Date.parse(`${sorted[j + 1]}T12:00:00Z`) - Date.parse(`${sorted[j]}T12:00:00Z`) === 86_400_000) j++;
+    out.push(j > i ? `${f.dayMonth(sorted[i])} – ${f.dayMonth(sorted[j])}` : f.dayMonth(sorted[i]));
+    i = j + 1;
+  }
+  return out;
 }
 
 /** "1 Nov – 30 Nov 2026", or the one date that is known. */

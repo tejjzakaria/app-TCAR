@@ -8,19 +8,22 @@
 import { revalidatePath } from "next/cache";
 import { getT } from "@/lib/i18n/server";
 import { ExtractionError, extractStatement, type ExtractedStatement } from "@/lib/statements/extract";
-import { assignDrivers, saveAssigned } from "@/lib/statements/assign";
+import { assignDrivers, assignFedexDays, saveAssigned } from "@/lib/statements/assign";
 import { DPD_INSTRUCTIONS, readDpdDaily, type DpdDay } from "@/lib/statements/dpd";
 import {
   combineFedex,
   mergeStopActivity,
+  PIVOT_SHEET,
   readFedexExport,
+  readPivotMerge,
   readStopActivity,
+  type FedexDrivers,
   type FedexExport,
   type StopActivity,
 } from "@/lib/statements/fedex";
 import { mainDriver, nameKey, readMatching } from "@/lib/statements/matching";
 import { readerFor } from "@/lib/statements/readers";
-import { readFirstSheet, XlsxError } from "@/lib/statements/xlsx";
+import { openXlsx, readFirstSheet, XlsxError } from "@/lib/statements/xlsx";
 import { requireUser } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -171,7 +174,8 @@ export async function importStatement(path: string, fileName: string, options: I
   }
 
   if (excel) {
-    // Every Excel file is FedEx's package export or one of its Stop Activity Reports (one per day).
+    // Every Excel file is FedEx's package export, one of its Stop Activity Reports (one per day),
+    // or the office's FedEx workbook, whose Pivot Merge says who drove each route each day.
     const files = [{ path, name, data: file }];
     for (const [i, p] of extraPaths.entries()) {
       const { data, error } = await storage.download(p);
@@ -183,12 +187,30 @@ export async function importStatement(path: string, fileName: string, options: I
     }
     let exported: { fedex: FedexExport; path: string; name: string } | null = null;
     const reports: StopActivity[] = [];
+    let workbook: { drivers: FedexDrivers; fileName: string; path: string } | null = null;
     for (const f of files) {
       let rows: string[][] | null = null;
+      let pivot: FedexDrivers | null = null;
+      let isWorkbook = false;
       try {
-        rows = readFirstSheet(Buffer.from(await f.data.arrayBuffer()));
+        const book = openXlsx(Buffer.from(await f.data.arrayBuffer()));
+        isWorkbook = book.sheets.includes(PIVOT_SHEET);
+        if (isWorkbook) pivot = readPivotMerge(book.rows(PIVOT_SHEET));
+        else rows = book.rows();
       } catch (error) {
         if (!(error instanceof XlsxError)) console.error("Reading statement export failed", error);
+      }
+      if (isWorkbook) {
+        if (!pivot) {
+          await discard();
+          return { ok: false, error: t.noPivotDrivers(f.name) };
+        }
+        if (workbook) {
+          await discard();
+          return { ok: false, error: t.twoWorkbooks };
+        }
+        workbook = { drivers: pivot, fileName: f.name, path: f.path };
+        continue;
       }
       const asExport = rows ? readFedexExport(rows) : null;
       const asReport = !asExport && rows ? readStopActivity(rows) : null;
@@ -204,13 +226,17 @@ export async function importStatement(path: string, fileName: string, options: I
         return { ok: false, error: files.length > 1 ? t.unknownFile(f.name) : t.unknownExport };
       }
     }
+    if (!exported && !reports.length) {
+      await discard();
+      return { ok: false, error: t.workbookOnly };
+    }
     const fedex = combineFedex(exported?.fedex ?? null, reports.length ? mergeStopActivity(reports) : null);
     if (!fedex) {
       await discard();
       return { ok: false, error: t.noStopsInPeriod };
     }
-    // The statement keeps the package export (else the first report); the reports were only counted.
-    const kept = exported ?? files[0];
+    // The statement keeps the package export (else the first report); the reports and the workbook were only read.
+    const kept = exported ?? files.find((f) => f.path !== workbook?.path)!;
     const read = fromFedex(fedex, partners ?? []);
     const { data: id, error } = await supabase.rpc("import_partner_statement", {
       payload: { ...read, partner_id: chosen?.id ?? read.partner_id, file_path: kept.path, file_name: kept.name },
@@ -222,6 +248,14 @@ export async function importStatement(path: string, fileName: string, options: I
     }
     const counted = uploaded.filter((p) => p !== kept.path);
     if (counted.length) await storage.remove(counted);
+    // Who drove each day, from the workbook. The statement is saved already: when this fails, the drivers can still be set by hand.
+    if (workbook) {
+      try {
+        await saveFedexDrivers(supabase, id, chosen?.id ?? read.partner_id, workbook);
+      } catch (error) {
+        console.error("Setting FedEx drivers failed", error);
+      }
+    }
     revalidatePath("/invoicing");
     return { ok: true, id };
   }
@@ -298,6 +332,32 @@ export async function importStatement(path: string, fileName: string, options: I
 
   revalidatePath("/invoicing");
   return { ok: true, id };
+}
+
+/** FedEx: sets each day's driver from the workbook's Pivot Merge on a statement just saved, and what is left to check. */
+async function saveFedexDrivers(
+  supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
+  statementId: string,
+  partnerId: string | null,
+  workbook: { drivers: FedexDrivers; fileName: string },
+) {
+  const { data, error } = await supabase
+    .from("partner_statement_routes")
+    .select("id, code, lines:partner_statement_lines(line_date)")
+    .eq("statement_id", statementId);
+  if (error) throw new Error(error.message);
+  const routes = ((data ?? []) as { id: string; code: string; lines: { line_date: string | null }[] }[]).map((r) => ({
+    id: r.id,
+    code: r.code,
+    dates: [...new Set(r.lines.map((l) => l.line_date).filter((d): d is string => !!d))].sort(),
+  }));
+  const res = await assignFedexDays(supabase, partnerId, routes, workbook);
+  if (res.drivers.length || res.days.length) {
+    const saved = await supabase.rpc("save_statement_drivers", { statement: statementId, drivers: res.drivers, days: res.days });
+    if (saved.error) throw new Error(saved.error.message);
+  }
+  const reviewed = await supabase.from("partner_statements").update({ review: res.review }).eq("id", statementId);
+  if (reviewed.error) throw new Error(reviewed.error.message);
 }
 
 /** Saves who drove each route, and who drove the days someone else drove. */

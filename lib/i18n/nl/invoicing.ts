@@ -36,7 +36,11 @@ const nl: typeof en = {
     unknownDaily: (partner) => `Het dagrapport kon niet worden gelezen. Upload de Excel-export die ${partner} bij de factuur stuurt.`,
     unknownExport:
       "Dit spreadsheet is geen export die we kunnen lezen. Voorlopig is dat de pakketexport of het Stop Activity Report van FedEx (Excel).",
-    unknownFile: (name) => `"${name}" is geen pakketexport of Stop Activity Report van FedEx.`,
+    unknownFile: (name) => `"${name}" is geen pakketexport, Stop Activity Report of FedEx-werkmap met een tabblad Pivot Merge.`,
+    noPivotDrivers: (name) =>
+      `Het tabblad Pivot Merge in "${name}" heeft geen kolommen Stop Date, Route en Naam om chauffeurs uit te lezen.`,
+    twoWorkbooks: "Voeg maar één FedEx-werkmap met een tabblad Pivot Merge toe.",
+    workbookOnly: "De werkmap zegt alleen wie er reed. Voeg de pakketexport en de Stop Activity Reports erbij toe.",
     twoExports: "Voeg maar één pakketexport van FedEx toe. Stop Activity Reports mogen er zoveel zijn als je wilt.",
     noStopsInPeriod: "De Stop Activity Reports hebben geen dagen binnen de periode van de pakketexport.",
   },
@@ -83,7 +87,7 @@ const nl: typeof en = {
     readerHelp: {
       dpd: "Voeg de pdf-factuur toe en het Excel-dagrapport dat DPD erbij stuurt. Chauffeurs worden gekoppeld via de kolommen Tour en Driver, en gedeelde routes worden verdeeld naar het werk dat elke chauffeur deed. Je kunt alles achteraf aanpassen.",
       fedex:
-        "Sleep de pakketexport van FedEx en de Stop Activity Reports (één per dag) samen hierheen. Routes in de Stop Activity Reports worden geteld met de eigen stops van FedEx, ophalingen inbegrepen; de andere routes met de pakketexport, die ook de periode bepaalt.",
+        "Sleep de pakketexport van FedEx en de Stop Activity Reports (één per dag) samen hierheen. Routes in de Stop Activity Reports worden geteld met de eigen stops van FedEx, ophalingen inbegrepen; de andere routes met de pakketexport, die ook de periode bepaalt. Voeg ook je FedEx-werkmap toe (die met het tabblad Pivot Merge), dan krijgt elke dag de chauffeur die daar staat.",
     },
     invoiceFile: "Factuur",
     invoiceHint: "De pdf-factuur",
@@ -98,7 +102,7 @@ const nl: typeof en = {
     readingMatching: "Elke route en regel wordt gelezen, daarna worden chauffeurs gekoppeld via het dagrapport.",
     removeFile: (name) => `${name} verwijderen`,
     fedexFiles: "FedEx-bestanden",
-    fedexFilesHint: "Pakketexport en Stop Activity Reports (.xlsx), meerdere tegelijk",
+    fedexFilesHint: "Pakketexport, Stop Activity Reports en de werkmap met Pivot Merge (.xlsx), meerdere tegelijk",
     filesChosen: (n) => count(n, "bestand", "bestanden"),
     addFiles: "Meer toevoegen",
     clearFiles: "Alles verwijderen",
@@ -256,6 +260,14 @@ const nl: typeof en = {
     checkMatchesSub: (period) =>
       `Namen uit het dagrapport van ${period} die een blik nodig hebben. Een keuze wordt onthouden voor de volgende overzichten.`,
     checkMatchesSubNoPeriod: "Namen uit het dagrapport die een blik nodig hebben. Een keuze wordt onthouden voor de volgende overzichten.",
+    fedexCheckSub: (file, period) =>
+      `Chauffeurs per dag uit Pivot Merge in ${file}${period ? ` (${period})` : ""}. Stel de open dagen in via de dagtabel van de route hieronder.`,
+    fedexNotFound: (name, days, routes) =>
+      `"${name}" is geen chauffeur in het portaal: ${count(days, "dag", "dagen")} op ${routes} blijven open.`,
+    fedexSimilar: (name, driver, days, routes) =>
+      `"${name}" is gekoppeld aan ${driver} (${count(days, "dag", "dagen")} op ${routes}). Controleer of dat klopt.`,
+    fedexUnnamed: (list) => `Geen naam in Pivot Merge, nog open: ${list}.`,
+    fedexMissing: (list) => `Niet in de werkmap, nog open: ${list}.`,
     saveFirst: "Sla eerst je wijzigingen in de tabel op of verwerp ze.",
     notFoundLine: (days, routes) =>
       `reed ${count(days, "dag", "dagen")} op ${routes}, maar staat niet in Chauffeurs. Die dagen hebben nog geen chauffeur.`,

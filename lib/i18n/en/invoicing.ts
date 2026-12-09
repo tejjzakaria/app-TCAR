@@ -34,7 +34,11 @@ const en = {
     unknownExport:
       "This spreadsheet is not an export we can read. For now that is FedEx's package export or its Stop Activity Report (Excel).",
     /** FedEx: one of several files dropped together. */
-    unknownFile: (name: string) => `"${name}" is not a FedEx package export or Stop Activity Report.`,
+    unknownFile: (name: string) =>
+      `"${name}" is not a FedEx package export, Stop Activity Report or FedEx workbook with a Pivot Merge sheet.`,
+    noPivotDrivers: (name: string) => `The Pivot Merge sheet in "${name}" has no Stop Date, Route and Naam columns to read drivers from.`,
+    twoWorkbooks: "Add only one FedEx workbook with a Pivot Merge sheet.",
+    workbookOnly: "The workbook only says who drove. Add the package export and the Stop Activity Reports with it.",
     twoExports: "Add only one FedEx package export. The Stop Activity Reports can be as many as you like.",
     noStopsInPeriod: "The Stop Activity Reports have no days inside the package export's period.",
   },
@@ -83,7 +87,7 @@ const en = {
     readerHelp: {
       dpd: "Add the invoice PDF and the daily Excel report DPD sends with it. Drivers are matched from the report's Tour and Driver columns, and shared routes are split by the work each driver did. You can change everything afterwards.",
       fedex:
-        "Drop FedEx's package export and the Stop Activity Reports (one per day) together. Routes in the Stop Activity Reports are counted by FedEx's own stops, pickups included; the other routes by the package export, which also sets the period.",
+        "Drop FedEx's package export and the Stop Activity Reports (one per day) together. Routes in the Stop Activity Reports are counted by FedEx's own stops, pickups included; the other routes by the package export, which also sets the period. Add your FedEx workbook too (the one with the Pivot Merge sheet) and every day gets the driver named there.",
     } as Record<ReaderKey, string>,
     invoiceFile: "Invoice",
     invoiceHint: "The PDF invoice",
@@ -99,7 +103,7 @@ const en = {
     removeFile: (name: string) => `Remove ${name}`,
     // FedEx: several Excel files at once
     fedexFiles: "FedEx files",
-    fedexFilesHint: "Package export and Stop Activity Reports (.xlsx), several at once",
+    fedexFilesHint: "Package export, Stop Activity Reports and the workbook with Pivot Merge (.xlsx), several at once",
     filesChosen: (n: number) => count(n, "file", "files"),
     addFiles: "Add more",
     clearFiles: "Remove all",
@@ -267,6 +271,15 @@ const en = {
     checkMatchesSub: (period: string) =>
       `Names from the daily report for ${period} that need a look. A choice is remembered for the next statements.`,
     checkMatchesSubNoPeriod: "Names from the daily report that need a look. A choice is remembered for the next statements.",
+    // FedEx: drivers per day from the workbook's Pivot Merge
+    fedexCheckSub: (file: string, period: string | null) =>
+      `Drivers per day from Pivot Merge in ${file}${period ? ` (${period})` : ""}. Set the open days in the route's day table below.`,
+    fedexNotFound: (name: string, days: number, routes: string) =>
+      `"${name}" is not a driver in the portal: ${count(days, "day", "days")} on ${routes} stay open.`,
+    fedexSimilar: (name: string, driver: string, days: number, routes: string) =>
+      `"${name}" was taken as ${driver} (${count(days, "day", "days")} on ${routes}). Check it's right.`,
+    fedexUnnamed: (list: string) => `No name in Pivot Merge, still open: ${list}.`,
+    fedexMissing: (list: string) => `Not in the workbook, still open: ${list}.`,
     saveFirst: "Save or discard your changes in the table first.",
     notFoundLine: (days: number, routes: string) =>
       `drove ${count(days, "day", "days")} on ${routes}, but isn't in Drivers. Those days have no driver yet.`,

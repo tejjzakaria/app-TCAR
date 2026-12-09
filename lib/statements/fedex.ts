@@ -22,6 +22,16 @@
 // only cover the areas they were downloaded for, so on import they replace the
 // package export's count for the routes they have, and the export keeps the
 // others (combineFedex).
+//
+// The office's own FedEx workbook ("Final_Fedex_totaal …xlsx", decided
+// 2026-12-09 to be where drivers come from): its "Pivot Merge" sheet is a
+// pivot of the same Stop Activity Reports, left-joined with Shiftbase on
+// (Stop Date, Route) for the driver's name (Shiftbase "123-Name", split on
+// "-": Naam.2), counting distinct Stop IDs per day, route, name and Payable
+// Stop. Its per-day counts equal readStopActivity's on every route-day, so
+// only its names are taken (readPivotMerge). Its month totals are distinct
+// counts too, but FedEx reuses Stop IDs every day, so those undercount (route
+// 220 in Nov 2026: 239 against 1,216 summed over the days): never use them.
 
 import "server-only";
 
@@ -312,4 +322,58 @@ export function combineFedex(exported: FedexExport | null, stops: StopActivity |
     routes: out,
     totals: totalsOf(out),
   };
+}
+
+// ── The office workbook's "Pivot Merge": who drove each route each day ─────
+
+/** The sheet with the drivers per route and day. */
+export const PIVOT_SHEET = "Pivot Merge";
+
+/** route → day (YYYY-MM-DD) → the driver's name there; "" when the workbook names no one. */
+export type FedexDrivers = Map<string, Map<string, string>>;
+
+/** "Martin Capellan (geen timecard)" → "Martin Capellan"; "(blank)" → "". */
+const cleanName = (s: string) => {
+  const t = s.trim();
+  return t === "(blank)" ? "" : t.replace(/\s*\([^)]*\)\s*$/, "").trim();
+};
+
+/**
+ * Who drove each route on each day, from the Pivot Merge sheet: the first
+ * table with Stop Date, Route and Naam columns, a date on the first row of
+ * each day and "… Total" rows between days. Null when the sheet has no such
+ * table or no rows.
+ */
+export function readPivotMerge(rows: string[][]): FedexDrivers | null {
+  let head = -1;
+  let col = { date: -1, route: -1, name: -1 };
+  for (let i = 0; i < Math.min(rows.length, 20) && head < 0; i++) {
+    const cells = rows[i].map(norm);
+    const date = cells.indexOf("stop date");
+    const route = cells.indexOf("route", date + 1);
+    const name = cells.findIndex((c, j) => j > route && /^naam(\.\d+)?$/.test(c));
+    if (date >= 0 && route > date && name > route) {
+      head = i;
+      col = { date, route, name };
+    }
+  }
+  if (head < 0) return null;
+
+  const out: FedexDrivers = new Map();
+  let day: string | null = null;
+  for (const row of rows.slice(head + 1)) {
+    const d = (row[col.date] ?? "").trim();
+    const route = (row[col.route] ?? "").trim().replace(/\.0$/, "");
+    if (/total$/i.test(d) || /total$/i.test(route)) {
+      if (/^grand total$/i.test(d) || /^grand total$/i.test(route)) break;
+      continue;
+    }
+    if (d) day = isoDay(d);
+    if (!day || !route) continue;
+    if (!out.has(route)) out.set(route, new Map());
+    const days = out.get(route)!;
+    const name = cleanName(row[col.name] ?? "");
+    if (!days.get(day)) days.set(day, name);
+  }
+  return out.size ? out : null;
 }

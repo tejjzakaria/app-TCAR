@@ -8,7 +8,18 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { lineKey } from "@/lib/statement-pay";
 import { dpdMeasure, tourKey, type DpdDay } from "./dpd";
-import { emptyWork, mainDriver, matchName, nameKey, type MatchDriver, type Matching, type Person, type WorkKey } from "./matching";
+import type { FedexDrivers } from "./fedex";
+import {
+  emptyWork,
+  mainDriver,
+  matchName,
+  nameKey,
+  type MatchDriver,
+  type MatchHow,
+  type Matching,
+  type Person,
+  type WorkKey,
+} from "./matching";
 
 /**
  * Who drove each route of a newly read statement: from the partner's daily
@@ -25,6 +36,17 @@ export type Review = {
   period: { from: string; to: string } | null;
   /** The daily report's file name. */
   daily: string | null;
+  /** FedEx: what the workbook's Pivot Merge left open or matched only closely. */
+  fedex?: FedexReview;
+};
+
+export type FedexReview = {
+  /** Names matched only closely (to check) or not at all (their days stay open). */
+  names: { name: string; driver_id: string | null; how: MatchHow; routes: string[]; days: number }[];
+  /** Days on the statement the workbook has a row for but no name. */
+  unnamed: { code: string; date: string }[];
+  /** Days on the statement the workbook has no row for, per route. */
+  missing: { code: string; dates: string[] }[];
 };
 
 const missing = (code: string | undefined) => code === "42703" || code === "42P01" || code === "PGRST204" || code === "PGRST205";
@@ -199,4 +221,96 @@ export async function saveAssigned(supabase: SupabaseClient, statementId: string
     const res = await supabase.from("partner_statements").update({ review }).eq("id", statementId);
     if (res.error && !missing(res.error.code)) throw new Error(res.error.message);
   }
+}
+
+/**
+ * FedEx: who drove each route on each day, from the office workbook's Pivot
+ * Merge. Each named day gets its driver; a route gets a route driver (the one
+ * with most days) only when none of its days stays open, so an open day is
+ * never paid to someone by default. A first name alone ("Jermain") stands for
+ * the full name on the same route ("Jermain Herkul"). Routes the workbook does
+ * not have are left as they are.
+ */
+export async function assignFedexDays(
+  supabase: SupabaseClient,
+  partnerId: string | null,
+  routes: { id: string; code: string; dates: string[] }[],
+  workbook: { drivers: FedexDrivers; fileName: string },
+): Promise<{
+  drivers: { route_id: string; driver_id: string | null }[];
+  days: { route_id: string; date: string; driver_id: string }[];
+  review: Review;
+}> {
+  const { drivers, aliases } = await matchContext(supabase, partnerId);
+  const seen = new Map<string, ReturnType<typeof matchName>>();
+  const match = (name: string) => {
+    const k = nameKey(name);
+    if (!seen.has(k)) seen.set(k, matchName(name, null, drivers, aliases));
+    return seen.get(k)!;
+  };
+  const byKey = new Map([...workbook.drivers].map(([code, days]) => [tourKey(code), days]));
+  const names = new Map<string, FedexReview["names"][number]>();
+  const unnamed: FedexReview["unnamed"] = [];
+  const missing: FedexReview["missing"] = [];
+  const out = {
+    drivers: [] as { route_id: string; driver_id: string | null }[],
+    days: [] as { route_id: string; date: string; driver_id: string }[],
+  };
+
+  for (const r of routes) {
+    const book = byKey.get(tourKey(r.code));
+    if (!book) continue;
+    const full = [...new Set(book.values())].filter((n) => n.includes(" "));
+    const fullName = (n: string) =>
+      n.includes(" ")
+        ? n
+        : (full.find(
+            (f) => nameKey(f.split(" ")[0]) === nameKey(n) && full.filter((g) => nameKey(g.split(" ")[0]) === nameKey(n)).length === 1,
+          ) ?? n);
+    let open = false;
+    const count = new Map<string, number>();
+    const gone: string[] = [];
+    for (const date of r.dates) {
+      if (!book.has(date)) {
+        gone.push(date);
+        open = true;
+        continue;
+      }
+      const raw = book.get(date)!;
+      if (!raw) {
+        unnamed.push({ code: r.code, date });
+        open = true;
+        continue;
+      }
+      const name = fullName(raw);
+      const m = match(name);
+      if (m.how === "similar" || m.how === "none") {
+        const k = nameKey(name);
+        const x = names.get(k) ?? { name, driver_id: m.driver_id, how: m.how, routes: [], days: 0 };
+        if (!x.routes.includes(r.code)) x.routes.push(r.code);
+        x.days++;
+        names.set(k, x);
+      }
+      if (!m.driver_id) {
+        open = true;
+        continue;
+      }
+      out.days.push({ route_id: r.id, date, driver_id: m.driver_id });
+      count.set(m.driver_id, (count.get(m.driver_id) ?? 0) + 1);
+    }
+    if (gone.length) missing.push({ code: r.code, dates: gone });
+    const main = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    out.drivers.push({ route_id: r.id, driver_id: open ? null : main });
+  }
+
+  const dates = [...workbook.drivers.values()].flatMap((d) => [...d.keys()]).sort();
+  return {
+    ...out,
+    review: {
+      tours_not_billed: [],
+      period: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
+      daily: workbook.fileName,
+      fedex: { names: [...names.values()], unnamed, missing },
+    },
+  };
 }

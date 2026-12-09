@@ -119,7 +119,17 @@ export type StatementDetail = {
   /** What comes off each driver's pay, once for the whole statement (van rent, fuel, fines…), as on their check. */
   deductions: Record<string, number>;
   /** What the import could not match from the daily report. */
-  review: { toursNotBilled: { code: string; days: number; names: string[] }[]; period: string | null } | null;
+  review: {
+    toursNotBilled: { code: string; days: number; names: string[] }[];
+    period: string | null;
+    daily: string | null;
+    /** FedEx: what the workbook's Pivot Merge left open (names matched closely or not at all, days with no name or no row). */
+    fedex: {
+      names: { name: string; driverId: string | null; routes: string[]; days: number }[];
+      unnamed: { code: string; date: string }[];
+      missing: { code: string; dates: string[] }[];
+    } | null;
+  } | null;
   /** The partner's daily report uploaded with the statement. */
   dailyFile: { path: string; name: string } | null;
   /** The partner's own reader, when it has one. */
@@ -1932,9 +1942,29 @@ function MatchReview({
   const fallback = s.routes.filter((r) => (r.matching?.source === "planning" || r.matching?.source === "previous") && r.driverId);
   // Only for a statement that was matched: an older one keeps its plain table.
   const matched = s.review != null || s.routes.some((r) => r.matching);
-  const noDriver = matched ? s.routes.filter((r) => !r.matching?.people.length && !r.driverId) : [];
+  // A route whose days have their own drivers has someone, even without a route driver.
+  const noDriver = matched ? s.routes.filter((r) => !r.matching?.people.length && !r.driverId && !r.days.some((d) => d.driverId)) : [];
   const notBilled = s.review?.toursNotBilled ?? [];
-  if (!toCheck.length && !fallback.length && !noDriver.length && !notBilled.length) return null;
+  const fx = s.review?.fedex ?? null;
+  const fxNames = fx?.names ?? [];
+  const fxUnnamed = fx?.unnamed ?? [];
+  // Routes missing the same days go on one line: "220, 221 … on 1 Dec – 4 Dec".
+  const byDates = new Map<string, string[]>();
+  for (const m of fx?.missing ?? []) {
+    const k = m.dates.join(", ");
+    byDates.set(k, [...(byDates.get(k) ?? []), m.code]);
+  }
+  const fxMissing = [...byDates].map(([dates, codes]) => `${codes.join(", ")} (${dates})`);
+  if (
+    !toCheck.length &&
+    !fallback.length &&
+    !noDriver.length &&
+    !notBilled.length &&
+    !fxNames.length &&
+    !fxUnnamed.length &&
+    !fxMissing.length
+  )
+    return null;
 
   const apply = (name: string, driverId: string | null) =>
     startBusy(async () => {
@@ -1968,7 +1998,11 @@ function MatchReview({
             {toCheck.length > 0 && <Chip tone="warn">{t.toCheck(toCheck.length)}</Chip>}
           </h2>
           <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-            {s.review?.period ? t.checkMatchesSub(s.review.period) : t.checkMatchesSubNoPeriod}
+            {fx && s.review?.daily
+              ? t.fedexCheckSub(s.review.daily, s.review.period)
+              : s.review?.period
+                ? t.checkMatchesSub(s.review.period)
+                : t.checkMatchesSubNoPeriod}
           </div>
         </div>
         {blocked && canEdit && <span style={{ fontSize: 12, color: "var(--warn)" }}>{t.saveFirst}</span>}
@@ -2017,6 +2051,31 @@ function MatchReview({
         </div>
       ))}
 
+      {fxNames.map((x) => (
+        <div key={`fx-${x.name}`} style={item}>
+          <span
+            aria-hidden="true"
+            style={{ width: 8, height: 8, borderRadius: 99, background: x.driverId ? "var(--warn)" : "var(--crit)", flex: "none" }}
+          />
+          <span>
+            {x.driverId
+              ? t.fedexSimilar(x.name, driverName.get(x.driverId) ?? "—", x.days, x.routes.join(", "))
+              : t.fedexNotFound(x.name, x.days, x.routes.join(", "))}
+          </span>
+        </div>
+      ))}
+      {fxUnnamed.length > 0 && (
+        <div style={item}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: "var(--warn)", flex: "none" }} />
+          <span>{t.fedexUnnamed(fxUnnamed.map((u) => `${u.code} ${u.date}`).join(", "))}</span>
+        </div>
+      )}
+      {fxMissing.length > 0 && (
+        <div style={item}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: "var(--muted)", flex: "none" }} />
+          <span>{t.fedexMissing(fxMissing.join("; "))}</span>
+        </div>
+      )}
       {noDriver.length > 0 && (
         <div style={item}>
           <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: "var(--warn)", flex: "none" }} />
