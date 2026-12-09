@@ -7,10 +7,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { encryptPii, last4, normalizePii } from "@/lib/crypto/pii";
+import { last4 } from "@/lib/crypto/pii";
 import { IDENTITY_TYPES, storedDocType } from "@/lib/documents";
 import { fetchAll } from "@/lib/fetch-all";
 import { matchFine } from "@/lib/fines/match";
+import { applyDocChanges, docChangesSchema } from "@/lib/id-documents/apply-changes";
 import { extractUploadedDocuments, IdExtractionError, type IdFile } from "@/lib/id-documents/extract";
 import { LICENCE_CATEGORIES } from "@/lib/new-driver";
 import { getT } from "@/lib/i18n/server";
@@ -19,7 +20,6 @@ import { fold } from "@/lib/search";
 import { may } from "@/lib/access";
 import { requireUser } from "@/lib/supabase/server";
 import {
-  ID_KINDS,
   MAX_UPLOAD_FILES,
   UPLOAD_DOC_KINDS,
   UPLOAD_PATH,
@@ -404,18 +404,7 @@ const schema = (t: Messages<"upload">["server"]) =>
     expiresOn: day,
     scans: z.array(z.string().regex(UPLOAD_PATH)).max(MAX_UPLOAD_FILES),
     replace: z.boolean(),
-    changes: z.object({
-      licences: z.array(z.enum(LICENCE_CATEGORIES)).min(1).optional(),
-      automaticOnly: z.boolean().optional(),
-      idDocument: z.boolean().optional(),
-      workPermit: z.object({ text: z.string().trim().max(120), until: day }).optional(),
-      nationality: z.string().trim().min(1).max(60).optional(),
-      dateOfBirth: z.string().regex(ISO).optional(),
-      bsn: z
-        .string()
-        .refine((v) => isBsn(v), t.bsn)
-        .optional(),
-    }),
+    changes: docChangesSchema(t),
   });
 
 export type SaveDocumentResult = { ok: true; warnings: string[] } | { ok: false; error: string; exists?: boolean };
@@ -474,52 +463,7 @@ export async function saveUploadedDocument(input: SaveDocumentInput): Promise<Sa
     return { ok: false, error: t.couldNotSave(error.message) };
   }
 
-  const warnings: string[] = [];
-  const c = v.changes;
-  if (c.licences || c.automaticOnly !== undefined) {
-    const { error: e } = await supabase
-      .from("drivers")
-      .update({
-        ...(c.licences ? { licences: c.licences.join(", ") } : {}),
-        ...(c.automaticOnly !== undefined ? { licence_automatic_only: c.automaticOnly } : {}),
-      })
-      .eq("id", v.driverId);
-    if (e) warnings.push(t.licenceNotUpdated(e.message));
-  }
-
-  const patch: Record<string, unknown> = {};
-  if (c.idDocument && v.number && (ID_KINDS as readonly string[]).includes(v.kind)) {
-    patch.id_type = v.kind;
-    patch.id_number_last4 = last4(v.number);
-    patch.id_expires_on = v.expiresOn;
-  }
-  if (c.workPermit) {
-    patch.work_permit = c.workPermit.text || null;
-    patch.work_permit_until = c.workPermit.until;
-  }
-  if (c.nationality) patch.nationality = c.nationality;
-  if (c.dateOfBirth) patch.date_of_birth = c.dateOfBirth;
-  if (Object.keys(patch).length || c.bsn) {
-    if (!may(user, "private", 2)) {
-      warnings.push(t.privateNotAllowed);
-    } else {
-      try {
-        if (patch.id_type) patch.id_number_enc = encryptPii(normalizePii(v.number!));
-        if (c.bsn) {
-          const bsn = c.bsn.replace(/\D/g, "").padStart(9, "0");
-          patch.bsn_enc = encryptPii(bsn);
-          patch.bsn_last4 = last4(bsn);
-        }
-        // Only the columns sent are written; the rest of the private details stay.
-        const { error: e } = await supabase
-          .from("driver_private")
-          .upsert({ driver_id: v.driverId, ...patch, updated_at: new Date().toISOString() });
-        if (e) warnings.push(t.privateNotUpdated(e.message));
-      } catch {
-        warnings.push(t.encryptFailed);
-      }
-    }
-  }
+  const warnings = await applyDocChanges({ supabase, user }, { driverId: v.driverId, kind: v.kind, number: v.number, expiresOn: v.expiresOn }, v.changes, t);
 
   revalidatePath("/documents");
   revalidatePath("/drivers");

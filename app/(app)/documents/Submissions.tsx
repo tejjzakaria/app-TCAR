@@ -8,14 +8,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { Checkbox } from "@/components/Choice";
 import { DateField } from "@/components/DateField";
 import { Chip, panelGlass } from "@/components/ListKit";
-import { Field, TextInput, primaryBtn, secondaryBtn } from "@/components/new-driver/ui";
-import { docLabel } from "@/lib/documents";
+import { Field, Notice, TextInput, primaryBtn, secondaryBtn, spinner } from "@/components/new-driver/ui";
+import { chosenChanges, isOn, proposedChanges, type Card } from "@/components/upload-docs/state";
+import { todayIso } from "@/lib/dates";
+import { docLabel, IDENTITY_TYPES, type DocType } from "@/lib/documents";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
+import type { Messages } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
-import { reviewSubmission, submissionPhotos } from "./submission-actions";
+import { readSubmission, reviewSubmission, submissionPhotos, type ReadSubmissionResult, type SubmissionReading } from "./submission-actions";
 
 export type Submission = {
   id: string;
@@ -44,6 +48,8 @@ export function Submissions({ pending, reviewed }: { pending: Submission[]; revi
   const ts = t.sent;
   const f = useFormat();
   const [open, setOpen] = useState<Submission | null>(null);
+  // What the AI read, per submission, so opening one again does not read it again.
+  const [readings] = useState(() => new Map<string, Promise<ReadSubmissionResult>>());
   const [tab, setTab] = useState<"waiting" | "reviewed">(pending.length ? "waiting" : "reviewed");
   const list = tab === "waiting" ? pending : reviewed;
 
@@ -125,14 +131,45 @@ export function Submissions({ pending, reviewed }: { pending: Submission[]; revi
           </li>
         ))}
       </ul>
-      {open && <ReviewDialog s={open} onClose={() => setOpen(null)} />}
+      {open && <ReviewDialog s={open} readings={readings} onClose={() => setOpen(null)} />}
     </section>
   );
 }
 
-function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
+/** A sent document is read with AI when it opens for review; a selfie has nothing to read. */
+const readable = (s: Submission) => s.status === "pending" && s.type !== "Selfie";
+
+/** The checks on what was read, and the reason to send it back that they suggest. */
+function checks(r: SubmissionReading, s: Submission, label: string, ts: Messages<"documents">["sent"], date: (iso: string) => string) {
+  const warnings: string[] = [];
+  const reasons: string[] = [];
+  if (r.otherKind) {
+    warnings.push(ts.otherKind(r.otherKind, label));
+    reasons.push(ts.reasonWrongKind(label));
+  }
+  if (r.name === "different") {
+    warnings.push(ts.nameDifferent(r.holder.name, s.driver));
+    reasons.push(ts.reasonName);
+  } else if (r.name === "partly") {
+    warnings.push(ts.namePartly(r.holder.name, s.driver));
+  }
+  if (r.expiresOn && r.expiresOn < todayIso()) {
+    warnings.push(ts.expired(date(r.expiresOn)));
+    reasons.push(ts.reasonExpired);
+  }
+  if (r.otherPartner && s.partner) warnings.push(ts.otherPartner(r.otherPartner, s.partner));
+  if (r.photoProblem) {
+    warnings.push(ts.photoProblem(r.photoProblem));
+    if (!reasons.length) reasons.push(ts.reasonPhoto);
+  }
+  return { warnings, reason: reasons.join(" ") };
+}
+
+function ReviewDialog({ s, readings, onClose }: { s: Submission; readings: Map<string, Promise<ReadSubmissionResult>>; onClose: () => void }) {
   const t = useT("documents");
   const ts = t.sent;
+  const tu = useT("upload");
+  const tc = useT("common");
   const f = useFormat();
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
@@ -141,11 +178,19 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
   const [failed, setFailed] = useState(false);
   const [expiresOn, setExpiresOn] = useState("");
   const [issuedOn, setIssuedOn] = useState("");
+  const [number, setNumber] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = docLabel(s.type, s.partner ? { name: s.partner } : null, t.badge);
   const reviewed = s.status !== "pending";
+  // The AI's read: the result, the checks on it, and the reason it suggested (dropped on accept).
+  const [read, setRead] = useState<{ state: "reading" } | { state: "failed"; error: string } | { state: "done"; r: SubmissionReading } | null>(
+    readable(s) ? { state: "reading" } : null,
+  );
+  const [found, setFound] = useState<{ warnings: string[]; reason: string }>({ warnings: [], reason: "" });
+  const [toggled, setToggled] = useState<string[]>([]);
+  const touched = useRef({ issuedOn: false, expiresOn: false, number: false, note: false });
 
   useEffect(() => {
     ref.current?.showModal();
@@ -158,6 +203,76 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
     };
   }, [s.id]);
 
+  /** Starts the read, or picks up the one already running or done, and fills the form when it is back. */
+  function listen() {
+    let live = true;
+    if (!readable(s)) return () => {};
+    let p = readings.get(s.id);
+    if (!p) {
+      p = readSubmission(s.id).catch((): ReadSubmissionResult => ({ ok: false, error: ts.failed }));
+      readings.set(s.id, p);
+    }
+    p.then((res) => {
+      if (!res.ok) readings.delete(s.id);
+      if (!live) return;
+      if (!res.ok) {
+        setRead({ state: "failed", error: res.error });
+        return;
+      }
+      const r = res.reading;
+      // Fill only what the reviewer has not typed yet.
+      if (!touched.current.issuedOn && r.issuedOn) setIssuedOn(r.issuedOn);
+      if (!touched.current.expiresOn && r.expiresOn) setExpiresOn(r.expiresOn);
+      if (!touched.current.number && r.number) setNumber(r.number);
+      const c = checks(r, s, label, ts, f.date);
+      setFound(c);
+      if (!touched.current.note) setNote(c.reason);
+      // A document that may be someone else's proposes no profile updates by default.
+      setToggled(r.name === "different" ? suggestedChanges(r, r.number, r.expiresOn).changes.filter((x) => x.defaultOn).map((x) => x.key) : []);
+      setRead({ state: "done", r });
+    });
+    return () => {
+      live = false;
+    };
+  }
+
+  // Read when it opens (or reuse the read from an earlier open).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once per document
+  useEffect(() => listen(), [s.id]);
+
+  function readAgain() {
+    readings.delete(s.id);
+    setRead({ state: "reading" });
+    listen();
+  }
+
+  /** The profile updates the read proposes, as Upload document shows them. */
+  function suggestedChanges(r: SubmissionReading, num: string, until: string) {
+    const card: Card = {
+      key: s.id,
+      kind: r.kind,
+      scans: [],
+      number: num,
+      issuedOn,
+      expiresOn: until,
+      partnerId: "",
+      holder: r.holder,
+      details: r.details,
+      notes: r.notes,
+      candidates: [],
+      confidence: "none",
+      driverId: s.driverId,
+      status: "open",
+      error: null,
+      replace: true,
+      toggled,
+      savedTo: null,
+      warnings: [],
+    };
+    return { card, ...proposedChanges(card, r.ctx, r.ctx.private !== null, { t: tu.changes, yes: tc.yes, no: tc.no, f }) };
+  }
+  const proposal = read?.state === "done" ? suggestedChanges(read.r, number.trim(), expiresOn) : null;
+
   async function decide(accept: boolean) {
     if (accept && expiresOn && issuedOn && expiresOn < issuedOn) {
       setError(ts.beforeIssue);
@@ -169,15 +284,24 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
     }
     setBusy(true);
     setError(null);
-    const r = await reviewSubmission({ id: s.id, accept, expiresOn: expiresOn || null, issuedOn: issuedOn || null, note: note || null }).catch(
-      () => ({ ok: false as const, reason: "failed" as const }),
-    );
+    const r = await reviewSubmission({
+      id: s.id,
+      accept,
+      expiresOn: expiresOn || null,
+      issuedOn: issuedOn || null,
+      // A reason the checks suggested is not kept on an accepted document.
+      note: accept && note === found.reason ? null : note || null,
+      number: number.trim() || null,
+      changes: proposal ? chosenChanges(proposal.card, proposal.changes) : {},
+    }).catch(() => ({ ok: false as const, reason: "failed" as const }));
     setBusy(false);
     if (!r.ok) {
       setError(r.reason === "reviewed" ? ts.alreadyReviewed : ts.failed);
       return;
     }
+    readings.delete(s.id);
     toast({ text: accept ? ts.accepted(label, s.driver) : ts.rejected(label, s.driver) });
+    for (const w of r.warnings) toast({ text: ts.savedWarning(w), tone: "crit", ms: 10_000 });
     onClose();
     router.refresh();
   }
@@ -228,17 +352,107 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
           )}
         </div>
 
+        {read && (
+          <div aria-live="polite" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            {read.state === "reading" && (
+              <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--muted)" }}>
+                <span className="spin" aria-hidden="true" style={spinner} />
+                {ts.reading}
+              </span>
+            )}
+            {read.state === "done" && <span style={{ flex: 1, fontSize: 13, color: "var(--muted)" }}>{ts.readDone}</span>}
+            {read.state === "failed" && <span style={{ flex: 1, fontSize: 13, color: "var(--warn)" }}>{ts.readFailed(read.error)}</span>}
+            {read.state !== "reading" && (
+              <button type="button" className="btn2" style={{ ...secondaryBtn, height: 30, fontSize: 12.5 }} disabled={busy} onClick={readAgain}>
+                {ts.readAgain}
+              </button>
+            )}
+          </div>
+        )}
+        {found.warnings.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {found.warnings.map((w) => (
+              <Notice key={w} tone="warn">
+                {w}
+              </Notice>
+            ))}
+          </div>
+        )}
+        {proposal?.warnings.map((w) => (
+          <Notice key={w} tone="warn">
+            {w}
+          </Notice>
+        ))}
+        {read?.state === "done" && read.r.notes && <Notice tone="info">{read.r.notes}</Notice>}
+
         {!reviewed && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
             <Field label={ts.issuedOn}>
-              <DateField value={issuedOn} onChange={setIssuedOn} ariaLabel={ts.issuedOn} disabled={busy} />
+              <DateField
+                value={issuedOn}
+                onChange={(v) => {
+                  touched.current.issuedOn = true;
+                  setIssuedOn(v);
+                }}
+                ariaLabel={ts.issuedOn}
+                disabled={busy}
+              />
             </Field>
             <Field label={ts.expiresOnOptional}>
-              <DateField value={expiresOn} onChange={setExpiresOn} ariaLabel={ts.expiresOn} disabled={busy} />
+              <DateField
+                value={expiresOn}
+                onChange={(v) => {
+                  touched.current.expiresOn = true;
+                  setExpiresOn(v);
+                }}
+                ariaLabel={ts.expiresOn}
+                disabled={busy}
+              />
             </Field>
-            <Field label={ts.reason} hint={ts.reasonHint}>
-              <TextInput value={note} onChange={setNote} disabled={busy} placeholder={ts.reasonPh} />
+            {s.type !== "Selfie" && (
+              <Field label={ts.number} hint={IDENTITY_TYPES.includes(s.type as DocType) ? ts.numberHintId : ts.numberHint}>
+                <TextInput
+                  value={number}
+                  onChange={(v) => {
+                    touched.current.number = true;
+                    setNumber(v);
+                  }}
+                  disabled={busy}
+                />
+              </Field>
+            )}
+            <Field label={ts.reason} hint={note && note === found.reason ? ts.reasonSuggested : ts.reasonHint}>
+              <TextInput
+                value={note}
+                onChange={(v) => {
+                  touched.current.note = true;
+                  setNote(v);
+                }}
+                disabled={busy}
+                placeholder={ts.reasonPh}
+              />
             </Field>
+          </div>
+        )}
+
+        {!reviewed && proposal && proposal.changes.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text2)" }}>{tu.card.alsoUpdate}</span>
+            {proposal.changes.map((c) => (
+              <Checkbox
+                key={c.key}
+                checked={isOn(proposal.card, c)}
+                disabled={busy}
+                onChange={() => setToggled((k) => (k.includes(c.key) ? k.filter((x) => x !== c.key) : [...k, c.key]))}
+                label={c.label}
+                hint={
+                  <>
+                    {c.from} <span aria-hidden="true">→</span>
+                    <span className="sr-only">{tu.card.becomes}</span> <b style={{ color: "var(--text)" }}>{c.to}</b>
+                  </>
+                }
+              />
+            ))}
           </div>
         )}
         {reviewed && (
@@ -248,7 +462,7 @@ function ReviewDialog({ s, onClose }: { s: Submission; onClose: () => void }) {
             {s.reviewNote && <span>“{s.reviewNote}”</span>}
           </div>
         )}
-        {s.onFile && (
+        {s.onFile && !number.trim() && (
           <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
             {ts.replaces}
           </p>

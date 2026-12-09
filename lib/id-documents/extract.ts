@@ -259,3 +259,61 @@ export async function extractUploadedDocuments(files: IdFile[]): Promise<{ data:
   }
   return out;
 }
+
+// ── A document a driver sent from the app: one document, of a known driver ──
+
+/** One document a driver photographed in the app (front and back, or one page). */
+export const SubmittedDocument = z.object({
+  kind: z.enum(UPLOAD_KINDS).describe("What the photos actually show, whatever the driver said it is."),
+  holder: z.object({
+    first_names: text("Given names of the person the document belongs to, in normal capitalisation."),
+    name_prefix: text("Dutch or Belgian surname prefix ('van', 'de', 'van der', 'el'), lower case; null when none."),
+    last_name: text("Surname without the prefix, in normal capitalisation."),
+    date_of_birth: date(),
+  }),
+  partner: text("For a partner badge or partner certificate: the company on it, e.g. 'FedEx', 'Amazon', 'DPD'. Else null."),
+  number: text("The document's own number (licence, card, passport, permit or certificate number). Never a BSN."),
+  issued_on: date(),
+  expires_on: date(),
+  details: z.object({
+    nationality: text("Nationality in English, from a passport, ID card or residence permit."),
+    bsn: text("Dutch BSN ('persoonsnummer', 9 digits) when printed, digits only."),
+    work_permission: text("Residence permit only: what it says about work, short, in English (e.g. 'Free to work, no work permit needed')."),
+    licence_categories: z.array(z.string()).describe("Driving licence only: categories still valid, e.g. ['B', 'BE']. Else empty."),
+    automatic_only: z.boolean().nullable().describe("Driving licence only: true when code 78 is printed; else null."),
+  }),
+  photo_problem: text(
+    "When the photos make the document hard to check (blurry, glare, cut off, a side missing, a screen photo or a copy), say so in one short sentence; else null.",
+  ),
+  notes: text("Anything else that is unclear, in one short sentence; null when all is clear."),
+});
+export type ExtractedSubmission = z.infer<typeof SubmittedDocument>;
+
+const SUBMITTED_SYSTEM = `You check a document a delivery driver of Team Cargo, a Dutch staffing company, photographed in the driver app. You get one to four photos, each labelled "File N": usually the front and the back of one document, or one page. The office then puts it on the driver's file; you only read it, a person decides.
+
+Kinds: driving licence (any EU country), ID card, passport, residence permit, BSN letter from a Dutch municipality or the RNI, VOG certificate, KIWA statement, NIWO certificate, dangerous goods (ADR) training certificate, a partner badge (a pass or badge from FedEx, Amazon, DPD, GLS or another delivery company). Anything else is "Other".
+
+- kind is what the photos really show. The driver says what they sent; when the photos show something else, give what they show.
+- holder is the person the document belongs to. On EU driving licences field 1 is the surname and field 2 the given names; split a Dutch or Belgian prefix off the surname. Use normal capitalisation.
+- Dates are printed day first; return YYYY-MM-DD. On EU licences 3 is the date of birth, 4a the issue date, 4b the expiry date.
+- number is the document's own number. A BSN goes only in details.bsn.
+- Licence categories: leave out a category whose valid-until date is in the past; when no dates are shown, list them as printed.
+- Fill in only what is printed; null for anything you cannot read with confidence. Never guess a number or a date.
+- Do not return gender, place of birth, address, height, the photo or the signature.
+- A sample marked SPECIMEN or TEST counts as the document it shows (such samples are used to test this screen).`;
+
+/** Reads the photos of one document a driver sent, told what the driver says it is. */
+export async function extractSubmittedDocument(
+  files: IdFile[],
+  said: { type: string; partner: string | null },
+  language: "English" | "Dutch",
+): Promise<{ data: ExtractedSubmission; model: string }> {
+  const what = said.type === "Partner badge" && said.partner ? `a ${said.partner} badge` : `their ${said.type}`;
+  return run({
+    schema: SubmittedDocument,
+    name: "submitted_document",
+    instructions: SUBMITTED_SYSTEM,
+    content: asContent(files, `The driver says these ${files.length} photo(s) show ${what}. Read the document. Write photo_problem and notes in ${language}.`),
+    maxTokens: 8000,
+  });
+}
