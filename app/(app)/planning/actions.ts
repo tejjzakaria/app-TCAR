@@ -237,8 +237,9 @@ const INSERT_CHUNK = 500;
 /**
  * The copy behind Copy a day and Copy weeks: each pair copies a day of the
  * depots onto another day. Drivers needed, times and note go along, and the
- * drivers planned with their route, van and times. Left out: drivers already
- * planned that day (anywhere), on leave (marked so, or an approved leave
+ * drivers planned with their route, van and times (a driver with several
+ * shifts on the copied day gets them all). Left out: drivers already planned
+ * on the new day before the copy (anywhere), on leave (marked so, or an approved leave
  * request), off sick or who said no; the same rules the team leader's
  * voorman_shift_save keeps. A driver takes the van they have on the new day,
  * else the copied one, unless someone else drives it then. `replace` first
@@ -325,12 +326,15 @@ async function copyPlan(
     ? ((targetRes.data ?? []) as TargetRow[]).filter((r) => copiedTo.has(r.depot_id) && r.status === "planned" && !clocked(r))
     : [];
   const gone = new Set(replacing.map((r) => r.id));
+  // Drivers planned on the new day before this copy. Shifts this copy adds do
+  // not count: a driver's second shift of the copied day goes along too.
   const busyDrivers = new Set<string>();
-  const busyVans = new Set<string>();
+  // Who drives each van on a day ("van|day" → driver): a driver's own other shift may share it.
+  const busyVans = new Map<string, string>();
   for (const s of (targetRes.data ?? []) as TargetRow[]) {
     if (gone.has(s.id)) continue;
     busyDrivers.add(`${s.driver_id}|${s.day}`);
-    if (s.vehicle_id) busyVans.add(`${s.vehicle_id}|${s.day}`);
+    if (s.vehicle_id) busyVans.set(`${s.vehicle_id}|${s.day}`, s.driver_id);
   }
   for (const r of elsewhere)
     for (const s of (r.data ?? []) as { driver_id: string; day: string }[]) busyDrivers.add(`${s.driver_id}|${s.day}`);
@@ -397,7 +401,8 @@ async function copyPlan(
         continue;
       }
       const wanted = withVans ? (vanOn(s.driver_id, day) ?? s.vehicle_id) : null;
-      const vehicleId = wanted && !busyVans.has(`${wanted}|${day}`) ? wanted : null;
+      const vanDriver = wanted ? busyVans.get(`${wanted}|${day}`) : undefined;
+      const vehicleId = wanted && (vanDriver === undefined || vanDriver === s.driver_id) ? wanted : null;
       if (wanted && !vehicleId) week.noVan++;
       rows.push({
         day,
@@ -409,8 +414,7 @@ async function copyPlan(
         ends_at: s.ends_at,
         note: s.note,
       });
-      busyDrivers.add(key);
-      if (vehicleId) busyVans.add(`${vehicleId}|${day}`);
+      if (vehicleId) busyVans.set(`${vehicleId}|${day}`, s.driver_id);
       week.added++;
     }
   }

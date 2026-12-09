@@ -14,8 +14,11 @@ import { PHOTO_KINDS, type PhotoKind } from "@/lib/van-check";
  */
 export type StepKey = "qr" | "photos" | "damage" | "clockIn" | "break" | "timecard" | "clockOut";
 
-/** done; now: the one to do; running: started, not finished (a break); todo: later. */
-export type StepState = "done" | "now" | "running" | "todo";
+/**
+ * done; now: the one to do; running: started, not finished (a break); todo:
+ * later; optional: may be done now, but the steps go on without it (the break).
+ */
+export type StepState = "done" | "now" | "running" | "todo" | "optional";
 
 export type ShiftStep = { key: StepKey; state: StepState };
 
@@ -79,6 +82,9 @@ export function shiftSteps(s: DriverTodayShift): ShiftStep[] {
       return { key, state: "running" };
     }
     if (done[key]) return { key, state: "done" };
+    // The break never holds up the steps after it: while clocked in it can be
+    // taken any time; before clocking in it waits.
+    if (key === "break") return { key, state: clock ? "optional" : "todo" };
     if (found) return { key, state: "todo" };
     found = true;
     return { key, state: "now" };

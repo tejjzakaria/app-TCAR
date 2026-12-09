@@ -336,6 +336,13 @@ export type DriverPhotos = { needed: boolean; reason: PhotosReason | null };
  */
 export type DriverTimecard = { needed: boolean; at: string | null };
 
+/**
+ * What the driver's other shifts of the same day already hold, once clocked
+ * out: the minutes between clock-in and clock-out, and their break. The break
+ * reminder counts the whole day (migration 20261209180000; zero before it).
+ */
+export type DriverEarlier = { workedMinutes: number; breakMinutes: number };
+
 /** Today's shift as the van check and the clock see it. */
 export type DriverTodayShift = Omit<DriverShift, "cancelled" | "changed"> & {
   check: DriverCheck | null;
@@ -344,6 +351,7 @@ export type DriverTodayShift = Omit<DriverShift, "cancelled" | "changed"> & {
   photos: DriverPhotos;
   clock: DriverClock | null;
   timecard: DriverTimecard;
+  earlier: DriverEarlier;
 };
 
 type RawTodayShift = {
@@ -387,6 +395,8 @@ type RawTodayShift = {
   } | null;
   /** Since migration 20261209150000. */
   timecard?: { needed: boolean; at: string | null };
+  /** Since migration 20261209180000, in `shifts` only. */
+  earlier?: { worked_minutes: number; break_minutes: number };
 };
 
 const REASONS = new Set(["every_shift", "first", "asked", "van_changed", "schedule", "no_van"]);
@@ -409,56 +419,63 @@ function legacyPlan(withPhotos: boolean, reason: PhotosReason | null): DriverPla
   return Object.fromEntries(legacyItems(withPhotos).map((i) => [i, i === "qr" ? "every_shift" : reason]));
 }
 
+function readTodayShift(s: RawTodayShift): DriverTodayShift {
+  return {
+    id: s.id,
+    day: s.day,
+    partner: s.partner,
+    depot: s.depot,
+    district: s.district,
+    route: s.route,
+    vehicle: s.vehicle,
+    startsAt: s.starts_at,
+    endsAt: s.ends_at,
+    note: s.note,
+    check: s.check && {
+      id: s.check.id,
+      plate: s.check.plate,
+      method: s.check.method,
+      matched: s.check.matched,
+      photos: s.check.photos ?? [],
+      damage: s.check.damage,
+      damageNote: s.check.damage_note,
+      completedAt: s.check.completed_at,
+      withPhotos: s.check.with_photos ?? true,
+      photosReason: s.check.photos_reason ?? null,
+      items: s.check.items ? s.check.items.filter(isVanCheckItem) : legacyItems(s.check.with_photos ?? true),
+    },
+    plan: s.plan ? readPlan(s.plan) : legacyPlan(s.check ? (s.check.with_photos ?? true) : (s.photos?.needed ?? true), s.photos?.reason ?? null),
+    photos: s.photos ?? { needed: true, reason: null },
+    clock: s.clock && {
+      in: s.clock.in,
+      out: s.clock.out,
+      breakMinutes: s.clock.break_minutes,
+      auto: s.clock.auto ?? false,
+      autoAt: s.clock.auto_at ?? null,
+      breaks: s.clock.breaks ?? null,
+    },
+    timecard: s.timecard ?? { needed: false, at: null },
+    earlier: { workedMinutes: s.earlier?.worked_minutes ?? 0, breakMinutes: s.earlier?.break_minutes ?? 0 },
+  };
+}
+
 /**
- * The shift the driver works on now (still clocked in, else today's), with its
- * van check and clock. Null shift when there is none in a published week.
+ * What the driver works on now. `shifts`: every shift they may check or clock
+ * for (today's, and one from yesterday still clocked in), in order; a driver
+ * may start any one not done yet, one clocked in at a time. `shift`: the one
+ * the app suggests (clocked in, else a van check under way, else the first not
+ * clocked out). Before migration 20261209180000 `shifts` holds just `shift`.
  */
-export async function loadDriverToday(): Promise<{ today: string; shift: DriverTodayShift | null }> {
+export async function loadDriverToday(): Promise<{ today: string; shift: DriverTodayShift | null; shifts: DriverTodayShift[] }> {
   const { supabase } = await requireDriver();
   const { data, error } = await supabase.rpc("driver_today");
   if (error) throw new Error(error.message);
-  const r = data as { today: string; shift: RawTodayShift | null } | null;
+  const r = data as { today: string; shift: RawTodayShift | null; shifts?: RawTodayShift[] } | null;
   if (!r) redirect("/driver/sign-in?gone=1");
-  const s = r.shift;
-  return {
-    today: r.today,
-    shift: s && {
-      id: s.id,
-      day: s.day,
-      partner: s.partner,
-      depot: s.depot,
-      district: s.district,
-      route: s.route,
-      vehicle: s.vehicle,
-      startsAt: s.starts_at,
-      endsAt: s.ends_at,
-      note: s.note,
-      check: s.check && {
-        id: s.check.id,
-        plate: s.check.plate,
-        method: s.check.method,
-        matched: s.check.matched,
-        photos: s.check.photos ?? [],
-        damage: s.check.damage,
-        damageNote: s.check.damage_note,
-        completedAt: s.check.completed_at,
-        withPhotos: s.check.with_photos ?? true,
-        photosReason: s.check.photos_reason ?? null,
-        items: s.check.items ? s.check.items.filter(isVanCheckItem) : legacyItems(s.check.with_photos ?? true),
-      },
-      plan: s.plan ? readPlan(s.plan) : legacyPlan(s.check ? (s.check.with_photos ?? true) : (s.photos?.needed ?? true), s.photos?.reason ?? null),
-      photos: s.photos ?? { needed: true, reason: null },
-      clock: s.clock && {
-        in: s.clock.in,
-        out: s.clock.out,
-        breakMinutes: s.clock.break_minutes,
-        auto: s.clock.auto ?? false,
-        autoAt: s.clock.auto_at ?? null,
-        breaks: s.clock.breaks ?? null,
-      },
-      timecard: s.timecard ?? { needed: false, at: null },
-    },
-  };
+  const shift = r.shift ? readTodayShift(r.shift) : null;
+  const shifts = r.shifts ? r.shifts.map(readTodayShift) : shift ? [shift] : [];
+  // The suggested shift with its `earlier` (only the list carries it).
+  return { today: r.today, shift: shift && (shifts.find((x) => x.id === shift.id) ?? shift), shifts };
 }
 
 /** A clocked-out FedEx shift that still has no timecard (clocked out automatically). */

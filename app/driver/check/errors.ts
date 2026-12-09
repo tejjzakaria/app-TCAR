@@ -27,7 +27,11 @@ export function explain(error: DbError, t: Errors): string {
       // The scanned van in the detail, the planned one in the hint.
       if (/not the van planned/i.test(msg)) return t.wrongVan(showPlate(error.details ?? ""), showPlate(error.hint ?? ""));
       return t.unknown;
+    case "23505":
+      // Two taps at once on two shifts: the database keeps one clocked in.
+      return t.otherShift("");
     case "55000":
+      if (/other shift first/i.test(msg)) return t.otherShift(error.hint ?? "");
       if (/planned van changed/i.test(msg)) return t.vanChanged(showPlate(error.hint ?? ""));
       if (/settled/i.test(msg)) return t.settled;
       if (/automatically/i.test(msg)) return t.autoOut;

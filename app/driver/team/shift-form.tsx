@@ -83,6 +83,12 @@ export function ShiftForm({
     const b = busyOf(o);
     return b === "planned" ? t.busy.planned(o.plannedAt) : b ? t.busy[b] : null;
   };
+  // Their other shifts that day (not the one being changed): a second route is fine when the times don't overlap.
+  const alsoText = (o: TeamDriverOption) => {
+    const other = o.planned.filter((p) => p.id !== shift?.id);
+    if (!other.length) return null;
+    return t.busy.also(other.map((p) => `${p.startsAt && p.endsAt ? `${p.startsAt}–${p.endsAt}` : (p.startsAt ?? "")} ${p.route ?? p.depot}`.trim()).join(", "));
+  };
   const picked = list?.find((o) => o.id === driver) ?? null;
   const dayList = shift && !days.includes(shift.day) ? [shift.day, ...days] : days;
 
@@ -146,7 +152,7 @@ export function ShiftForm({
               const why = busyText(o);
               return (
                 <option key={o.id} value={o.id} disabled={!!why}>
-                  {why ? `${o.name} · ${why}` : o.licences ? `${o.name} · ${o.licences}` : o.name}
+                  {why ? `${o.name} · ${why}` : alsoText(o) ? `${o.name} · ${alsoText(o)}` : o.licences ? `${o.name} · ${o.licences}` : o.name}
                 </option>
               );
             })}

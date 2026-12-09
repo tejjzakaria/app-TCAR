@@ -267,13 +267,41 @@ export const teamPhotoUrl = (driverId: string, file: string) => `/driver/team/ph
 /** Why a driver cannot take a shift on a day. */
 export type BusyReason = "planned" | "sick" | "leave" | "unavailable";
 
-/** A driver of the team, for the shift form's picker. */
-export type TeamDriverOption = { id: string; name: string; licences: string; busy: BusyReason | null; plannedAt: string | null };
+/** A shift a team driver already has that day (a driver may drive more than one route a day). */
+export type TeamPlannedShift = { id: string; depot: string; startsAt: string | null; endsAt: string | null; route: string | null };
 
-type RawDriverOption = { id: string; name: string; licences: string; busy: BusyReason | null; planned_at: string | null };
+/**
+ * A driver of the team, for the shift form's picker. `busy` is "planned" only
+ * before migration 20261209180000; since then `planned` lists their shifts
+ * that day and the database refuses only overlapping times.
+ */
+export type TeamDriverOption = {
+  id: string;
+  name: string;
+  licences: string;
+  busy: BusyReason | null;
+  plannedAt: string | null;
+  planned: TeamPlannedShift[];
+};
+
+type RawDriverOption = {
+  id: string;
+  name: string;
+  licences: string;
+  busy: BusyReason | null;
+  planned_at: string | null;
+  planned?: { id: string; depot: string; starts_at: string | null; ends_at: string | null; route: string | null }[];
+};
 
 export function parseDriverOptions(rows: RawDriverOption[] | null): TeamDriverOption[] {
-  return (rows ?? []).map((d) => ({ id: d.id, name: d.name, licences: d.licences, busy: d.busy, plannedAt: d.planned_at }));
+  return (rows ?? []).map((d) => ({
+    id: d.id,
+    name: d.name,
+    licences: d.licences,
+    busy: d.busy,
+    plannedAt: d.planned_at,
+    planned: (d.planned ?? []).map((p) => ({ id: p.id, depot: p.depot, startsAt: p.starts_at, endsAt: p.ends_at, route: p.route })),
+  }));
 }
 
 export type TeamLeave = {
@@ -456,6 +484,7 @@ export function shiftErrorKey(message: string, detail?: string | null):
   | "notYet"
   | "notTeam"
   | "busyPlanned"
+  | "busyOverlap"
   | "busySick"
   | "busyLeave"
   | "busyUnavailable"
@@ -467,6 +496,7 @@ export function shiftErrorKey(message: string, detail?: string | null):
   if (/not published/i.test(message)) return "notPublished";
   if (/clocked in/i.test(message)) return "clocked";
   if (/Not a driver of your depots/i.test(message)) return "notTeam";
+  if (detail === "overlap" || /another shift at that time/i.test(message)) return "busyOverlap";
   if (/not free/i.test(message)) {
     if (detail === "sick") return "busySick";
     if (detail === "leave") return "busyLeave";

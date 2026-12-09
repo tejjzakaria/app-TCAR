@@ -50,9 +50,10 @@ function useNow() {
  * Today: the steps of the shift as one guided list. The step to do now stands
  * out with its button; done steps are ticked; later ones wait, dimmed. When
  * a step is done the list moves on by itself: the next step is highlighted
- * and scrolled to. The break is started and ended right here.
+ * and scrolled to. The break is optional: while clocked in it can be started
+ * (and ended) right here, but the steps never wait for it.
  */
-export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
+export function ShiftSteps({ shift, title: heading, head }: { shift: DriverTodayShift; title?: string; head?: ReactNode }) {
   const tAll = useT("driverApp");
   const t = tAll.today;
   const router = useRouter();
@@ -102,7 +103,15 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
 
   const photos = askedPhotos(s.plan, s.check);
   const c = s.check;
-  const breakDue = Boolean(clock && !clock.out && !breaks?.length && now !== null && now - new Date(clock.in).getTime() > BREAK_AFTER_MIN * 60_000);
+  // 5½ hours clocked today (this shift and earlier ones) without any break.
+  const breakDue = Boolean(
+    clock &&
+      !clock.out &&
+      !breaks?.length &&
+      s.earlier.breakMinutes === 0 &&
+      now !== null &&
+      now - new Date(clock.in).getTime() + s.earlier.workedMinutes * 60_000 > BREAK_AFTER_MIN * 60_000,
+  );
   const breakText = (list: DriverBreak[]) =>
     `${list.map((b) => `${nlClock(b.start)}–${b.end ? nlClock(b.end) : "…"}`).join(", ")} · ${breakMinutes(list, now ?? 0)} ${tAll.check.minutes}`;
 
@@ -132,7 +141,8 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
         if (state === "done") return c?.damage ? t.damageReported : c?.damage === false ? t.noDamage : t.checkDone;
         return t.stepDamageSub;
       case "clockIn":
-        return clock ? t.clockedInAt(nlClock(clock.in)) : s.startsAt ? t.startsAt(s.startsAt) : t.stepClockInSub;
+        // No planned times on Today: only what was clocked.
+        return clock ? t.clockedInAt(nlClock(clock.in)) : t.stepClockInSub;
       case "break":
         if (running) return t.onBreak(nlClock(running.start));
         if (breaks?.length) return breakText(breaks);
@@ -141,28 +151,30 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
       case "timecard":
         return s.timecard.at ? t.timecardSent(nlClock(s.timecard.at)) : t.stepTimecardSub;
       case "clockOut":
-        return clock?.out ? nlClock(clock.out) : s.endsAt ? t.plannedEnd(s.endsAt) : t.stepClockOutSub;
+        return clock?.out ? nlClock(clock.out) : t.stepClockOutSub;
     }
   };
 
-  const go = (href: string, label: string, icon: string = D.arrow) => (
-    <Link href={href} className="drv-cta press">
+  // The check screen for this shift (the driver may have more than one today).
+  const href = `/driver/check?shift=${s.id}`;
+  const go = (to: string, label: string, icon: string = D.arrow) => (
+    <Link href={to} className="drv-cta press">
       {label}
       <Ic d={icon} size={18} />
     </Link>
   );
 
   const action = (key: StepKey, state: StepState): ReactNode => {
-    if (state !== "now" && state !== "running") return null;
+    if (state !== "now" && state !== "running" && state !== "optional") return null;
     switch (key) {
       case "qr":
-        return go("/driver/check", t.goQr, D.qr);
+        return go(href, t.goQr, D.qr);
       case "photos":
-        return go("/driver/check", t.goPhotos, D.camera);
+        return go(href, t.goPhotos, D.camera);
       case "damage":
-        return go("/driver/check", t.goDamage);
+        return go(href, t.goDamage);
       case "clockIn":
-        return go("/driver/check", t.goClockIn, D.power);
+        return go(href, t.goClockIn, D.power);
       case "break":
         return running ? (
           <>
@@ -179,7 +191,14 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
           </>
         ) : (
           <>
-            <button type="button" className="drv-cta press" disabled={busy} onClick={() => void breakCall("driver_break_start")}>
+            {/* Optional: a quieter button than the step to do (unless the break is due). */}
+            <button
+              type="button"
+              className={breakDue ? "drv-cta press" : "press"}
+              disabled={busy}
+              onClick={() => void breakCall("driver_break_start")}
+              style={breakDue ? undefined : optionalBtn}
+            >
               {busy ? <span className="drv-spin" /> : <Ic d={D.coffee} size={18} />}
               {t.startBreak}
             </button>
@@ -199,18 +218,22 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
           />
         );
       case "clockOut":
-        return go("/driver/check", t.goClockOut, D.stop);
+        return go(href, t.goClockOut, D.stop);
     }
   };
 
   return (
-    <section className="glass" style={{ ...card, gap: 14 }} aria-labelledby="drv-steps">
+    <section className="glass" style={{ ...card, gap: 14 }} aria-labelledby={head ? undefined : "drv-steps"} aria-label={head ? (heading ?? t.stepsTitle) : undefined}>
+      {/* The route and van on top (Today), then the steps in the same card. */}
+      {head}
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <h2 id="drv-steps" style={h2}>
-            {t.stepsTitle}
-          </h2>
-          <p style={{ ...muted, fontSize: 13, marginTop: 3 }}>{current ? t.stepsBody : t.stepsAllDone}</p>
+          {!head && (
+            <h2 id="drv-steps" style={h2}>
+              {heading ?? t.stepsTitle}
+            </h2>
+          )}
+          <p style={{ ...muted, fontSize: 13, marginTop: head ? 0 : 3 }}>{current ? t.stepsBody : t.stepsAllDone}</p>
         </div>
         <span style={{ font: `600 12px ${F.mono}`, color: "var(--muted)", flex: "none" }}>{t.stepsDone(doneCount, steps.length)}</span>
       </div>
@@ -221,7 +244,7 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
             style={{
               height: 5,
               borderRadius: 4,
-              background: x.state === "done" ? "var(--bar)" : x.state === "todo" ? "var(--chip)" : "#D4F25A",
+              background: x.state === "done" ? "var(--bar)" : x.state === "todo" || x.state === "optional" ? "var(--chip)" : "#D4F25A",
               transition: "background 300ms ease",
             }}
           />
@@ -243,8 +266,9 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
       <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
         {steps.map((x, i) => {
           const active = x.state === "now" || x.state === "running";
+          const optional = x.state === "optional";
           const done = x.state === "done";
-          const warn = x.key === "break" && breakDue && active;
+          const warn = x.key === "break" && breakDue && (active || optional);
           const act = action(x.key, x.state);
           // Clocked in: clocking out stays at hand, also before it is the step to do.
           const quickOut = x.key === "clockOut" && x.state === "todo" && clock && !clock.out;
@@ -261,7 +285,7 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
                 padding: active ? "14px 14px 16px" : "10px 12px",
                 borderRadius: 18,
                 background: active ? "var(--glass)" : "var(--field)",
-                border: active ? `2px solid ${warn ? "var(--warn)" : "var(--green)"}` : "2px solid transparent",
+                border: active || warn ? `2px solid ${warn ? "var(--warn)" : "var(--green)"}` : "2px solid transparent",
                 boxShadow: active ? "0 16px 34px -22px rgba(6,58,31,.7)" : undefined,
                 opacity: x.state === "todo" ? 0.6 : 1,
                 transition: "opacity 300ms ease",
@@ -291,8 +315,12 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
                   <span style={{ font: `700 10px ${F.mono}`, letterSpacing: ".1em", padding: "4px 8px", borderRadius: 8, background: "#063A1F", color: "#D4F25A" }}>
                     {x.state === "running" ? t.badgeRunning : t.badgeNow}
                   </span>
+                ) : optional ? (
+                  <span style={{ font: `700 10px ${F.mono}`, letterSpacing: ".1em", padding: "3px 7px", borderRadius: 8, border: "1px solid var(--line)", color: "var(--muted)" }}>
+                    {t.badgeOptional}
+                  </span>
                 ) : quickOut ? (
-                  <Link href="/driver/check" style={{ fontSize: 13, fontWeight: 600, minHeight: 32, display: "inline-flex", alignItems: "center" }}>
+                  <Link href={href} style={{ fontSize: 13, fontWeight: 600, minHeight: 32, display: "inline-flex", alignItems: "center" }}>
                     {t.goClockOut}
                   </Link>
                 ) : (
@@ -321,3 +349,18 @@ export function ShiftSteps({ shift }: { shift: DriverTodayShift }) {
 }
 
 const stepIcon: CSSProperties = { borderRadius: 12, flex: "none", display: "grid", placeItems: "center" };
+
+/** Start break while it is optional: an outlined button, not the green one. */
+const optionalBtn: CSSProperties = {
+  height: 46,
+  borderRadius: 14,
+  border: "1px solid var(--line)",
+  background: "var(--glass)",
+  color: "var(--text)",
+  font: `600 15px ${F.body}`,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 8,
+  cursor: "pointer",
+};

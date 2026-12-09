@@ -202,8 +202,8 @@ function PlanningBoard({
 
   const days = useMemo(() => dayMap(all.days), [all.days]);
   const look = useMemo(
-    () => lookup(all.drivers, all.vehicles, all.shifts, all.elsewhere),
-    [all.drivers, all.vehicles, all.shifts, all.elsewhere],
+    () => lookup(all.drivers, all.vehicles, all.shifts, all.elsewhere, all.days),
+    [all.drivers, all.vehicles, all.shifts, all.elsewhere, all.days],
   );
   // Every depot this person sees, so names of other depots still show in warnings.
   const depotMap = useMemo(() => new Map(all.depots.map((d) => [d.id, d])), [all.depots]);

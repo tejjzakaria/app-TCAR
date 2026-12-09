@@ -115,8 +115,9 @@ function Week({ token, data, weekLabel }: { token: string; data: LinkData; weekL
           <p style={muted}>{t.notPlanned}</p>
         ) : (
           <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-            {data.shifts.map((s) => (
-              <ShiftRow key={`${s.day}-${s.partner}-${s.depot}`} shift={s} />
+            {data.shifts.map((s, i) => (
+              // A driver may have more than one shift at a depot on a day.
+              <ShiftRow key={`${s.day}-${s.partner}-${s.depot}-${i}`} shift={s} />
             ))}
           </ul>
         )}

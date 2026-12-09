@@ -15,29 +15,62 @@ import { toast } from "@/lib/toast";
 import { settleShifts, type Outcome, type SettleItem } from "./actions";
 import { timecardLink } from "./timecard-actions";
 import { btn1, btn2, label, PlanDialog } from "./Dialog";
-import { dayKey, run, usualBreak, workedHours } from "./plan";
+import { dayKey, run, spanMinutes, usualBreak, usualBreakFor, usualDayBreak, workedHours } from "./plan";
 import type { PlanDay, PlanShift, PlanningData } from "./types";
 import { depotName, type Lookup } from "./warnings";
 
 type Row = { outcome: Outcome; startsAt: string; endsAt: string; breakMinutes: string };
+/** A row and whether its break is only the usual one we suggest (not worked, entered or clocked). */
+type Saved = Row & { suggested?: boolean };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** What is saved now: a planned shift is "planned", a confirmed one has its worked times. */
-function saved(s: PlanShift, days: Map<string, PlanDay>): Row {
+function saved(s: PlanShift, days: Map<string, PlanDay>): Saved {
   if (s.status === "confirmed" && s.worked) {
     return { outcome: "worked", startsAt: s.worked.startsAt, endsAt: s.worked.endsAt, breakMinutes: String(s.worked.breakMinutes) };
   }
   // Not confirmed yet, and the driver clocked in and out in the app: start from those times.
   if (s.clock?.endsAt) {
     const pause = s.clock.breakMinutes ?? usualBreak(s.clock.startsAt, s.clock.endsAt);
-    return { outcome: s.status === "no_show" ? "no_show" : "planned", startsAt: s.clock.startsAt, endsAt: s.clock.endsAt, breakMinutes: String(pause) };
+    return {
+      outcome: s.status === "no_show" ? "no_show" : "planned",
+      startsAt: s.clock.startsAt,
+      endsAt: s.clock.endsAt,
+      breakMinutes: String(pause),
+      suggested: s.clock.breakMinutes === null,
+    };
   }
   const day = days.get(dayKey(s.depotId, s.day));
   const startsAt = s.startsAt ?? day?.startsAt ?? "";
   const endsAt = s.endsAt ?? day?.endsAt ?? "";
   const pause = startsAt && endsAt ? usualBreak(startsAt, endsAt) : 0;
-  return { outcome: s.status === "no_show" ? "no_show" : "planned", startsAt, endsAt, breakMinutes: String(pause) };
+  return { outcome: s.status === "no_show" ? "no_show" : "planned", startsAt, endsAt, breakMinutes: String(pause), suggested: true };
+}
+
+/**
+ * The rows as saved, with the suggested breaks counted per day: a driver with
+ * several shifts on a day gets the usual break for all their time that day,
+ * less the breaks of their earlier shifts (Working Hours Act).
+ */
+function savedAll(shifts: PlanShift[], days: Map<string, PlanDay>): Map<string, Row> {
+  const rows = new Map(shifts.map((s) => [s.id, saved(s, days)]));
+  const byDriverDay = new Map<string, PlanShift[]>();
+  for (const s of shifts) byDriverDay.set(`${s.driverId}|${s.day}`, [...(byDriverDay.get(`${s.driverId}|${s.day}`) ?? []), s]);
+  for (const group of byDriverDay.values()) {
+    if (group.length < 2) continue;
+    let worked = 0;
+    let taken = 0;
+    for (const s of [...group].sort((a, b) => (rows.get(a.id)!.startsAt || "~").localeCompare(rows.get(b.id)!.startsAt || "~"))) {
+      const r = rows.get(s.id)!;
+      if (!TIME.test(r.startsAt) || !TIME.test(r.endsAt)) continue;
+      const span = spanMinutes(r.startsAt, r.endsAt);
+      if (r.suggested) r.breakMinutes = String(Math.max(0, usualBreakFor(worked + span) - taken));
+      worked += span;
+      taken += Number(r.breakMinutes) || 0;
+    }
+  }
+  return rows;
 }
 
 const changed = (a: Row, b: Row) =>
@@ -77,7 +110,7 @@ export function ConfirmHoursDialog({
   // Hours are confirmed from the day itself on.
   const pastDays = data.week.days.filter((d) => d.iso <= data.week.today).map((d) => d.iso);
   const shifts = useMemo(() => data.shifts.filter((s) => s.day <= data.week.today), [data.shifts, data.week.today]);
-  const original = useMemo(() => new Map(shifts.map((s) => [s.id, saved(s, days)])), [shifts, days]);
+  const original = useMemo(() => savedAll(shifts, days), [shifts, days]);
   const [rows, setRows] = useState<Record<string, Row>>(() => Object.fromEntries(original));
   const openOn = (iso: string) => shifts.filter((s) => s.day === iso && rows[s.id]?.outcome === "planned").length;
   const [day, setDay] = useState(
@@ -117,7 +150,14 @@ export function ConfirmHoursDialog({
       // Typing a time on a shift that is not confirmed yet means it was worked.
       if (!patch.outcome && next.outcome !== "worked") next.outcome = "worked";
       if (patch.outcome === "worked" && TIME.test(next.startsAt) && TIME.test(next.endsAt) && next.breakMinutes === "") {
-        next.breakMinutes = String(usualBreak(next.startsAt, next.endsAt));
+        // Counting the driver's other shifts that day.
+        const me = shifts.find((s) => s.id === id);
+        const others = shifts
+          .filter((s) => me && s.id !== id && s.driverId === me.driverId && s.day === me.day)
+          .map((s) => r[s.id])
+          .filter((o) => o && o.outcome === "worked" && TIME.test(o.startsAt) && TIME.test(o.endsAt))
+          .map((o) => ({ startsAt: o.startsAt, endsAt: o.endsAt, breakMinutes: Number(o.breakMinutes) || 0 }));
+        next.breakMinutes = String(usualDayBreak(next.startsAt, next.endsAt, others));
       }
       return { ...r, [id]: next };
     });

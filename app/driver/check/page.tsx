@@ -19,18 +19,21 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * The van check and the clock: scan the QR sticker in the van, take six
- * photos, clock in, and later clock out.
+ * photos, clock in, and later clock out. `?shift=<id>` picks one of today's
+ * shifts (a driver may have several); without it, the one the app suggests.
  */
-export default function DriverCheckPage() {
+export default function DriverCheckPage({ searchParams }: PageProps<"/driver/check">) {
   return (
     <Suspense fallback={<DriverSkeleton cards={[44, 300, 120]} bare />}>
-      <Check />
+      <Check searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Check() {
-  const [{ me }, { shift }, t] = await Promise.all([requireDriver(), loadDriverToday(), getT("driverApp")]);
+async function Check({ searchParams }: Pick<PageProps<"/driver/check">, "searchParams">) {
+  const [{ me }, today, sp, t] = await Promise.all([requireDriver(), loadDriverToday(), searchParams, getT("driverApp")]);
+  const asked = typeof sp.shift === "string" ? sp.shift : null;
+  const shift = asked ? (today.shifts.find((s) => s.id === asked) ?? null) : today.shift;
 
   if (!shift) {
     return (
@@ -44,5 +47,7 @@ async function Check() {
       </main>
     );
   }
-  return <CheckFlow key={shift.id} shift={shift} firstName={me.firstName} />;
+  // After clocking out: the next of today's shifts not done yet, to start from here.
+  const next = today.shifts.find((s) => s.id !== shift.id && !s.clock?.out) ?? null;
+  return <CheckFlow key={shift.id} shift={shift} firstName={me.firstName} next={next && { id: next.id, label: next.route ?? next.district, startsAt: next.startsAt }} />;
 }

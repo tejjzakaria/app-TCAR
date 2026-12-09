@@ -102,10 +102,20 @@ const en = {
     stepsTitle: "Your steps today",
     stepsBody: "Do the green step. The next one opens by itself.",
     stepsAllDone: "All steps done.",
+    /** With more than one shift today. "Steps for route B" */
+    stepsFor: (route: string) => `Steps for ${route}`,
+    /** Kicker on a route card with more than one shift today. "ROUTE 1 OF 2" */
+    routeOf: (n: number, of: number) => `ROUTE ${n} OF ${of}`,
+    laterTitle: "Later today",
+    laterBody: "Start it when you are ready for this route.",
+    startThis: "Start this shift",
+    /** Another shift is still clocked in. "Clock out of route A first, then start this one." */
+    waitOther: (route: string) => `Clock out of ${route} first, then start this one.`,
     /** "2 / 6" */
     stepsDone: (n: number, of: number) => `${n} / ${of}`,
     badgeNow: "NOW",
     badgeRunning: "BUSY",
+    badgeOptional: "OPTIONAL",
     stepQr: "Scan your van",
     stepQrSub: "The QR sticker on the windshield",
     goQr: "Scan the QR code",
@@ -126,8 +136,8 @@ const en = {
     goClockIn: "Clock in",
     /** "Your shift starts at 07:00" */
     startsAt: (time: string) => `Your shift starts at ${time}`,
-    stepBreak: "Take your break",
-    stepBreakSub: "Tap Start break when you stop, End break when you go on",
+    stepBreak: "Break",
+    stepBreakSub: "Optional. Tap Start break when you stop, End break when you go on",
     breakDue: "Time for your break: 5½ hours without one",
     breakNotRequired: "Your breaks go to the office with your hours.",
     startBreak: "Start break",
@@ -457,20 +467,25 @@ const en = {
     change: "Change",
     done: "Done",
     breakTitle: "How long was your break?",
-    breakBody: "All breaks today together. The office checks your hours.",
+    breakBody: "All breaks on this shift together. The office checks your hours.",
     minutes: "min",
     otherMinutes: "Other",
     cancel: "Cancel",
     doneTitle: "Shift done",
     /** "You worked 7:44 hours today. Thanks, Ahmed!" */
-    doneBody: (hours: string, name: string) => `You worked ${hours} hours today. Thanks${name ? `, ${name}` : ""}!`,
+    doneBody: (hours: string, name: string) => `You worked ${hours} hours on this shift. Thanks${name ? `, ${name}` : ""}!`,
+    nextTitle: "Your next shift today",
+    /** "Route B · Utrecht · starts at 13:00" */
+    nextBody: (route: string, time: string | null) => `${route}${time ? ` · starts at ${time}` : ""}`,
+    /** "Start route B" */
+    startNext: (route: string) => `Start ${route}`,
     clockedIn: "Clocked in",
     clockedOut: "Clocked out",
     breakLabel: "Break",
     breakNow: "now",
     breaksRecorded: "Your breaks from Today. The office checks your hours.",
     breakEndsAtOut: "Your break ends when you clock out.",
-    noBreakRecorded: "No break recorded today. How long was your break?",
+    noBreakRecorded: "No break taken, so 0 min. Took one and forgot to tap Start break? Change it here.",
 
     errors: {
       notQr: "That QR code is not a Team Cargo van sticker. Scan the sticker on the windshield.",
@@ -489,6 +504,8 @@ const en = {
       noBreak: "No break has started.",
       tooManyBreaks: "That's the most breaks for one shift. Tell the office if you need another.",
       notClocked: "You are not clocked in.",
+      /** Another shift of today is still clocked in. "Clock out of route A first, then start this shift." */
+      otherShift: (route: string) => (route ? `Clock out of ${route} first, then start this shift.` : "Clock out of your other shift first, then start this one."),
       describe: "Describe the damage first.",
       settled: "The office has already settled this shift.",
       notYours: "This shift is no longer yours today. Go back to Today.",

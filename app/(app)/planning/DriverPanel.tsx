@@ -129,16 +129,14 @@ export function DriverPanel({
             {g.drivers.length === 0 && <p style={{ margin: 0, fontSize: 12, color: "var(--faint)" }}>{t.panel.nobody}</p>}
             {g.drivers.map((d) => {
               const serious = driverWarnings(d, day).some((w) => isSerious(w) && w.code !== "unavailable");
+              // Planned already: where. They can still get another shift that day (another route).
               const where = plannedAt.get(d.id);
-              const sub =
-                where === OTHER_DEPOT
-                  ? t.warnings.otherDepot
-                  : where
-                    ? depotName(depots.get(where))
-                    : d.placements.length
+              const sub = where
+                ? where.map((id) => (id === OTHER_DEPOT ? t.warnings.otherDepot : depotName(depots.get(id)))).join(", ")
+                : d.placements.length
                       ? d.placements.map((p) => `${depotName(depots.get(p.depotId))}${p.route ? ` · ${p.route}` : ""}`).join(", ")
                       : t.panel.notPlaced;
-              const canDrag = data.canEdit && where === undefined;
+              const canDrag = data.canEdit;
               return (
                 <div
                   key={d.id}
@@ -157,7 +155,7 @@ export function DriverPanel({
                       {sub}
                     </span>
                   </button>
-                  {data.canEdit && where === undefined && (
+                  {data.canEdit && (
                     <button
                       type="button"
                       onClick={() => onPlan(d.id, day)}

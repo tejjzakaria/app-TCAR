@@ -47,7 +47,10 @@ export const errorBox: CSSProperties = {
  * Only the steps today's rules ask (Settings → Van check): the QR scan, the
  * photos, the damage question. Each step moves on to the next by itself.
  */
-export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; firstName: string }) {
+/** Another of today's shifts, not done yet: offered once this one is clocked out. */
+export type NextShift = { id: string; label: string; startsAt: string | null };
+
+export function CheckFlow({ shift, firstName, next = null }: { shift: DriverTodayShift; firstName: string; next?: NextShift | null }) {
   const t = useT("driverApp").check;
   const router = useRouter();
   // A check without the scan for a van the office has since changed is made again (begin).
@@ -126,7 +129,7 @@ export function CheckFlow({ shift, firstName }: { shift: DriverTodayShift; first
     return (
       <main className="drv-main bare">
         {clock.out ? (
-          <ShiftDone shift={shift} clock={clock} firstName={firstName} t={t} />
+          <ShiftDone shift={shift} clock={clock} firstName={firstName} t={t} next={next} />
         ) : (
           <OnShift shift={shift} check={check} clock={clock} firstName={firstName} t={t} onOut={setClock} />
         )}
@@ -319,7 +322,7 @@ function ClockIn({
       setVanChanged(/planned van changed/i.test(err.message ?? ""));
       return false;
     }
-    // On to Today, where the next step (the break) is highlighted.
+    // On to Today: the next step is highlighted, the optional break is at hand.
     onIn(data as string);
     return true;
   };
@@ -424,17 +427,18 @@ function OnShift({
   const [sentHere, setSentHere] = useState<string | null>(null);
   const timecardAt = sentHere ?? shift.timecard.at;
   const blocked = shift.timecard.needed && !timecardAt;
-  // The break the driver picked; until then the usual one for the time worked.
+  // The break the driver picked; until then 0 (the break is optional). Only
+  // without the break buttons (before migration 20261209170000): the usual one.
   const [picked, setPicked] = useState<number | null>(null);
   const [other, setOther] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const usual = useUsualBreak(clock.in);
+  const usual = useUsualBreak(clock.in, shift.earlier);
   // Breaks taken with Start/End break: they are the break (the database counts them).
   const breaks = clock.breaks;
   const recorded = Boolean(breaks?.length);
   const running = openBreak(breaks);
   const nowMs = useNowMs();
-  const pause = recorded ? 0 : other.trim() ? Number(other.trim()) : (picked ?? usual);
+  const pause = recorded ? 0 : other.trim() ? Number(other.trim()) : (picked ?? (breaks ? 0 : usual));
 
   const clockOut = async () => {
     if (blocked) {
@@ -455,7 +459,8 @@ function OnShift({
     }
     const r = data as { in: string; out: string; break_minutes: number; auto?: boolean; breaks?: DriverBreak[] };
     onOut({ in: r.in, out: r.out, breakMinutes: r.break_minutes, auto: r.auto ?? false, autoAt: null, breaks: r.breaks ?? breaks });
-    router.refresh();
+    // Stay on this shift (without ?shift= the page would move on to the next one).
+    router.replace(`/driver/check?shift=${shift.id}`);
     return true;
   };
 
@@ -529,7 +534,7 @@ function OnShift({
         </section>
       ) : (
         <section className="glass" style={{ borderRadius: 24, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-          {breaks && <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "var(--warn)" }}>{t.noBreakRecorded}</p>}
+          {breaks && <p style={{ ...muted, fontSize: 13, margin: 0 }}>{t.noBreakRecorded}</p>}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.breakLabel}</div>
@@ -655,8 +660,11 @@ function useNowMs() {
   return now;
 }
 
-/** The usual break for the time since clocking in, kept current every half minute. */
-function useUsualBreak(since: string) {
+/**
+ * The usual break for the time since clocking in, kept current every half
+ * minute. It counts the whole day: time and breaks of today's earlier shifts.
+ */
+function useUsualBreak(since: string, earlier: DriverTodayShift["earlier"]) {
   const [minutes, setMinutes] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setMinutes((Date.now() - new Date(since).getTime()) / 60000);
@@ -667,7 +675,7 @@ function useUsualBreak(since: string) {
       clearInterval(id);
     };
   }, [since]);
-  return minutes === null ? 0 : usualBreak(minutes);
+  return minutes === null ? 0 : Math.max(0, usualBreak(minutes + earlier.workedMinutes) - earlier.breakMinutes);
 }
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {
@@ -680,7 +688,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Clocked out: what was worked. */
-function ShiftDone({ shift, clock, firstName, t }: { shift: DriverTodayShift; clock: DriverClock; firstName: string; t: CheckT }) {
+function ShiftDone({ shift, clock, firstName, t, next }: { shift: DriverTodayShift; clock: DriverClock; firstName: string; t: CheckT; next: NextShift | null }) {
   const minutes = Math.max(
     0,
     Math.round((new Date(clock.out!).getTime() - new Date(clock.in).getTime()) / 60000) - (clock.breakMinutes ?? 0),
@@ -719,9 +727,27 @@ function ShiftDone({ shift, clock, firstName, t }: { shift: DriverTodayShift; cl
         <Stat label={t.route}>{shift.route ?? shift.district}</Stat>
       </div>
       {shift.timecard.needed && <TimecardCard shiftId={shift.id} sentAt={shift.timecard.at} replaceable={false} after />}
-      <Link href="/driver" className="drv-cta press" style={{ marginTop: "auto" }}>
-        {t.backToToday}
-      </Link>
+      {next ? (
+        <>
+          <div className="glass" style={{ borderRadius: 24, padding: 18, display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.nextTitle}</div>
+            <div style={{ font: `700 20px ${F.display}`, overflowWrap: "anywhere" }}>{t.nextBody(next.label, next.startsAt)}</div>
+          </div>
+          <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
+            <Link href={`/driver/check?shift=${next.id}`} className="drv-cta press">
+              {t.startNext(next.label)}
+              <Ic d={D.arrow} size={18} />
+            </Link>
+            <Link href="/driver" className="drv-btn2 press">
+              {t.backToToday}
+            </Link>
+          </div>
+        </>
+      ) : (
+        <Link href="/driver" className="drv-cta press" style={{ marginTop: "auto" }}>
+          {t.backToToday}
+        </Link>
+      )}
     </>
   );
 }

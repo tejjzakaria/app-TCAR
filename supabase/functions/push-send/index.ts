@@ -233,14 +233,15 @@ function compose(item: Item, l: Locale): Message {
         title: moved
           ? nl ? "Dienst verplaatst" : "Shift moved"
           : nl ? `Dienst ${dayLabel(s.day, l)} gewijzigd` : `${dayLabel(s.day, l)} shift changed`,
-        body: cap(diff || shiftLine(s)),
+        // A driver may have more than one shift that day: say which route changed.
+        body: cap(diff ? (s.route && !/route/.test(diff) ? `route ${s.route} · ${diff}` : diff) : shiftLine(s)),
         url: `/driver/shifts?week=${s.day}`,
         tag,
       };
     }
     case "shift_cancelled": {
       const s = shift!;
-      const what = [times(s), s.depot].filter(Boolean).join(" · ");
+      const what = [times(s), s.depot, s.route ? `route ${s.route}` : null].filter(Boolean).join(" · ");
       return {
         title: nl ? `Dienst ${dayLabel(s.day, l)} vervalt` : `${dayLabel(s.day, l)} shift cancelled`,
         body: (what ? `${what}. ` : "") + (nl ? "Vragen? Bel kantoor." : "Questions? Call the office."),

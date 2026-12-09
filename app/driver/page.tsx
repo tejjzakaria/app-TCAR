@@ -6,7 +6,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Fragment, Suspense, type CSSProperties } from "react";
+import { Suspense } from "react";
 import { addDays } from "@/lib/dates";
 import { F } from "@/lib/fonts";
 import { getFormat, getT } from "@/lib/i18n/server";
@@ -16,30 +16,31 @@ import {
   loadDriverWeek,
   requireDriver,
   type DriverShift,
-  type DriverTodayShift,
 } from "@/lib/supabase/driver";
 import { loadDriverSick, loadDriverSwaps } from "@/lib/supabase/driver-screens";
 import type { Formatters } from "@/lib/i18n/format";
 import type { DriverSick } from "@/lib/driver-sick";
 import { e164 } from "@/lib/phone";
-import { nlClock, showPlate } from "@/lib/van-check";
 import { D, Ic } from "./_ui/icons";
-import { HelpCard } from "./_ui/help-card";
 import { InstallCard } from "./_ui/install-card";
 import { NotifyCard } from "./_ui/notify-card";
 import { PhoneAsk } from "./_ui/phone";
-import { ShiftSteps } from "./_ui/shift-steps";
+import { ShiftCard } from "./_ui/today-shift";
 import { SwapAsks } from "./_ui/swap-ask";
 import { TimecardCard } from "./_ui/timecard";
 import { nlHour, place } from "./_ui/shift";
 import { DriverSkeleton } from "./_ui/skeleton";
-import { badge, card, h2, kicker, muted, smallKicker, tile, tileLabel, tileValue } from "./_ui/styles";
+import { card, h2, kicker, muted, smallKicker } from "./_ui/styles";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("driverApp")).today.pageTitle };
 }
 
-/** Today: the driver's route for today and their week at a glance. */
+/**
+ * Today: what needs the driver's attention, and one card per shift today with
+ * the route, the van's plate and that shift's steps. The week, shortcuts and
+ * help live in the other tabs.
+ */
 export default function DriverTodayPage() {
   return (
     <Suspense fallback={<DriverSkeleton />}>
@@ -74,10 +75,15 @@ async function Today() {
     }
   }
 
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week.weekStart, i));
   // Ask for a phone number when none (or none we can read) is on file, but
   // not while they are between the van check and clocking in.
-  const startingShift = Boolean(now.shift?.check && !now.shift.clock);
+  const startingShift = now.shifts.some((s) => s.check && !s.clock);
+  // Several shifts today: each route card says which one it is.
+  const going = todays.filter((s) => !s.cancelled);
+  const multi = going.length > 1;
+  // The shift still clocked in, if any: the others wait until it is clocked out.
+  const open = now.shifts.find((s) => s.clock && !s.clock.out) ?? null;
+  const live = new Map(now.shifts.map((s) => [s.id, s]));
   const askPhone = !e164(me.phone) && !startingShift;
 
   return (
@@ -110,7 +116,7 @@ async function Today() {
 
       {/* FedEx shifts of earlier days clocked out without the timecard (today's is under its route). */}
       {missing
-        .filter((m) => m.id !== now.shift?.id)
+        .filter((m) => !live.has(m.id))
         .map((m) => (
           <TimecardCard
             key={m.id}
@@ -123,7 +129,9 @@ async function Today() {
         ))}
 
       {/* Still clocked in on a shift from yesterday (past midnight). */}
-      {now.shift && now.shift.day !== today && <ShiftCard s={now.shift} t={t} />}
+      {now.shift && now.shift.day !== today && (
+        <ShiftCard s={{ ...now.shift, cancelled: false, changed: false }} live={now.shift} t={t} suggested open={open} />
+      )}
 
       {!week.published ? (
         <section className="glass" style={card}>
@@ -131,11 +139,17 @@ async function Today() {
           <p style={muted}>{t.notPublished}</p>
         </section>
       ) : todays.length > 0 ? (
+        // One card per shift: the route and van, with that shift's steps inside.
         todays.map((s) => (
-          <Fragment key={s.id}>
-            <RouteCard s={s} t={t} />
-            {now.shift?.id === s.id && <ShiftCard s={now.shift} t={t} />}
-          </Fragment>
+          <ShiftCard
+            key={s.id}
+            s={s}
+            live={live.get(s.id)}
+            t={t}
+            label={multi && !s.cancelled ? t.routeOf(going.indexOf(s) + 1, going.length) : undefined}
+            suggested={now.shift?.id === s.id}
+            open={open}
+          />
         ))
       ) : (
         <section className="glass" style={card}>
@@ -158,77 +172,7 @@ async function Today() {
           {t.next(`${f.weekdayDay(next.day)}${next.startsAt ? ` · ${next.startsAt}` : ""} · ${place(next)}`)}
         </p>
       )}
-
-      <section className="glass" aria-labelledby="drv-week" style={{ ...card, borderRadius: 26, padding: "16px 14px", gap: 10 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "0 4px" }}>
-          <h2 id="drv-week" style={{ ...h2, fontSize: 15 }}>
-            {t.week}
-          </h2>
-          <Link href="/driver/shifts" style={{ fontSize: 13, minHeight: 32, display: "inline-flex", alignItems: "center" }}>
-            {t.allShifts}
-          </Link>
-        </div>
-        <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
-          {days.map((day) => {
-            const shift = week.shifts.find((s) => s.day === day && !s.cancelled);
-            const isToday = day === today;
-            const off = week.published && !shift;
-            const look: CSSProperties = isToday
-              ? { background: "#063A1F", color: "#FFFFFF", borderColor: "transparent" }
-              : off
-                ? { background: "transparent", color: "var(--faint)", borderColor: "var(--line)" }
-                : { background: "var(--field)", color: "var(--text)", borderColor: "transparent" };
-            return (
-              <li
-                key={day}
-                aria-current={isToday ? "date" : undefined}
-                style={{ padding: "8px 0", borderRadius: 14, textAlign: "center", border: "1px solid", minWidth: 0, ...look }}
-              >
-                <div style={{ font: `500 10px ${F.mono}`, letterSpacing: ".08em", opacity: 0.8 }}>{f.weekday(day).toUpperCase()}</div>
-                <div style={{ font: `700 15px ${F.display}`, margin: "3px 0" }}>{+day.slice(8, 10)}</div>
-                <div style={{ fontSize: 10, fontWeight: 600 }}>{!week.published ? "–" : shift ? (shift.startsAt ?? "✓") : t.off}</div>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-        <QuickTile href="/driver/sick" d={D.thermo} tone="crit" title={tAll.sick.tile} sub={sick ? tAll.sick.tileSent : tAll.sick.tileSub} />
-        <QuickTile
-          href="/driver/documents"
-          d={D.doc}
-          tone={me.docsAttention ? "warn" : "ok"}
-          title={tAll.tabs.docs}
-          sub={me.docsAttention ? tAll.today.docsNeed(me.docsAttention) : tAll.today.docsOk}
-          alert={me.docsAttention > 0}
-        />
-        <QuickTile href="/driver/leave" d={D.sun} tone="info" title={tAll.shifts.leave} sub={tAll.shifts.leaveSub} />
-        <QuickTile href="/driver/shifts" d={D.swap} tone="ok" title={tAll.swap.tile} sub={tAll.swap.tileSub} />
-      </div>
-
-      <HelpCard
-        phone={me.office?.phone}
-        whatsappNumber={me.office?.whatsapp}
-        title={t.help}
-        body={t.helpBody(me.office?.name ?? "Team Cargo")}
-        whatsapp={t.whatsapp}
-        call={t.call}
-      />
     </main>
-  );
-}
-
-/** A square shortcut under the week: Call in sick, Documents, Leave, Swap. */
-function QuickTile({ href, d, tone, title, sub, alert }: { href: string; d: string; tone: "crit" | "warn" | "ok" | "info"; title: string; sub: string; alert?: boolean }) {
-  return (
-    <Link href={href} className="glass press" style={{ borderRadius: 22, padding: 14, display: "flex", flexDirection: "column", gap: 10, color: "var(--text)" }}>
-      <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, display: "grid", placeItems: "center", background: `var(--${tone}-bg)`, color: `var(--${tone})` }}>
-        <Ic d={d} size={19} />
-      </span>
-      <span style={{ fontSize: 15, fontWeight: 700 }}>{title}</span>
-      <span style={{ fontSize: 12, color: alert ? "var(--warn)" : "var(--muted)", fontWeight: alert ? 700 : 500, marginTop: -6 }}>{sub}</span>
-    </Link>
   );
 }
 
@@ -247,99 +191,3 @@ function SickCard({ r, t, f }: { r: DriverSick; t: Awaited<ReturnType<typeof get
     </Link>
   );
 }
-
-type TodayT = Awaited<ReturnType<typeof getT<"driverApp">>>["today"];
-
-/** Today's route: the big route number, where, when and which van. */
-function RouteCard({ s, t }: { s: DriverShift; t: TodayT }) {
-  const strike: CSSProperties | undefined = s.cancelled ? { textDecoration: "line-through", opacity: 0.6 } : undefined;
-  return (
-    <section className="glass" style={{ ...card, position: "relative", overflow: "hidden" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <span style={kicker}>{t.route}</span>
-        {s.cancelled ? (
-          <span style={{ ...badge, background: "var(--crit-bg)", color: "var(--crit)" }}>
-            <span aria-hidden="true">✕</span>
-            {t.cancelled}
-          </span>
-        ) : (
-          s.changed && (
-            <span style={{ ...badge, background: "var(--info-bg)", color: "var(--info)" }}>
-              <span aria-hidden="true">↻</span>
-              {t.changed}
-            </span>
-          )
-        )}
-      </div>
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10, ...strike }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ font: `700 ${s.route ? 40 : 28}px ${F.display}`, letterSpacing: "-.04em", lineHeight: 1, overflowWrap: "anywhere" }}>
-            {s.route ?? place(s)}
-          </div>
-          <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 6 }}>
-            {s.route ? `${place(s)} · ${s.district}` : `${s.district} · ${t.noRoute}`}
-          </div>
-        </div>
-        <svg viewBox="0 0 90 56" aria-hidden="true" style={{ width: 90, height: 56, flex: "none" }}>
-          <path d="M6 48C20 46 22 22 40 24S60 40 70 26S80 10 84 8" style={{ fill: "none", stroke: "var(--bar)", strokeWidth: 3, strokeLinecap: "round", strokeDasharray: "2 6" }} />
-          <circle cx="6" cy="48" r="5" style={{ fill: "#00773C", stroke: "#D4F25A", strokeWidth: 3 }} />
-          <circle cx="84" cy="8" r="5" style={{ fill: "var(--bar)" }} />
-        </svg>
-      </div>
-      {s.cancelled ? (
-        <p style={{ ...muted, fontWeight: 600, color: "var(--crit)" }}>{t.cancelledBody}</p>
-      ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
-          <div style={tile}>
-            <div style={tileLabel}>{t.start}</div>
-            <div style={tileValue}>{s.startsAt ?? "–"}</div>
-          </div>
-          <div style={tile}>
-            <div style={tileLabel}>{t.end}</div>
-            <div style={tileValue}>{s.endsAt ?? "–"}</div>
-          </div>
-          <div style={tile}>
-            <div style={tileLabel}>{t.van}</div>
-            {s.vehicle ? (
-              <div style={{ font: `700 15px ${F.mono}`, marginTop: 4 }}>{showPlate(s.vehicle)}</div>
-            ) : (
-              <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4 }}>{t.vanLater}</div>
-            )}
-          </div>
-          <div style={tile}>
-            <div style={tileLabel}>{t.depot}</div>
-            <div style={{ fontSize: 15, fontWeight: 700, marginTop: 3, overflowWrap: "anywhere" }}>{s.district}</div>
-          </div>
-        </div>
-      )}
-      {s.note && !s.cancelled && <p style={{ ...muted, fontSize: 13 }}>{s.note}</p>}
-    </section>
-  );
-}
-
-/** Today's shift: the guided steps until clocked out, then what was worked. */
-function ShiftCard({ s, t }: { s: DriverTodayShift; t: TodayT }) {
-  if (s.clock?.out) {
-    return (
-      <>
-        <section className="glass" style={{ ...card, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <span aria-hidden="true" style={{ ...stepIcon, background: "#D4F25A", color: "#1B2A06" }}>
-            <Ic d={D.check} size={18} style={{ strokeWidth: 2.6 }} />
-          </span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 style={{ ...h2, fontSize: 16 }}>{t.doneTitle}</h2>
-            <p style={{ ...muted, fontSize: 13 }}>{t.doneBody(nlClock(s.clock.in), nlClock(s.clock.out), s.clock.breakMinutes ?? 0)}</p>
-            {s.clock.auto && <p style={{ margin: "4px 0 0", fontSize: 13, fontWeight: 600, color: "var(--warn)" }}>{t.autoDone}</p>}
-          </div>
-        </section>
-        {/* Clocked out without the FedEx timecard: send it now. */}
-        {s.timecard.needed && !s.timecard.at && <TimecardCard shiftId={s.id} sentAt={null} replaceable={false} after />}
-      </>
-    );
-  }
-
-  // Not clocked out yet: the steps as a guided list (van check, clock in, break, timecard, clock out).
-  return <ShiftSteps shift={s} />;
-}
-
-const stepIcon: CSSProperties = { width: 36, height: 36, borderRadius: 12, flex: "none", display: "grid", placeItems: "center" };

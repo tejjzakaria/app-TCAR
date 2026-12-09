@@ -451,6 +451,7 @@ const nl: typeof en = {
     noAnswer: "Nog geen antwoord voor deze dag",
     onLeave: "Met verlof",
     twice: (where) => `Deze dag ook ingepland bij ${where}`,
+    overlap: (times) => `Overlapt met hun andere dienst ${times}`,
     otherDepot: "een ander depot",
     notPlaced: "Geen plaatsing bij dit depot",
     apk: (plate, date) => `APK van ${plate} verlopen op ${date}`,

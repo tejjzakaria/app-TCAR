@@ -497,6 +497,8 @@ const en = {
     noAnswer: "Hasn't answered for this day",
     onLeave: "On leave",
     twice: (where: string) => `Also planned at ${where} this day`,
+    /** The driver's other shift that day runs at the same time. "Overlaps their shift 07:00–12:00" */
+    overlap: (times: string) => `Overlaps their other shift ${times}`,
     otherDepot: "another depot",
     notPlaced: "No placement at this depot",
     apk: (plate: string, date: string) => `APK of ${plate} expired on ${date}`,

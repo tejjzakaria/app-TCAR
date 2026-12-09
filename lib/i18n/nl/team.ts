@@ -116,6 +116,7 @@ const nl: typeof en = {
     vanAfter: "Kies daarna de bus bij de dienst.",
     busy: {
       planned: (where: string | null) => (where ? `Ingepland bij ${where}` : "Al ingepland"),
+      also: (shifts) => `Ook ${shifts}`,
       sick: "Ziek",
       leave: "Met verlof",
       unavailable: "Kan niet werken",
@@ -130,6 +131,7 @@ const nl: typeof en = {
       notYet: "Niet verschenen kan op de dag zelf of later.",
       notTeam: "Deze chauffeur werkt niet bij jouw depots.",
       busyPlanned: "Deze chauffeur is die dag al ingepland.",
+      busyOverlap: "Deze chauffeur heeft op die tijd al een andere dienst. Kies andere tijden of een andere chauffeur.",
       busySick: "Deze chauffeur is die dag ziek.",
       busyLeave: "Deze chauffeur heeft die dag verlof.",
       busyUnavailable: "Deze chauffeur kan die dag niet werken.",

@@ -117,6 +117,8 @@ const en = {
     vanAfter: "Pick the van from the shift afterwards.",
     busy: {
       planned: (where: string | null) => (where ? `Planned at ${where}` : "Planned already"),
+      /** Already has a shift that day; another one is fine when the times don't overlap. "Also 07:00–12:00 Utrecht" */
+      also: (shifts: string) => `Also ${shifts}`,
       sick: "Sick",
       leave: "On leave",
       unavailable: "Can't work",
@@ -131,6 +133,7 @@ const en = {
       notYet: "You can mark a no-show on the day itself or later.",
       notTeam: "This driver doesn't work at your depots.",
       busyPlanned: "This driver is already planned that day.",
+      busyOverlap: "This driver has another shift at that time. Pick other times or another driver.",
       busySick: "This driver is sick that day.",
       busyLeave: "This driver is on leave that day.",
       busyUnavailable: "This driver said they can't work that day.",

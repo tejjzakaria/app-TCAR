@@ -110,10 +110,24 @@ export function spanMinutes(startsAt: string, endsAt: string) {
 export const workedHours = (startsAt: string, endsAt: string, breakMinutes: number) =>
   Math.round(((spanMinutes(startsAt, endsAt) - breakMinutes) / 60) * 100) / 100;
 
-/** The break the Working Hours Act asks for: 30 minutes after 5.5 hours, 45 after 10. */
+/** The break the Working Hours Act asks for this many minutes at work: 30 minutes after 5.5 hours, 45 after 10. */
+export const usualBreakFor = (worked: number) => (worked > 600 ? 45 : worked > 330 ? 30 : 0);
+
+/** The break the Working Hours Act asks for one stretch of work ("HH:MM" to "HH:MM"). */
 export function usualBreak(startsAt: string, endsAt: string) {
-  const span = spanMinutes(startsAt, endsAt);
-  return span > 600 ? 45 : span > 330 ? 30 : 0;
+  return usualBreakFor(spanMinutes(startsAt, endsAt));
+}
+
+/**
+ * The usual break for one of a driver's shifts on a day, counting the whole
+ * day (a driver may drive more than one shift): the break for all their time
+ * that day, less the breaks of their other shifts. `others`: the other shifts'
+ * times and breaks.
+ */
+export function usualDayBreak(startsAt: string, endsAt: string, others: { startsAt: string; endsAt: string; breakMinutes: number }[]) {
+  const worked = others.reduce((n, o) => n + spanMinutes(o.startsAt, o.endsAt), spanMinutes(startsAt, endsAt));
+  const taken = others.reduce((n, o) => n + o.breakMinutes, 0);
+  return Math.max(0, usualBreakFor(worked) - taken);
 }
 
 /** Calls a server action; a network failure becomes an error result. */
