@@ -7,12 +7,13 @@
 
 import { useState } from "react";
 import { capFirst } from "@/lib/dates";
-import { checkPhotoUrl, depotName, type DepotVan, type TeamDepot, type TeamIncident } from "@/lib/driver-team";
+import { checkPhotoUrl, type DepotVan, type TeamDepot, type TeamIncident } from "@/lib/driver-team";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { showPlate } from "@/lib/van-check";
 import { D, Ic } from "../../_ui/icons";
 import { badge, card, muted } from "../../_ui/styles";
+import { DepotTag, DotLine } from "../depot-tag";
 import { IncidentForm } from "../incident-form";
 import { DoneLine, Sheet, SheetHead } from "../sheet-parts";
 
@@ -83,7 +84,7 @@ export function VanBoard({ vans, incidents, depots, me, today }: { vans: DepotVa
                   </div>
                   <p style={{ margin: 0, fontSize: 14, whiteSpace: "pre-wrap", color: "var(--text2)" }}>{i.note}</p>
                   <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                    {[d && depots.length > 1 ? depotName(d) : null, t.by(i.reportedBy ?? "—", f.ago(i.reportedAt)), i.photos ? t.photos(i.photos) : null].filter(Boolean).join(" · ")}
+                    <DotLine parts={[d && depots.length > 1 ? <DepotTag depot={d} size={11} /> : null, t.by(i.reportedBy ?? "—", f.ago(i.reportedAt)), i.photos ? t.photos(i.photos) : null]} />
                   </div>
                 </li>
               );

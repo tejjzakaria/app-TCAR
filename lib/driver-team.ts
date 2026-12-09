@@ -11,6 +11,13 @@
  * Shared by the server loaders and the client screens.
  */
 
+/**
+ * Set for 30 minutes when a team leader taps My work, so reloading the app
+ * then keeps them there instead of opening on Team (see proxy.ts).
+ */
+export const DRIVER_WORK_COOKIE = "drv-work";
+export const DRIVER_WORK_MAX_AGE = 30 * 60;
+
 export type TeamDepot = { id: string; partner: string; city: string; district: string };
 
 export type TeamRole = { role: "voorman"; depots: TeamDepot[] };

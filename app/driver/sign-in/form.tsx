@@ -7,7 +7,6 @@
 
 import type { AuthError } from "@supabase/supabase-js";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
@@ -36,7 +35,6 @@ function explain(error: AuthError, t: Errors): string {
  */
 export function SignInForm({ help }: { help: ReactNode }) {
   const t = useT("driverApp").signIn;
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -75,9 +73,9 @@ export function SignInForm({ help }: { help: ReactNode }) {
       setBusy(false);
       return setError(t.errors.network);
     }
-    // Stay busy: the next page takes over.
-    router.replace("/driver");
-    router.refresh();
+    // Stay busy: the next page takes over. A full load, so a team leader
+    // opens on Team like when starting the app (proxy.ts).
+    window.location.replace("/driver");
   };
 
   const [line1, line2] = t.title.split("\n");

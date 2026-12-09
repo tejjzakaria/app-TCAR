@@ -10,7 +10,6 @@ import { useState, type ReactNode } from "react";
 import { capFirst } from "@/lib/dates";
 import {
   checkPhotoUrl,
-  depotName,
   noShowAction,
   parseVans,
   shiftErrorKey,
@@ -28,6 +27,7 @@ import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import { nlClock, showPlate } from "@/lib/van-check";
 import { D, Ic } from "../_ui/icons";
 import { badge, field, muted, row } from "../_ui/styles";
+import { DepotTag, DotLine } from "./depot-tag";
 import { IncidentForm } from "./incident-form";
 import { STATE_LOOK } from "./looks";
 import { DoneLine, ErrorLine, Sheet, SheetHead } from "./sheet-parts";
@@ -85,9 +85,7 @@ export function ShiftSheet({
   const noShow = noShowAction(s, today);
   const phone = e164(s.phone);
   const look = STATE_LOOK[state];
-  const when = [capFirst(f.weekdayDay(s.day)), s.startsAt ? (s.endsAt ? `${s.startsAt} – ${s.endsAt}` : s.startsAt) : null, depot ? depotName(depot) : null, s.route ? tb.route(s.route) : null]
-    .filter(Boolean)
-    .join(" · ");
+  const when = <DotLine parts={[capFirst(f.weekdayDay(s.day)), s.startsAt ? (s.endsAt ? `${s.startsAt} – ${s.endsAt}` : s.startsAt) : null, depot ? <DepotTag depot={depot} size={12} /> : null, s.route ? tb.route(s.route) : null]} />;
   const photos = s.check?.id ? s.check.photos : [];
   const go = (next: Step) => {
     setError(null);

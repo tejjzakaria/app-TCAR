@@ -15,6 +15,15 @@ const LOGOS: Record<string, string> = {
   transmission: "/partners/transmission.svg",
 };
 
+/**
+ * The official logo of a partner, or undefined when there is none. Looks up
+ * the id first, then the name (partner ids are their lowercased names), for
+ * places that only know the partner's name, like the driver app's Team side.
+ */
+export function partnerLogoSrc(id: string | null | undefined, name: string): string | undefined {
+  return (id ? LOGOS[id] : undefined) ?? LOGOS[name.trim().toLowerCase()];
+}
+
 type Props = {
   /** Partner id, e.g. "dpd". Null when the partner is not known. */
   id: string | null | undefined;
@@ -28,7 +37,7 @@ type Props = {
  * their initials on a brand tile instead.
  */
 export function PartnerLogo({ id, name, size = 40 }: Props) {
-  const src = id ? LOGOS[id] : undefined;
+  const src = partnerLogoSrc(id, name);
   const radius = Math.round(size * 0.32);
   if (!src) {
     return (

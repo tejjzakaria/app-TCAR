@@ -26,7 +26,7 @@ export default function TeamRequestsPage() {
 }
 
 async function Requests() {
-  const [, requests, t] = await Promise.all([requireVoorman(), loadTeamRequests(), getT("team")]);
+  const [{ role }, requests, t] = await Promise.all([requireVoorman(), loadTeamRequests(), getT("team")]);
   const n = requests.leave.length + requests.swaps.length;
   return (
     <main className="drv-main">
@@ -34,7 +34,7 @@ async function Requests() {
         <div style={smallKicker}>{t.requests.count(n).toUpperCase()}</div>
         <h1 style={pageTitle}>{t.requests.pageTitle}</h1>
       </header>
-      <RequestList requests={requests} />
+      <RequestList requests={requests} depots={role.depots} />
     </main>
   );
 }

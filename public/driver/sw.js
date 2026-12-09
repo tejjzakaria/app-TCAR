@@ -40,6 +40,9 @@ self.addEventListener("notificationclick", (event) => {
   if (target.origin !== self.location.origin || !/^\/driver(\/|$)/.test(target.pathname)) {
     target = new URL("/driver", self.location.origin);
   }
+  // A notification about the driver's own day opens My work, also for a team
+  // leader (plain /driver opens on Team for them, see proxy.ts).
+  if (target.pathname === "/driver" && !target.search) target.search = "?work";
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

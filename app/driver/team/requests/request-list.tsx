@@ -8,12 +8,13 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { capFirst, daysBetween } from "@/lib/dates";
-import type { TeamLeave, TeamRequests, TeamSwap } from "@/lib/driver-team";
+import type { TeamDepot, TeamLeave, TeamRequests, TeamSwap } from "@/lib/driver-team";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
 import type { Messages } from "@/lib/i18n/messages";
 import { createDriverBrowserClient } from "@/lib/supabase/driver-client";
 import { badge, card, field, muted } from "../../_ui/styles";
+import { DepotTag, DotLine } from "../depot-tag";
 import { DoneLine, ErrorLine } from "../sheet-parts";
 
 type Target = { kind: "leave"; item: TeamLeave } | { kind: "swap"; item: TeamSwap };
@@ -23,8 +24,9 @@ type Target = { kind: "leave"; item: TeamLeave } | { kind: "swap"; item: TeamSwa
  * confirm with an optional note for the driver; the decision is final (the
  * office can reopen it) and the driver gets a message.
  */
-export function RequestList({ requests }: { requests: TeamRequests }) {
+export function RequestList({ requests, depots }: { requests: TeamRequests; depots: TeamDepot[] }) {
   const t = useT("team").requests;
+  const byId = new Map(depots.map((d) => [d.id, d]));
   const [done, setDone] = useState<string | null>(null);
   const empty = requests.leave.length === 0 && requests.swaps.length === 0;
   return (
@@ -47,7 +49,7 @@ export function RequestList({ requests }: { requests: TeamRequests }) {
           {requests.swaps.length > 0 && (
             <Group title={t.swaps}>
               {requests.swaps.map((w) => (
-                <Item key={w.id} target={{ kind: "swap", item: w }} onDone={setDone} />
+                <Item key={w.id} target={{ kind: "swap", item: w }} depot={byId.get(w.depotId)} onDone={setDone} />
               ))}
             </Group>
           )}
@@ -66,7 +68,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Item({ target, onDone }: { target: Target; onDone: (text: string) => void }) {
+function Item({ target, depot, onDone }: { target: Target; depot?: TeamDepot; onDone: (text: string) => void }) {
   const tAll = useT("team");
   const t = tAll.requests;
   const f = useFormat();
@@ -99,7 +101,7 @@ function Item({ target, onDone }: { target: Target; onDone: (text: string) => vo
       {target.kind === "leave" ? (
         <LeaveBody l={target.item} range={range} />
       ) : (
-        <SwapBody w={target.item} />
+        <SwapBody w={target.item} depot={depot} />
       )}
 
       {asking === null ? (
@@ -178,7 +180,7 @@ function LeaveBody({ l, range }: { l: TeamLeave; range: (a: string, b: string) =
   );
 }
 
-function SwapBody({ w }: { w: TeamSwap }) {
+function SwapBody({ w, depot }: { w: TeamSwap; depot?: TeamDepot }) {
   const tAll = useT("team");
   const t = tAll.requests;
   const tb = tAll.board;
@@ -189,7 +191,9 @@ function SwapBody({ w }: { w: TeamSwap }) {
       <div style={{ fontSize: 16, fontWeight: 700 }}>
         {w.from} <span style={{ color: "var(--muted)", fontWeight: 500 }}>→</span> {w.to}
       </div>
-      <div style={{ fontSize: 14 }}>{[capFirst(f.weekdayDay(w.shift.day)), time, w.shift.depot, w.shift.route ? tb.route(w.shift.route) : null].filter(Boolean).join(" · ")}</div>
+      <div style={{ fontSize: 14 }}>
+        <DotLine parts={[capFirst(f.weekdayDay(w.shift.day)), time, depot ? <DepotTag depot={depot} size={12} /> : w.shift.depot, w.shift.route ? tb.route(w.shift.route) : null]} />
+      </div>
       {w.note && <p style={{ margin: 0, fontSize: 14, color: "var(--text2)", whiteSpace: "pre-wrap" }}>“{w.note}”</p>}
       <div style={{ fontSize: 12, color: "var(--muted)" }}>{w.answeredAt ? `${t.agreed} · ${f.ago(w.answeredAt)}` : t.agreed}</div>
     </>

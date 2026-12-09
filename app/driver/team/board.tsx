@@ -13,6 +13,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { nlClock, showPlate } from "@/lib/van-check";
 import { D, Ic } from "../_ui/icons";
 import { avatar, badge, chip } from "../_ui/styles";
+import { DepotTag } from "./depot-tag";
 import { STATE_LOOK } from "./looks";
 import { DoneLine, Sheet, SheetHead } from "./sheet-parts";
 import { ShiftForm } from "./shift-form";
@@ -100,7 +101,7 @@ export function Board({ week, depots, startDay, me }: { week: TeamWeek; depots: 
               onClick={() => setDepot(d.id)}
               style={{ ...chip(depot === d.id), minHeight: 40, fontSize: 14, flex: "none", whiteSpace: "nowrap" }}
             >
-              {depotName(d)}
+              <DepotTag depot={d} size={13} />
             </button>
           ))}
         </div>
@@ -136,7 +137,11 @@ export function Board({ week, depots, startDay, me }: { week: TeamWeek; depots: 
       ) : (
         groups.map((g) => (
           <section key={g.depot?.id ?? "all"} aria-label={g.depot ? depotName(g.depot) : undefined} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {g.depot && <h2 style={{ margin: "4px 6px 0", font: `500 11px ${F.mono}`, letterSpacing: ".12em", color: "var(--muted)" }}>{depotName(g.depot).toUpperCase()}</h2>}
+            {g.depot && (
+              <h2 style={{ margin: "4px 6px 0", font: `500 11px ${F.mono}`, letterSpacing: ".12em", color: "var(--muted)" }}>
+                <DepotTag depot={g.depot} size={12} upper />
+              </h2>
+            )}
             <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
               {g.shifts.map((s) => (
                 <li key={s.id}>

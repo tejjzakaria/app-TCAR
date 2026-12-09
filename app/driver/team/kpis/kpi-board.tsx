@@ -7,10 +7,11 @@
 
 import { useState } from "react";
 import { addDays, daysBetween, mondayOf } from "@/lib/dates";
-import { absenceShare, depotName, onTimeShare, onTimeTone, sumKpis, type KpiCounts, type KpiRow, type TeamDepot, type TeamKpis } from "@/lib/driver-team";
+import { absenceShare, onTimeShare, onTimeTone, sumKpis, type KpiCounts, type KpiRow, type TeamDepot, type TeamKpis } from "@/lib/driver-team";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
 import { badge, card, chip, field, muted } from "../../_ui/styles";
+import { DepotTag } from "../depot-tag";
 
 type Sort = "onTime" | "absence" | "damage" | "fines" | "shifts" | "name";
 
@@ -60,7 +61,7 @@ export function KpiBoard({ kpis, depots }: { kpis: TeamKpis; depots: TeamDepot[]
               onClick={() => setDepot(d.id)}
               style={{ ...chip(depot === d.id), minHeight: 40, fontSize: 14, flex: "none", whiteSpace: "nowrap" }}
             >
-              {depotName(d)}
+              <DepotTag depot={d} size={13} />
             </button>
           ))}
         </div>

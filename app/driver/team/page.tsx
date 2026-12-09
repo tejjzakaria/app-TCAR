@@ -17,6 +17,7 @@ import { D, Ic } from "../_ui/icons";
 import { DriverSkeleton } from "../_ui/skeleton";
 import { card, muted, pageTitle, smallKicker } from "../_ui/styles";
 import { Board } from "./board";
+import { DepotTag } from "./depot-tag";
 
 /** How far back and ahead a team leader can page, in weeks. */
 const BACK = 4;
@@ -56,8 +57,13 @@ async function TeamBoard({ searchParams }: Pick<PageProps<"/driver/team">, "sear
   return (
     <main className="drv-main">
       <header>
-        <div style={{ ...smallKicker, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {`${t.role} · ${role.depots.map(depotName).join(", ")}`.toUpperCase()}
+        <div aria-label={`${t.role} · ${role.depots.map(depotName).join(", ")}`} style={{ ...smallKicker, display: "flex", alignItems: "center", gap: 8, overflow: "hidden", whiteSpace: "nowrap" }}>
+          <span aria-hidden="true">{`${t.role.toUpperCase()} ·`}</span>
+          {role.depots.map((d) => (
+            <span key={d.id} aria-hidden="true" style={{ display: "inline-flex", minWidth: 0 }}>
+              <DepotTag depot={d} size={11} upper />
+            </span>
+          ))}
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <h1 style={pageTitle}>{tb.pageTitle}</h1>

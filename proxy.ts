@@ -6,6 +6,7 @@
 
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { DRIVER_WORK_COOKIE } from "@/lib/driver-team";
 import { isLocale, LOCALE_COOKIE, LOCALE_MAX_AGE, localeFromAcceptLanguage } from "@/lib/i18n/locale";
 import { DRIVER_COOKIE, SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/env";
 
@@ -136,6 +137,21 @@ async function driverRoute(request: NextRequest) {
   // another phone since: one phone at a time).
   const signOut = request.nextUrl.searchParams.has("gone") || request.nextUrl.searchParams.has("other");
   if (path === DRIVER_SIGN_IN && !signOut) return redirectTo("/driver");
+  // A team leader opens the app on Team. Only a fresh page load of plain
+  // /driver (the home-screen icon, after signing in): moving around inside the
+  // app is a fetch, not a document load, so My work stays reachable. A tapped
+  // shift reminder opens /driver?work (sw.js), and a team leader who just chose
+  // My work has the cookie. Browsers without Sec-Fetch-Dest open on My work.
+  if (
+    path === "/driver" &&
+    !request.nextUrl.search &&
+    request.method === "GET" &&
+    request.headers.get("sec-fetch-dest") === "document" &&
+    !request.cookies.has(DRIVER_WORK_COOKIE)
+  ) {
+    const { data: role } = await supabase.rpc("driver_team_role");
+    if ((role as { role?: string } | null)?.role === "voorman") return redirectTo("/driver/team");
+  }
   return response;
 }
 

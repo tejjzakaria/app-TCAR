@@ -7,11 +7,12 @@
 
 import { useState, type CSSProperties } from "react";
 import { initials } from "@/lib/dates";
-import { depotName, teamPhotoUrl, type TeamDepot, type TeamMember } from "@/lib/driver-team";
+import { teamPhotoUrl, type TeamDepot, type TeamMember } from "@/lib/driver-team";
 import { useT } from "@/lib/i18n/client";
 import { e164 } from "@/lib/phone";
 import { D, Ic } from "../../_ui/icons";
 import { avatar, badge, field, muted } from "../../_ui/styles";
+import { DepotTag, DotLine } from "../depot-tag";
 
 /** The team, with a search once it is longer than a screen. */
 export function PeopleList({ drivers, depots }: { drivers: TeamMember[]; depots: TeamDepot[] }) {
@@ -68,7 +69,7 @@ export function PeopleList({ drivers, depots }: { drivers: TeamMember[]; depots:
                       const dp = byId.get(id);
                       return dp ? (
                         <span key={id} style={{ ...badge, fontSize: 11, padding: "3px 8px", background: "var(--field)", color: "var(--text2)" }}>
-                          {depotName(dp)}
+                          <DepotTag depot={dp} size={11} />
                         </span>
                       ) : null;
                     })}
@@ -90,8 +91,11 @@ function Today({ d, depot }: { d: TeamMember; depot: TeamDepot | undefined }) {
   if (d.off === "sick") return <div style={{ ...line, color: "var(--warn)", fontWeight: 600 }}>{t.people.sick}</div>;
   if (d.off === "leave") return <div style={{ ...line, color: "var(--info)", fontWeight: 600 }}>{t.people.leave}</div>;
   if (!d.today) return <div style={{ ...line, color: "var(--muted)" }}>{t.people.offToday}</div>;
-  const parts = [t.people.today, d.today.startsAt, depot ? depotName(depot) : null, d.today.route ? t.board.route(d.today.route) : null].filter(Boolean);
-  return <div style={{ ...line, color: "var(--text2)" }}>{parts.join(" · ")}</div>;
+  return (
+    <div style={{ ...line, color: "var(--text2)" }}>
+      <DotLine parts={[t.people.today, d.today.startsAt, depot ? <DepotTag depot={depot} size={11} /> : null, d.today.route ? t.board.route(d.today.route) : null]} />
+    </div>
+  );
 }
 
 /** The driver's accepted selfie, or their initials on green. */
