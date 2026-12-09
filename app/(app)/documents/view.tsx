@@ -5,616 +5,210 @@
  * Phone: +31682057991
  */
 
-import { useState, useTransition, type ReactNode } from "react";
-import { CountUp } from "@/components/CountUp";
-import { DriverPhoto } from "@/components/DriverPhoto";
-import { Topbar } from "@/components/Topbar";
-import { EmptyAction, EmptyRow } from "@/components/EmptyState";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { EmptyAction, EmptyState } from "@/components/EmptyState";
 import { ICONS } from "@/components/Icon";
-import { Pagination, usePagination } from "@/components/Pagination";
+import { panelGlass } from "@/components/ListKit";
+import { Pagination } from "@/components/Pagination";
 import { SearchBox } from "@/components/SearchBox";
 import { Select } from "@/components/Select";
-import { useRowKit, type RowAction } from "@/components/table/useRowKit";
-import { useT } from "@/lib/i18n/client";
-import { matches } from "@/lib/search";
+import { Topbar } from "@/components/Topbar";
+import { DOC_TYPES } from "@/lib/documents";
 import { F } from "@/lib/fonts";
-import { ReadDocumentDialog, canRead } from "@/components/ReadDocumentDialog";
-import { useShell } from "@/lib/shell-store";
-import { TABLES } from "@/lib/tables/registry";
-import { canEdit, type FieldValue } from "@/lib/tables/types";
-import { requestRenewal } from "./actions";
-import { DOC_TYPES as ALL_DOC_TYPES } from "@/lib/documents";
+import { useT } from "@/lib/i18n/client";
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
+import type { ReadSubmissionResult } from "./submission-actions";
+import type { SubFilters, SubmissionsData, SubStatus, SubTab } from "./data";
+import { ReviewDialog, SubmissionCard, type Submission } from "./Submissions";
 
-// ── Types ─────────────────────────────────────────────────────────────────
+/** The type filter's "All types" (an empty value would read as "nothing chosen"). */
+const ALL = "all";
+/** Waiting for the typing to stop before the search goes to the server. */
+const SEARCH_DELAY = 350;
 
-export type DocKind = "crit" | "warn" | "expired" | "missing" | "valid";
-export type DocRow = {
-  id: string;
-  driverId: string;
-  /** The driver's accepted selfie (profile photo), or null. */
-  photo: string | null;
-  name: string;
-  /** As shown: "FedEx badge". */
-  doc: string;
-  /** As stored: "Partner badge". */
-  type: string;
-  partner: string | null;
-  /** A file or photos are kept, so it can be read with AI. */
-  hasFile: boolean;
-  num: string;
-  exp: string;
-  k: DocKind;
-  /** "Requested today" / "Requested · 28 Nov" when a request was already sent. */
-  requested: string | null;
-  /** Stored values of the editable fields (lib/tables/registry.ts). */
-  raw: Record<string, FieldValue>;
-};
-export type DocumentsData = {
-  /** Every document needing action, then the latest valid ones. */
-  docs: DocRow[];
-  stats: Record<Exclude<FilterKey, "attention">, string>;
-};
-type FilterKey = "attention" | "expiring" | "expired" | "missing" | "valid";
-
-type ActionKey = "renew" | "newCopy" | "upload" | "view";
-
-// Status text is t.status[kind]; the action text is t.action[action].
-const KIND: Record<DocKind, { icon: string; bg: string; fg: string; action: ActionKey }> = {
-  crit: {
-    icon: "!",
-    bg: "var(--crit-bg)",
-    fg: "var(--crit)",
-    action: "renew",
-  },
-  warn: {
-    icon: "◷",
-    bg: "var(--warn-bg)",
-    fg: "var(--warn)",
-    action: "renew",
-  },
-  expired: {
-    icon: "×",
-    bg: "var(--crit-bg)",
-    fg: "var(--crit)",
-    action: "newCopy",
-  },
-  missing: {
-    icon: "?",
-    bg: "var(--chip)",
-    fg: "var(--text2)",
-    action: "upload",
-  },
-  valid: {
-    icon: "✓",
-    bg: "var(--ok-bg)",
-    fg: "var(--ok)",
-    action: "view",
-  },
-};
-
-const GROUPS: Record<FilterKey, DocKind[]> = {
-  attention: ["crit", "warn", "expired", "missing"],
-  expiring: ["crit", "warn"],
-  expired: ["expired"],
-  missing: ["missing"],
-  valid: ["valid"],
-};
-
-const STATS: {
-  id: Exclude<FilterKey, "attention">;
-  icon: string;
-  bg: string;
-  fg: string;
-}[] = [
-  {
-    id: "valid",
-    icon: "✓",
-    bg: "var(--ok-bg)",
-    fg: "var(--ok)",
-  },
-  {
-    id: "expiring",
-    icon: "◷",
-    bg: "var(--warn-bg)",
-    fg: "var(--warn)",
-  },
-  {
-    id: "expired",
-    icon: "×",
-    bg: "var(--crit-bg)",
-    fg: "var(--crit)",
-  },
-  {
-    id: "missing",
-    icon: "?",
-    bg: "var(--chip)",
-    fg: "var(--text2)",
-  },
-];
-
-/** Type filter: the stored document types (they stay English), plus "all". */
-const ALL_TYPES = "all";
-const TYPE_OPTIONS = ALL_DOC_TYPES.map((t) => ({
-  value: t as string,
-  label: t === "ID card" ? "ID card or passport" : t === "Partner badge" ? "Partner badges" : t,
-}));
-
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("");
-
-const th = { fontWeight: 500, padding: "10px 8px" } as const;
-
-// ── View ──────────────────────────────────────────────────────────────────
-
-/** `notice` shows under the tiles: documents drivers sent from the app. */
-export function DocumentsView({ docs, stats, notice }: DocumentsData & { notice?: ReactNode }) {
+/**
+ * The Documents page: documents drivers sent from the app, as cards. Waiting
+ * for review, or reviewed in the last 60 days; searched, filtered and paged on
+ * the server, with the filters in the URL.
+ */
+export function DocumentsView({ allowed, filters, counts, total, items }: SubmissionsData) {
   const t = useT("documents");
+  const ts = t.sent;
   const tp = useT("pages").app.documents;
-  const [filter, setFilter] = useState<FilterKey>("attention");
-  const [type, setType] = useState(ALL_TYPES);
-  const [q, setQ] = useState("");
-  const [asked, setAsked] = useState<"all" | "no" | "yes">("all");
-  const [sent, setSent] = useState<Record<string, string>>(() =>
-    Object.fromEntries(docs.flatMap((d) => (d.requested ? [[d.id, d.requested]] : []))),
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [loading, startTransition] = useTransition();
+  const [open, setOpen] = useState<Submission | null>(null);
+  // What the AI read, per submission, so opening one again does not read it again.
+  const [readings] = useState(() => new Map<string, Promise<ReadSubmissionResult>>());
 
-  const typeValue = type === ALL_TYPES ? null : type;
-  const isAsked = (r: DocRow) => !!(sent[r.id] ?? r.requested);
-  const rows = docs.filter(
-    (r) =>
-      GROUPS[filter].includes(r.k) &&
-      (typeValue === null || r.type === typeValue) &&
-      (asked === "all" || (asked === "yes") === isAsked(r)) &&
-      matches(q, r.name, r.doc, r.num, t.status[r.k]),
-  );
-  const narrowed = q.trim() !== "" || asked !== "all";
-  const pending = rows.filter((r) => r.k !== "valid" && !sent[r.id]).map((r) => r.id);
-  const { rows: pageRows, bar } = usePagination(rows, { storageKey: "documents", resetKey: `${filter}|${type}|${asked}|${q}` });
-
-  /** Shows the request as sent straight away, then saves; rolls back if saving fails. */
-  const request = (ids: string[]) => {
-    if (ids.length === 0) return;
-    setError(null);
-    setSent((s) => ({
-      ...s,
-      ...Object.fromEntries(ids.map((id) => [id, t.requestedToday])),
-    }));
-    startTransition(async () => {
-      const res = await requestRenewal(ids);
-      if (!res.ok) {
-        setSent((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !ids.includes(id))));
-        setError(res.error);
-      }
-    });
+  const go = (next: Partial<SubFilters>) => {
+    const f = { ...filters, page: 1, ...next };
+    const sp = new URLSearchParams();
+    sp.set("tab", f.tab ?? "waiting");
+    if (f.q) sp.set("q", f.q);
+    if (f.type) sp.set("type", f.type);
+    if (f.tab === "reviewed" && f.status !== "all") sp.set("status", f.status);
+    if (f.page > 1) sp.set("page", String(f.page));
+    if (f.size !== DEFAULT_PAGE_SIZE) sp.set("size", String(f.size));
+    startTransition(() => router.push(`${pathname}?${sp}`, { scroll: false }));
   };
 
-  const [reading, setReading] = useState<DocRow | null>(null);
-  const mayRead = canEdit(useShell()?.user, TABLES.driver_documents);
-  const kit = useRowKit<DocRow>({
-    table: "driver_documents",
-    id: (r) => r.id,
-    name: (r) => `${r.doc} · ${r.name}`,
-    values: (r) => r.raw,
-    actions: (r): RowAction[] => [
-      ...(r.k === "valid"
-        ? []
-        : [
-            {
-              label: sent[r.id] ?? t.action[KIND[r.k].action],
-              icon: ICONS.bell,
-              disabled: !!sent[r.id],
-              onSelect: () => request([r.id]),
-            },
-          ]),
-      ...(mayRead && canRead(r.type, r.hasFile) ? [{ label: t.onFile.action, icon: ICONS.eye, onSelect: () => setReading(r) }] : []),
-    ],
-    bulk: {
-      actions: [
-        {
-          label: t.sendReminders,
-          icon: ICONS.bell,
-          only: (r) => r.k !== "valid" && !sent[r.id],
-          run: (list) => {
-            for (let i = 0; i < list.length; i += 500) request(list.slice(i, i + 500).map((r) => r.id));
-            kit.bulk.clear();
-          },
-        },
-      ],
-    },
+  // The search box: typed here, sent after a short pause. Back/forward puts the URL's search back in it.
+  const [search, setSearch] = useState(filters.q);
+  const [shownQ, setShownQ] = useState(filters.q);
+  if (shownQ !== filters.q) {
+    setShownQ(filters.q);
+    setSearch(filters.q);
+  }
+  const goRef = useRef(go);
+  useEffect(() => {
+    goRef.current = go;
   });
+  useEffect(() => {
+    const q = search.replace(/\s+/g, " ").trim();
+    if (q === filters.q) return;
+    const id = window.setTimeout(() => goRef.current({ q }), SEARCH_DELAY);
+    return () => window.clearTimeout(id);
+  }, [search, filters.q]);
+
+  const tab = filters.tab;
+  const narrowed = filters.q !== "" || filters.type !== "" || (tab === "reviewed" && filters.status !== "all");
+  const typeOptions = [{ value: ALL, label: t.allTypes }, ...DOC_TYPES.map((d) => ({ value: d, label: t.typeNames[d] ?? d }))];
 
   return (
     <>
       <Topbar eyebrow={tp.eyebrow} heading={tp.heading} />
 
-      <div
-        className="tiles"
-        role="group"
-        aria-label={t.filterTiles}
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-          gap: 16,
-        }}
-      >
-        {STATS.map((k) => {
-          const sel = filter === k.id;
-          return (
-            <button
-              key={k.id}
-              type="button"
-              className="glass lift"
-              onClick={() => setFilter(sel ? "attention" : k.id)}
-              aria-pressed={sel}
-              style={{
-                textAlign: "left",
-                cursor: "pointer",
-                borderRadius: 22,
-                padding: "14px 18px",
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                font: "inherit",
-                color: "var(--text)",
-                outline: `2px solid ${sel ? "var(--green)" : "transparent"}`,
-                outlineOffset: -2,
-              }}
-            >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  flex: "none",
-                  display: "grid",
-                  placeItems: "center",
-                  fontSize: 16,
-                  fontWeight: 700,
-                  background: k.bg,
-                  color: k.fg,
-                }}
-              >
-                {k.icon}
-              </span>
-              <span>
-                <span
-                  style={{
-                    display: "block",
-                    font: `700 24px ${F.display}`,
-                    letterSpacing: "-.03em",
-                  }}
-                >
-                  <CountUp value={stats[k.id]} />
-                </span>
-                <span
-                  style={{
-                    display: "block",
-                    fontSize: 13,
-                    color: "var(--muted)",
-                    marginTop: 2,
-                  }}
-                >
-                  {t.stats[k.id]}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {notice}
-
-      <section
-        style={{
-          borderRadius: 24,
-          background: "var(--glass)",
-          border: "1px solid var(--glass-line)",
-          backdropFilter: "blur(28px) saturate(1.6)",
-          WebkitBackdropFilter: "blur(28px) saturate(1.6)",
-          boxShadow: "var(--glass-sh)",
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
-            padding: "14px 18px",
-            flexWrap: "wrap",
-          }}
-        >
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-            {t.titles[filter]} · {rows.length}
-          </h2>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <SearchBox label={t.search} placeholder={t.searchPlaceholder} height={40} value={q} onChange={setQ} />
-            <Select
-              variant="pill"
-              label={t.reminder}
-              height={40}
-              value={asked}
-              onChange={(v) => setAsked(v as "all" | "no" | "yes")}
-              options={[
-                { value: "all", label: t.reminderAll },
-                { value: "no", label: t.reminderNo },
-                { value: "yes", label: t.reminderYes },
-              ]}
-              style={{ background: "transparent" }}
-            />
-            <Select
-              variant="pill"
-              label={t.type}
-              height={40}
-              value={type}
-              onChange={setType}
-              options={[{ value: ALL_TYPES, label: t.allTypes }, ...TYPE_OPTIONS]}
-              style={{ background: "transparent" }}
-            />
-            <button
-              type="button"
-              className="btn2"
-              onClick={() => request(pending)}
-              disabled={pending.length === 0}
-              style={{
-                height: 40,
-                padding: "0 14px",
-                borderRadius: 12,
-                border: "1px solid var(--line)",
-                background: "var(--field)",
-                font: `600 13px ${F.body}`,
-                color: "var(--text)",
-                cursor: pending.length === 0 ? "default" : "pointer",
-                opacity: pending.length === 0 ? 0.5 : 1,
-              }}
-            >
-              {narrowed ? t.sendThese(pending.length) : t.sendAll}
-            </button>
+      <section aria-labelledby="doc-sent" style={{ ...panelGlass, overflow: "hidden" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: "16px 18px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ minWidth: 0 }}>
+              <h2 id="doc-sent" style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
+                {ts.heading}
+              </h2>
+              <p style={{ margin: "2px 0 0", fontSize: 13, color: "var(--muted)" }}>{tab === "waiting" ? ts.hint : ts.reviewedHint}</p>
+            </div>
+            {allowed && (
+              <div role="tablist" aria-label={ts.heading} style={{ display: "flex", gap: 4, padding: 3, borderRadius: 12, background: "var(--chip)" }}>
+                {(
+                  [
+                    ["waiting", ts.tabWaiting(counts.waiting)],
+                    ["reviewed", ts.tabReviewed(counts.reviewed)],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === id}
+                    onClick={() => tab !== id && go({ tab: id as SubTab, status: "all" })}
+                    style={{
+                      height: 32,
+                      padding: "0 14px",
+                      border: 0,
+                      borderRadius: 9,
+                      cursor: "pointer",
+                      font: `600 13px ${F.body}`,
+                      color: "var(--text)",
+                      background: tab === id ? "var(--sel)" : "transparent",
+                      boxShadow: tab === id ? "0 1px 3px rgba(0,0,0,.1)" : "none",
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
 
-        {error && (
-          <div
-            role="alert"
-            style={{
-              margin: "0 18px 12px",
-              padding: "10px 14px",
-              borderRadius: 12,
-              background: "var(--crit-bg)",
-              color: "var(--crit)",
-              fontSize: 13,
-              fontWeight: 600,
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        {kit.bulk.bar(rows)}
-        <div style={{ overflowX: "auto" }}>
-          <table
-            className="mt"
-            style={{
-              width: "100%",
-              minWidth: 820,
-              borderCollapse: "collapse",
-              fontSize: 14,
-            }}
-          >
-            <thead>
-              <tr
-                style={{
-                  textAlign: "left",
-                  fontSize: 12,
-                  color: "var(--muted)",
-                  background: "var(--head)",
-                }}
-              >
-                {kit.bulk.headCell(kit.visible(pageRows))}
-                <th style={{ ...th, padding: kit.bulk.on ? "10px 8px" : "10px 18px" }}>{t.columns.driver}</th>
-                <th style={th}>{t.columns.document}</th>
-                <th style={th}>{t.columns.number}</th>
-                <th style={th}>{t.columns.expires}</th>
-                <th style={th}>{t.columns.status}</th>
-                <th
-                  style={{
-                    ...th,
-                    padding: "10px 8px",
-                    textAlign: "right",
-                  }}
-                >
-                  {t.columns.action}
-                </th>
-                <th style={{ width: 46 }}>
-                  <span className="sr-only-tc">{t.columns.actions}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {kit.visible(pageRows).map((r) => {
-                const key = r.id;
-                const kind = KIND[r.k];
-                const isSent = !!sent[key] && r.k !== "valid";
-                return (
-                  <tr key={key} className="hov" style={{ borderTop: "1px solid var(--row-line)" }} {...kit.rowProps(r)}>
-                    {kit.bulk.cell(r)}
-                    <td className="mt-main" style={{ padding: kit.bulk.on ? "10px 8px" : "10px 18px" }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 10,
-                        }}
-                      >
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            width: 32,
-                            height: 32,
-                            borderRadius: "50%",
-                            flex: "none",
-                            display: "grid",
-                            placeItems: "center",
-                            background: "var(--chip)",
-                            font: `600 12px ${F.body}`,
-                            overflow: "hidden",
-                          }}
-                        >
-                          <DriverPhoto driverId={r.driverId} file={r.photo}>
-                            {initials(r.name)}
-                          </DriverPhoto>
-                        </span>
-                        <span style={{ fontWeight: 600 }}>{r.name}</span>
-                      </div>
-                    </td>
-                    <td data-label={t.columns.document} style={{ padding: "10px 8px", color: "var(--text2)" }}>
-                      {r.doc}
-                    </td>
-                    <td
-                      data-label={t.columns.number}
-                      style={{
-                        padding: "10px 8px",
-                        font: `400 13px ${F.mono}`,
-                        color: "var(--muted)",
-                      }}
-                    >
-                      {kit.cell(r, "number_last4", r.num)}
-                    </td>
-                    <td
-                      data-label={t.columns.expires}
-                      style={{
-                        padding: "10px 8px",
-                        color: "var(--text2)",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {kit.cell(r, "expires_on", r.exp)}
-                    </td>
-                    <td data-label={t.columns.status} style={{ padding: "10px 8px" }}>
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          padding: "4px 10px",
-                          borderRadius: 99,
-                          whiteSpace: "nowrap",
-                          background: kind.bg,
-                          color: kind.fg,
-                        }}
-                      >
-                        <span aria-hidden="true">{kind.icon}</span>
-                        {t.status[r.k]}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "right",
-                      }}
-                    >
-                      {isSent ? (
-                        <span
-                          role="status"
-                          style={{
-                            fontSize: 13,
-                            fontWeight: 600,
-                            color: "var(--ok)",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          ✓ {sent[key]}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn2"
-                          onClick={() => {
-                            if (r.k !== "valid") request([r.id]);
-                          }}
-                          style={{
-                            height: 36,
-                            padding: "0 14px",
-                            borderRadius: 10,
-                            border: "1px solid var(--line)",
-                            background: "var(--field)",
-                            font: `600 13px ${F.body}`,
-                            color: "var(--text)",
-                            cursor: "pointer",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {t.action[kind.action]}
-                        </button>
-                      )}
-                    </td>
-                    <td className="mt-act" style={{ textAlign: "right", padding: "8px 12px 8px 4px" }}>
-                      {kit.menu(r)}
-                    </td>
-                  </tr>
-                );
-              })}
-              {rows.length === 0 && (
-                <EmptyRow
-                  colSpan={7 + kit.bulk.cols}
-                  icon={filter === "attention" && typeValue === null ? ICONS.check : ICONS.documents}
-                  title={
-                    q.trim()
-                      ? t.noMatch(q.trim())
-                      : filter === "attention" && typeValue === null && asked === "all"
-                        ? t.nothingNeedsAction
-                        : t.noneHere
-                  }
-                  action={
-                    filter !== "attention" || typeValue !== null || narrowed ? (
-                      <EmptyAction
-                        onClick={() => {
-                          setFilter("attention");
-                          setType(ALL_TYPES);
-                          setQ("");
-                          setAsked("all");
-                        }}
-                      >
-                        {narrowed ? t.clearAll : t.showAttention}
-                      </EmptyAction>
-                    ) : undefined
-                  }
-                >
-                  {narrowed ? t.noMatchText : filter === "attention" && typeValue === null ? t.allValidText : t.noFilterMatch}
-                </EmptyRow>
+          {allowed && (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <SearchBox label={ts.search} placeholder={ts.searchPlaceholder} height={40} value={search} onChange={setSearch} />
+              <Select
+                variant="pill"
+                label={t.type}
+                height={40}
+                value={filters.type || ALL}
+                onChange={(v) => go({ type: v === ALL ? "" : v })}
+                options={typeOptions}
+                style={{ background: "transparent" }}
+              />
+              {tab === "reviewed" && (
+                <Select
+                  variant="pill"
+                  label={ts.outcome}
+                  height={40}
+                  value={filters.status}
+                  onChange={(v) => go({ status: v as SubStatus })}
+                  options={[
+                    { value: "all", label: ts.outcomeAll },
+                    { value: "accepted", label: ts.statusAccepted },
+                    { value: "rejected", label: ts.statusRejected },
+                  ]}
+                  style={{ background: "transparent" }}
+                />
               )}
-            </tbody>
-          </table>
+            </div>
+          )}
         </div>
-        {rows.length > 0 && <Pagination {...bar} noun={t.pager} />}
-        <div
-          style={{
-            padding: "12px 18px",
-            borderTop: "1px solid var(--row-line)",
-            fontSize: 13,
-            color: "var(--muted)",
-          }}
-        >
-          {t.footer}
+
+        <div aria-busy={loading} style={{ padding: "0 18px 18px", opacity: loading ? 0.6 : 1, transition: "opacity .15s" }}>
+          {!allowed ? (
+            <EmptyState icon={ICONS.lock} title={ts.noAccess}>
+              {ts.noAccessText}
+            </EmptyState>
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon={narrowed ? ICONS.search : ICONS.check}
+              title={narrowed ? ts.noMatch : tab === "waiting" ? ts.noneWaiting : ts.noneReviewed}
+              action={
+                narrowed ? (
+                  <EmptyAction
+                    onClick={() => {
+                      setSearch("");
+                      go({ q: "", type: "", status: "all" });
+                    }}
+                  >
+                    {ts.clear}
+                  </EmptyAction>
+                ) : undefined
+              }
+            >
+              {narrowed ? ts.noMatchText : tab === "waiting" ? ts.noneWaitingText : null}
+            </EmptyState>
+          ) : (
+            <ul
+              style={{
+                margin: 0,
+                padding: 0,
+                listStyle: "none",
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 250px), 1fr))",
+                gap: 14,
+              }}
+            >
+              {items.map((s) => (
+                <SubmissionCard key={s.id} s={s} onOpen={() => setOpen(s)} />
+              ))}
+            </ul>
+          )}
         </div>
+
+        {allowed && total > 0 && (
+          <Pagination
+            page={filters.page}
+            pageSize={filters.size}
+            total={total}
+            noun={ts.pager}
+            onPageChange={(page) => go({ page })}
+            onPageSizeChange={(size) => go({ size })}
+          />
+        )}
       </section>
-      {kit.dialogs}
-      {reading && (
-        <ReadDocumentDialog
-          doc={{ id: reading.id, driverId: reading.driverId, driver: reading.name, label: reading.doc, type: reading.type, partner: reading.partner }}
-          onClose={() => setReading(null)}
-        />
-      )}
+
+      {open && <ReviewDialog s={open} readings={readings} onClose={() => setOpen(null)} />}
     </>
   );
 }

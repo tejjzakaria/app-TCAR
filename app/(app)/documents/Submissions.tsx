@@ -7,15 +7,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { DateField } from "@/components/DateField";
-import { Chip, panelGlass } from "@/components/ListKit";
+import { Chip } from "@/components/ListKit";
 import { ChangeBoxes, ReadLine, ReadNotices, firstToggles, proposalFor, readingChecks, type ReadState } from "@/components/doc-reading";
 import { Field, TextInput, primaryBtn, secondaryBtn } from "@/components/new-driver/ui";
 import { chosenChanges } from "@/components/upload-docs/state";
-import { docLabel, IDENTITY_TYPES, type DocType } from "@/lib/documents";
+import { Icon, ICONS } from "@/components/Icon";
+import { capFirst } from "@/lib/dates";
+import { IDENTITY_TYPES, type DocType } from "@/lib/documents";
 import { F } from "@/lib/fonts";
 import { useFormat, useT } from "@/lib/i18n/client";
+import type { Messages } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 import { readSubmission, reviewSubmission, submissionPhotos, type ReadSubmissionResult } from "./submission-actions";
 
@@ -26,6 +29,8 @@ export type Submission = {
   type: string;
   partner: string | null;
   photos: number;
+  /** A short-lived link to the first photo, or null. */
+  thumb: string | null;
   note: string | null;
   submittedAt: string;
   /** The document on file now, when there is one (waiting ones only). */
@@ -37,107 +42,151 @@ export type Submission = {
   reviewNote: string | null;
 };
 
+type DocTexts = Messages<"documents">;
+
+/** How a sent document is named on screen, in the reader's language: "FedEx badge", "Rijbewijs". */
+export function docName(s: Pick<Submission, "type" | "partner">, t: DocTexts): string {
+  return s.type === "Partner badge" && s.partner ? t.badge(s.partner) : (t.typeNames[s.type] ?? s.type);
+}
+
+const clamp2: CSSProperties = {
+  display: "-webkit-box",
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: "vertical",
+  overflow: "hidden",
+  overflowWrap: "anywhere",
+};
+
 /**
- * "Sent by drivers": documents photographed in the driver app. The ones
- * waiting for review, and a second tab with the ones reviewed lately.
+ * One document a driver sent, as a card: the first photo, who sent what and
+ * when, its status, and Review (waiting) or View photos (reviewed).
  */
-export function Submissions({ pending, reviewed }: { pending: Submission[]; reviewed: Submission[] }) {
+export function SubmissionCard({ s, onOpen }: { s: Submission; onOpen: () => void }) {
   const t = useT("documents");
   const ts = t.sent;
   const f = useFormat();
-  const [open, setOpen] = useState<Submission | null>(null);
-  // What the AI read, per submission, so opening one again does not read it again.
-  const [readings] = useState(() => new Map<string, Promise<ReadSubmissionResult>>());
-  const [tab, setTab] = useState<"waiting" | "reviewed">(pending.length ? "waiting" : "reviewed");
-  const list = tab === "waiting" ? pending : reviewed;
+  const label = docName(s, t);
+  const [broken, setBroken] = useState(false);
+  const status =
+    s.status === "pending"
+      ? { tone: "info" as const, text: ts.statusWaiting }
+      : s.status === "accepted"
+        ? { tone: "ok" as const, text: ts.statusAccepted }
+        : { tone: "warn" as const, text: ts.statusRejected };
 
   return (
-    <section aria-labelledby="doc-sent" style={{ ...panelGlass, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <h2 id="doc-sent" style={{ margin: 0, font: `500 11px ${F.mono}`, letterSpacing: ".14em", color: "var(--info)" }}>
-          {ts.title(pending.length).toUpperCase()}
-        </h2>
-        <div role="tablist" aria-label={ts.title(pending.length)} style={{ display: "flex", gap: 4, padding: 3, borderRadius: 12, background: "var(--chip)" }}>
-          {(
-            [
-              ["waiting", ts.tabWaiting(pending.length)],
-              ["reviewed", ts.tabReviewed(reviewed.length)],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              style={{
-                height: 30,
-                padding: "0 12px",
-                border: 0,
-                borderRadius: 9,
-                cursor: "pointer",
-                font: `600 12.5px ${F.body}`,
-                color: "var(--text)",
-                background: tab === id ? "var(--sel)" : "transparent",
-                boxShadow: tab === id ? "0 1px 3px rgba(0,0,0,.1)" : "none",
-              }}
+    <li
+      className="lift"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        minWidth: 0,
+        borderRadius: 18,
+        overflow: "hidden",
+        background: "var(--field)",
+        border: "1px solid var(--line)",
+      }}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={s.status === "pending" ? `${ts.review}: ${ts.dialogTitle(label, s.driver)}` : `${ts.view}: ${ts.dialogTitle(label, s.driver)}`}
+        style={{
+          position: "relative",
+          display: "block",
+          width: "100%",
+          aspectRatio: "16 / 10",
+          padding: 0,
+          border: 0,
+          borderBottom: "1px solid var(--row-line)",
+          background: "var(--head)",
+          cursor: "pointer",
+          overflow: "hidden",
+        }}
+      >
+        {s.thumb && !broken ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a signed link to a private file
+          <img
+            src={s.thumb}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setBroken(true)}
+            style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        ) : (
+          <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--muted)" }}>
+            <Icon d={ICONS.documents} size={28} />
+          </span>
+        )}
+        <span
+          style={{
+            position: "absolute",
+            right: 10,
+            bottom: 10,
+            padding: "3px 9px",
+            borderRadius: 99,
+            background: "rgba(0,0,0,.6)",
+            color: "#fff",
+            font: `600 12px ${F.body}`,
+          }}
+        >
+          {ts.photos(s.photos)}
+        </span>
+      </button>
+
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8, padding: "12px 14px 14px", fontSize: 13 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+          <div style={{ minWidth: 0 }}>
+            <Link
+              href={`/drivers/${s.driverId}`}
+              style={{ display: "block", fontWeight: 700, fontSize: 14, color: "var(--text)", textDecoration: "none", overflowWrap: "anywhere" }}
             >
-              {label}
+              {s.driver}
+            </Link>
+            <div style={{ color: "var(--text2)", marginTop: 1 }}>{label}</div>
+          </div>
+          <Chip tone={status.tone}>{status.text}</Chip>
+        </div>
+
+        <div style={{ color: "var(--muted)" }}>
+          {/* "5 hours ago" moves on between the server render and the browser. */}
+          <time dateTime={s.submittedAt} title={f.date(s.submittedAt.slice(0, 10))} suppressHydrationWarning>
+            {capFirst(ts.when(f.ago(s.submittedAt)))}
+          </time>
+          {s.onFile?.expiresOn ? ` · ${ts.onFileUntil(f.date(s.onFile.expiresOn))}` : ""}
+        </div>
+
+        {s.note && <div style={{ ...clamp2, fontStyle: "italic" }}>“{s.note}”</div>}
+
+        {s.status !== "pending" && (
+          <div style={{ color: "var(--muted)" }}>
+            {s.reviewedAt ? <span suppressHydrationWarning>{capFirst(ts.reviewedBy(s.reviewedBy ?? "—", f.ago(s.reviewedAt)))}</span> : null}
+            {s.reviewNote && <div style={{ ...clamp2, color: "var(--text2)", marginTop: 2 }}>“{s.reviewNote}”</div>}
+          </div>
+        )}
+
+        <div style={{ marginTop: "auto", paddingTop: 4 }}>
+          {s.status === "pending" ? (
+            <button type="button" className="btn" style={{ ...primaryBtn, height: 36, fontSize: 13, width: "100%", justifyContent: "center" }} onClick={onOpen}>
+              {ts.review}
             </button>
-          ))}
+          ) : (
+            <button type="button" className="btn2" style={{ ...secondaryBtn, height: 36, fontSize: 13, width: "100%", justifyContent: "center" }} onClick={onOpen}>
+              {ts.view}
+            </button>
+          )}
         </div>
       </div>
-      <span style={{ fontSize: 12, color: "var(--muted)", marginTop: -6 }}>{tab === "waiting" ? ts.hint : ts.reviewedHint}</span>
-      {list.length === 0 && (
-        <div style={{ fontSize: 13, color: "var(--muted)", padding: "8px 10px", borderRadius: 10, background: "var(--head)" }}>
-          {tab === "waiting" ? ts.noneWaiting : ts.noneReviewed}
-        </div>
-      )}
-      <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
-        {list.map((s) => (
-          <li key={s.id} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 12px", borderRadius: 12, background: "var(--head)", fontSize: 13 }}>
-            <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-              <div style={{ fontWeight: 700 }}>
-                <Link href={`/drivers/${s.driverId}`} style={{ color: "var(--text)", textDecoration: "none" }}>
-                  {s.driver}
-                </Link>
-                <span style={{ fontWeight: 500, color: "var(--muted)" }}> · {docLabel(s.type, s.partner ? { name: s.partner } : null, t.badge)}</span>
-              </div>
-              <div style={{ color: "var(--muted)", marginTop: 2 }}>
-                {[ts.when(f.ago(s.submittedAt)), ts.photos(s.photos), s.onFile?.expiresOn ? ts.onFileUntil(f.date(s.onFile.expiresOn)) : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-              {s.note && <div style={{ marginTop: 2, fontStyle: "italic", overflowWrap: "anywhere" }}>“{s.note}”</div>}
-              {s.status !== "pending" && (
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-                  <Chip tone={s.status === "accepted" ? "ok" : "warn"}>{s.status === "accepted" ? ts.statusAccepted : ts.statusRejected}</Chip>
-                  {s.reviewedAt && <span style={{ color: "var(--muted)" }}>{ts.reviewedBy(s.reviewedBy ?? "—", f.ago(s.reviewedAt))}</span>}
-                  {s.reviewNote && <span style={{ overflowWrap: "anywhere" }}>“{s.reviewNote}”</span>}
-                </div>
-              )}
-            </div>
-            {s.status === "pending" ? (
-              <button type="button" className="btn" style={{ ...primaryBtn, height: 34, fontSize: 13 }} onClick={() => setOpen(s)}>
-                {ts.review}
-              </button>
-            ) : (
-              <button type="button" className="btn2" style={{ ...secondaryBtn, height: 34, fontSize: 13 }} onClick={() => setOpen(s)}>
-                {ts.view}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {open && <ReviewDialog s={open} readings={readings} onClose={() => setOpen(null)} />}
-    </section>
+    </li>
   );
 }
 
 /** A sent document is read with AI when it opens for review; a selfie has nothing to read. */
 const readable = (s: Submission) => s.status === "pending" && s.type !== "Selfie";
 
-function ReviewDialog({ s, readings, onClose }: { s: Submission; readings: Map<string, Promise<ReadSubmissionResult>>; onClose: () => void }) {
+/** Review a waiting document (AI reading, dates, profile changes), or look at a reviewed one. */
+export function ReviewDialog({ s, readings, onClose }: { s: Submission; readings: Map<string, Promise<ReadSubmissionResult>>; onClose: () => void }) {
   const t = useT("documents");
   const ts = t.sent;
   const tu = useT("upload");
@@ -155,7 +204,7 @@ function ReviewDialog({ s, readings, onClose }: { s: Submission; readings: Map<s
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const label = docLabel(s.type, s.partner ? { name: s.partner } : null, t.badge);
+  const label = docName(s, t);
   const reviewed = s.status !== "pending";
   // The AI's read: the result, the checks on it, and the reason it suggested (dropped on accept).
   const [read, setRead] = useState<ReadState>(readable(s) ? { state: "reading" } : null);

@@ -10,24 +10,23 @@ import { AreaGate } from "@/components/AreaGate";
 import { ICONS } from "@/components/Icon";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { getT } from "@/lib/i18n/server";
-import { loadDocuments } from "./data";
-import { SubmissionsSlot } from "./submissions-data";
+import { loadSubmissions, parseFilters } from "./data";
 import { DocumentsView } from "./view";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("pages")).app.documents.heading };
 }
 
-export default function DocumentsPage() {
+export default function DocumentsPage({ searchParams }: PageProps<"/documents">) {
   return (
-    <Suspense fallback={<PageSkeleton page="documents" tiles={4} />}>
+    <Suspense fallback={<PageSkeleton page="documents" tiles={0} />}>
       <AreaGate area="documents" page="documents" icon={ICONS.documents}>
-        <DocumentsLoader />
+        <DocumentsLoader searchParams={searchParams} />
       </AreaGate>
     </Suspense>
   );
 }
 
-async function DocumentsLoader() {
-  return <DocumentsView {...await loadDocuments()} notice={<SubmissionsSlot />} />;
+async function DocumentsLoader({ searchParams }: Pick<PageProps<"/documents">, "searchParams">) {
+  return <DocumentsView {...await loadSubmissions(parseFilters(await searchParams))} />;
 }
