@@ -5,7 +5,7 @@
  * Phone: +31682057991
  */
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
@@ -18,6 +18,7 @@ import { D, Ic } from "../_ui/icons";
 import { explain } from "./errors";
 import { errorBox, h1, intro, type CheckT } from "./flow";
 import { compressPhoto } from "./image";
+import { GUIDE_ASPECT, markTipsSeen, PhotoTips, tipsSeen, VanGuideArt } from "./van-guide";
 
 const ICON: Record<PhotoKind, string> = {
   front: D.front,
@@ -30,12 +31,23 @@ const ICON: Record<PhotoKind, string> = {
 
 type Local = { url: string; at: Date };
 
+const noSubscribe = () => () => {};
+/** False on the server and while hydrating, true after: the camera and the tips need the browser. */
+const useMounted = () =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+
 /**
  * Step 2: the photos of the van today's rules ask (one to six). The app's own
  * camera opens on the first photo still missing; after "Use photo" it goes
  * straight on to the next one while the photo uploads behind it. When the
  * camera cannot start, the phone's camera takes them one by one. Once every
- * photo is in, `onAllTaken` moves the check on by itself.
+ * photo is in, `onAllTaken` moves the check on by itself. The first time on
+ * a phone, a short "how to take good photos" screen comes before the camera;
+ * the camera shows an outline of the van and a tip for each photo.
  */
 export function PhotosStep({
   check,
@@ -62,6 +74,10 @@ export function PhotosStep({
   const [shooting, setShooting] = useState<PhotoKind | null>(() => kinds.find((k) => !check.photos.includes(k)) ?? null);
   // The app's camera did not start and the driver chose the phone's: the buttons open that one.
   const [phoneOnly, setPhoneOnly] = useState(false);
+  // The tips screen: before the camera the first time on this phone, and from "Photo tips".
+  const mounted = useMounted();
+  const [tipsChoice, setTips] = useState<boolean | null>(null);
+  const tips = tipsChoice ?? (mounted && !tipsSeen());
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<PhotoKind | null>(null);
   const photosRef = useRef(check.photos);
@@ -148,12 +164,35 @@ export function PhotosStep({
 
   const next = missing.find((k) => !uploading[k] && !local[k]) ?? missing.find((k) => failed[k]);
 
+  if (tips) {
+    return (
+      <PhotoTips
+        kinds={kinds}
+        t={t}
+        onDone={() => {
+          markTipsSeen();
+          setTips(false);
+          // Back to the camera it came from, or on to the next photo still missing.
+          if (!shooting && next && !phoneOnly) setShooting(next);
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
         <div>
           <h1 style={h1}>{t.photosTitle}</h1>
           <p style={intro}>{kinds.length === 6 ? t.photosBody : t.photosBodySome(kinds.map((k) => t.kinds[k]).join(", "))}</p>
+          <button
+            type="button"
+            onClick={() => setTips(true)}
+            style={{ marginTop: 6, padding: 0, border: 0, background: "transparent", color: "var(--green)", font: `600 14px ${F.body}`, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <Ic d={D.sun} size={16} />
+            {t.photoTips.open}
+          </button>
         </div>
         <div style={{ textAlign: "right", flex: "none" }} aria-live="polite">
           <div style={{ font: `700 24px ${F.display}` }}>
@@ -266,13 +305,14 @@ export function PhotosStep({
         )}
       </div>
 
-      {shooting && (
+      {mounted && shooting && !tips && (
         <VanCamera
           kind={shooting}
           n={kinds.indexOf(shooting) + 1}
           of={kinds.length}
           t={t}
           onUse={(photo) => use(shooting, photo)}
+          onTips={() => setTips(true)}
           onPhoneCamera={() => {
             const k = shooting;
             setShooting(null);
@@ -298,6 +338,7 @@ function VanCamera({
   of,
   t,
   onUse,
+  onTips,
   onPhoneCamera,
   onClose,
 }: {
@@ -306,6 +347,7 @@ function VanCamera({
   of: number;
   t: CheckT;
   onUse: (photo: Blob) => void;
+  onTips: () => void;
   onPhoneCamera: () => void;
   onClose: () => void;
 }) {
@@ -420,7 +462,13 @@ function VanCamera({
           <h2 style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700, textAlign: "center", textShadow: "0 1px 6px rgba(0,0,0,.6)" }}>
             {t.shotOf(label, n, of)}
           </h2>
-          <span style={{ width: 44 }} aria-hidden="true" />
+          {shot ? (
+            <span style={{ width: 44 }} aria-hidden="true" />
+          ) : (
+            <button type="button" className="press drv-cam-round" aria-label={t.photoTips.open} onClick={onTips}>
+              <Ic d={D.sun} size={20} />
+            </button>
+          )}
         </header>
 
         <div className="drv-cam-mid" style={help ? { justifyContent: "flex-start", overflowY: "auto", paddingTop: 8, paddingBottom: 8 } : undefined}>
@@ -437,22 +485,48 @@ function VanCamera({
               fallback={{ label: tc.phoneCamera, onClick: onPhoneCamera }}
             />
           ) : (
-            <p
-              role="status"
-              style={{
-                margin: "auto 0 0",
-                maxWidth: 340,
-                padding: "8px 14px",
-                borderRadius: 14,
-                background: "rgba(0,0,0,.45)",
-                textAlign: "center",
-                fontSize: 14,
-                lineHeight: 1.45,
-                fontWeight: 600,
-              }}
-            >
-              {state === "starting" ? t.cameraStarting : shot ? t.checkShot : t.guides[kind]}
-            </p>
+            <>
+              {!shot && (
+                // The outline of the van for this photo; the area around it darkened.
+                <div
+                  style={{
+                    position: "relative",
+                    width: `min(100%, ${Math.round(GUIDE_ASPECT[kind] * 52)}dvh)`,
+                    maxWidth: 520,
+                    aspectRatio: String(GUIDE_ASPECT[kind]),
+                    marginTop: "auto",
+                    borderRadius: 18,
+                    boxShadow: state === "on" ? "0 0 0 100vmax rgba(0,0,0,.4)" : "none",
+                  }}
+                >
+                  {(["tl", "tr", "bl", "br"] as const).map((c) => (
+                    <span key={c} aria-hidden="true" className={`drv-cam-corner ${c}`} />
+                  ))}
+                  <VanGuideArt
+                    kind={kind}
+                    style={{ position: "absolute", inset: "6%", width: "88%", height: "88%", color: "#fff", opacity: state === "on" ? 0.75 : 0.9 }}
+                  />
+                </div>
+              )}
+              <div
+                role="status"
+                style={{
+                  position: "relative",
+                  margin: shot ? "auto 0 0" : "0",
+                  maxWidth: 360,
+                  padding: "8px 14px",
+                  borderRadius: 14,
+                  background: "rgba(0,0,0,.5)",
+                  textAlign: "center",
+                  lineHeight: 1.45,
+                }}
+              >
+                <div style={{ fontSize: 14, fontWeight: 700 }}>{state === "starting" ? t.cameraStarting : shot ? t.checkShot : t.guides[kind]}</div>
+                {state !== "starting" && (
+                  <div style={{ fontSize: 13, fontWeight: 500, opacity: 0.85, marginTop: 2 }}>{shot ? t.checkShotHow[kind] : t.tips[kind]}</div>
+                )}
+              </div>
+            </>
           )}
         </div>
 

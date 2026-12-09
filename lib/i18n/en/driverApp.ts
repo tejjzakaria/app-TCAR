@@ -407,6 +407,38 @@ const en = {
       interior: "The cargo space, doors open",
       dashboard: "The dashboard: the mileage must be readable",
     } as Record<string, string>,
+    /** Under the guide over the camera: how to take this photo. */
+    tips: {
+      front: "Stand 3–4 big steps in front of the van, in the middle. Fit it in the outline.",
+      back: "Stand 3–4 big steps behind the van, doors closed. Fit it in the outline.",
+      left: "Stand 5–6 big steps away, level with the middle. Both bumpers in view.",
+      right: "Stand 5–6 big steps away, level with the middle. Both bumpers in view.",
+      interior: "Open the back doors and stand behind the van. Floor and walls in view, cargo light on.",
+      dashboard: "Ignition on, from the driver's seat. Mileage sharp, no glare on the glass.",
+    } as Record<string, string>,
+    /** Under the photo just taken: what to check before "Use photo". */
+    checkShotHow: {
+      front: "The whole front fits and the number plate is readable.",
+      back: "The whole back fits and the number plate is readable.",
+      left: "Front and back bumper are both in the photo.",
+      right: "Front and back bumper are both in the photo.",
+      interior: "You can see the floor and both walls.",
+      dashboard: "You can read the mileage.",
+    } as Record<string, string>,
+    /** The "how to take good photos" screen: before the first photos on a phone, and from "Photo tips". */
+    photoTips: {
+      open: "Photo tips",
+      title: "Good van photos",
+      body: "The office uses these photos to see damage. The camera shows an outline for each photo: fit the van inside it.",
+      general: [
+        { title: "Good light", body: "Daylight or under a lamp. Don't shoot straight into the sun or headlights." },
+        { title: "Step back", body: "Walk back until the whole van fits inside the outline. Better too far than too close." },
+        { title: "Hold still", body: "Phone upright and steady, then tap once. Blurry? Wipe the lens and retake." },
+        { title: "Plate and mileage readable", body: "The number plate on the front and back, the mileage on the dashboard." },
+      ] as { title: string; body: string }[],
+      perPhoto: "The photos",
+      start: "Got it, take the photos",
+    },
     uploading: "Uploading…",
     /** "Take front photo" */
     takeNext: (kind: string) => `Take ${kind.toLowerCase()} photo`,
