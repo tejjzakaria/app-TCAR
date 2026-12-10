@@ -146,6 +146,7 @@ export function IncidentForm({
     <>
       <SheetHead id="team-sheet-title" title={t.title} busy={busy} backLabel={tAll.vans.back} closeLabel={tAll.sheet.close} onBack={onBack} onClose={onClose} />
       <form
+        className="drv-scroll"
         onSubmit={(e) => {
           e.preventDefault();
           void send();

@@ -23,7 +23,7 @@ export function ModeLinks() {
   if (!TAB_PAGES.test(path) || path.startsWith("/driver/me")) return null;
   const team = TEAM_PAGES.test(path);
   return (
-    <div className="drv-mode">
+    <div className="drv-mode" key={path}>
       <nav aria-label={t.mode.label} className="glass">
         <Link href="/driver/team" aria-current={team ? "page" : undefined} onClick={() => setWork(false)}>
           {tx((x) => x.mode.team)}

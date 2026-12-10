@@ -17,7 +17,7 @@ export function ProfileLink({ initials, photo }: { initials: string; photo: stri
   const path = usePathname();
   if (!TAB_PAGES.test(path) || path.startsWith("/driver/me")) return null;
   return (
-    <div className="drv-profile">
+    <div className="drv-profile" key={path}>
       <Link
         href="/driver/me"
         aria-label={t.tabs.profile}

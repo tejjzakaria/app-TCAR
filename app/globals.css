@@ -1575,8 +1575,8 @@ article[data-sel] {
   gap: 2px;
 }
 .drv .drv-mode a {
-  min-width: 92px;
-  padding: 0 14px;
+  min-width: 84px;
+  padding: 0 12px;
   border-radius: 99px;
   display: grid;
   place-items: center;
@@ -1655,9 +1655,34 @@ article[data-sel] {
 }
 
 /* Cards come in one after another. On the cards themselves, never on a
-   wrapper, so the frosted blur keeps seeing the cubes behind. */
-.drv-main > * {
+   wrapper, so the frosted blur keeps seeing the cubes behind. The top row
+   (Team / My work, the profile picture) comes in with them on every page
+   (keyed by path); only the tab bar stays put. */
+.drv-main > *,
+.drv-mode nav,
+.drv-profile a {
   animation: drv-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+
+/* The Board's hours and notifications buttons, on the top row just left of
+   the profile picture. Placed from the page header, which starts 60px below
+   that row (.drv:has(.drv-mode) .drv-main). */
+.drv-topacts {
+  position: absolute;
+  z-index: 5;
+  top: -58px;
+  right: 52px;
+  display: flex;
+  gap: 6px;
+}
+/* The smallest phones: a little tighter, so the row never touches. */
+@media (max-width: 370px) {
+  .drv .drv-mode a {
+    padding: 0 10px;
+  }
+  .drv-topacts {
+    gap: 4px;
+  }
 }
 .drv-main > :nth-child(2) {
   animation-delay: 0.04s;
@@ -1865,6 +1890,30 @@ article[data-sel] {
 }
 .drv-switch:disabled {
   opacity: 0.5;
+}
+
+/* iPhones give date and time fields a minimum width of their own, so two side
+   by side pushed past the edge of the card. Let them fit their column. */
+.drv input[type="time"],
+.drv input[type="date"],
+.drv input[type="month"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.drv input::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
+}
+
+/* A sheet, or a list inside it, that scrolls: its fields and buttons keep
+   their height and the content scrolls, instead of being squeezed to fit. */
+.drv-sheet > *,
+.drv-scroll > * {
+  flex-shrink: 0;
 }
 
 /* A bottom sheet (a <dialog>) in the driver app: document photos. */

@@ -56,7 +56,16 @@ async function TeamBoard({ searchParams }: Pick<PageProps<"/driver/team">, "sear
 
   return (
     <main className="drv-main">
-      <header>
+      <header style={{ position: "relative" }}>
+        {/* Hours and notifications sit on the top row, left of the profile picture (.drv-topacts in globals.css). */}
+        <div className="drv-topacts">
+          <Link href="/driver/team/hours" aria-label={tb.hours} className="glass press" style={headBtn}>
+            <Ic d={D.clock} size={19} />
+          </Link>
+          <Link href="/driver/team/alerts" aria-label={t.alerts.pageTitle} className="glass press" style={headBtn}>
+            <Ic d={D.bell} size={19} />
+          </Link>
+        </div>
         <div aria-label={`${t.role} · ${role.depots.map(depotName).join(", ")}`} style={{ ...smallKicker, display: "flex", alignItems: "center", gap: 8, overflow: "hidden", whiteSpace: "nowrap" }}>
           <span aria-hidden="true">{`${t.role.toUpperCase()} ·`}</span>
           {role.depots.map((d) => (
@@ -65,17 +74,7 @@ async function TeamBoard({ searchParams }: Pick<PageProps<"/driver/team">, "sear
             </span>
           ))}
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <h1 style={pageTitle}>{tb.pageTitle}</h1>
-          <div style={{ display: "flex", gap: 8, flex: "none" }}>
-            <Link href="/driver/team/hours" aria-label={tb.hours} className="glass press" style={headBtn}>
-              <Ic d={D.clock} size={20} />
-            </Link>
-            <Link href="/driver/team/alerts" aria-label={t.alerts.pageTitle} className="glass press" style={headBtn}>
-              <Ic d={D.bell} size={20} />
-            </Link>
-          </div>
-        </div>
+        <h1 style={pageTitle}>{tb.pageTitle}</h1>
       </header>
 
       <nav className="glass" aria-label={label} style={{ borderRadius: 20, padding: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -101,7 +100,7 @@ async function TeamBoard({ searchParams }: Pick<PageProps<"/driver/team">, "sear
   );
 }
 
-const headBtn: CSSProperties = { width: 44, height: 44, borderRadius: 14, display: "grid", placeItems: "center", color: "var(--text)", flex: "none" };
+const headBtn: CSSProperties = { width: 40, height: 40, borderRadius: 99, display: "grid", placeItems: "center", color: "var(--text)", flex: "none" };
 
 function WeekLink({ href, label, d }: { href: string | null; label: string; d: string }) {
   const look: CSSProperties = {

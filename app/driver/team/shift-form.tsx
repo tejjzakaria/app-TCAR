@@ -154,6 +154,7 @@ export function ShiftForm({
         onClose={onClose}
       />
       <form
+        className="drv-scroll"
         onSubmit={(e) => {
           e.preventDefault();
           void save();

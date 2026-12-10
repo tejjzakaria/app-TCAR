@@ -153,7 +153,7 @@ export function ShiftSheet({
                   <span style={{ fontSize: 13, color: "var(--muted)" }}>{when}</span>
                 </div>
 
-                <div style={{ overflowY: "auto", maxHeight: "62dvh", display: "flex", flexDirection: "column", gap: 12, margin: "0 -4px", padding: "0 4px" }}>
+                <div className="drv-scroll" style={{ overflowY: "auto", maxHeight: "62dvh", display: "flex", flexDirection: "column", gap: 12, margin: "0 -4px", padding: "0 4px" }}>
                   <div style={{ borderRadius: 18, background: "var(--field)", padding: "0 4px" }}>
                     <Row label={t.van} last={false}>
                       {s.vehicle ? <span style={{ font: `600 14px ${F.mono}` }}>{showPlate(s.vehicle)}</span> : <span style={{ color: "var(--warn)" }}>{tb.noVan}</span>}
@@ -429,7 +429,7 @@ function VanList({ vans, query, current, onPick }: { vans: TeamVan[] | null; que
 
   const plannedLine = (v: TeamVan) => (v.planned ? tv.planned(v.planned.driver, v.planned.route) : null);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, overflowY: "auto", maxHeight: "52dvh", margin: "0 -4px", padding: "0 4px" }}>
+    <div className="drv-scroll" style={{ display: "flex", flexDirection: "column", gap: 8, overflowY: "auto", maxHeight: "52dvh", margin: "0 -4px", padding: "0 4px" }}>
       {group(null, now, false, () => null, tv.current)}
       {group(tv.free, free, true, () => null)}
       {group(tv.swap, swap, true, plannedLine)}
