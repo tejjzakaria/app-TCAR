@@ -10,6 +10,7 @@ import { useState, type ReactNode } from "react";
 import { capFirst } from "@/lib/dates";
 import {
   checkPhotoUrl,
+  editLock,
   noShowAction,
   parseVans,
   shiftErrorKey,
@@ -82,6 +83,7 @@ export function ShiftSheet({
   const [error, setError] = useState<string | null>(null);
 
   const lock = vanLock(s, today);
+  const edit = editLock(s, today);
   const noShow = noShowAction(s, today);
   const phone = e164(s.phone);
   const look = STATE_LOOK[state];
@@ -232,16 +234,20 @@ export function ShiftSheet({
                       <Ic d={D.van} size={19} />
                       {t.changeVan}
                     </button>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-                      <button type="button" className="drv-btn2 press" onClick={() => go({ kind: "edit" })}>
-                        <Ic d={D.edit} size={17} />
-                        {t.edit}
-                      </button>
-                      <button type="button" className="drv-btn2 press" onClick={() => go({ kind: "cancel" })} style={{ color: "var(--crit)" }}>
-                        <Ic d={D.close} size={17} />
-                        {t.cancel}
-                      </button>
-                    </div>
+                    {edit ? (
+                      <p style={{ ...muted, fontSize: 13, padding: "0 4px" }}>{t.locks[edit]}</p>
+                    ) : (
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+                        <button type="button" className="drv-btn2 press" onClick={() => go({ kind: "edit" })}>
+                          <Ic d={D.edit} size={17} />
+                          {t.edit}
+                        </button>
+                        <button type="button" className="drv-btn2 press" onClick={() => go({ kind: "cancel" })} style={{ color: "var(--crit)" }}>
+                          <Ic d={D.close} size={17} />
+                          {t.cancel}
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
                 {noShow && (
@@ -249,12 +255,10 @@ export function ShiftSheet({
                     {noShow === "mark" ? t.noShow : t.undoNoShow}
                   </button>
                 )}
-                {!s.mine && (
-                  <button type="button" className="drv-btn2 press" onClick={() => go({ kind: "report" })}>
-                    <Ic d={D.warn} size={17} />
-                    {t.report}
-                  </button>
-                )}
+                <button type="button" className="drv-btn2 press" onClick={() => go({ kind: "report" })}>
+                  <Ic d={D.warn} size={17} />
+                  {t.report}
+                </button>
               </>
             )}
 

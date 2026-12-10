@@ -392,19 +392,10 @@ const nl: typeof en = {
   teamDecisions: {
     /** "Beslist door voormannen · 3" */
     title: (n: number) => `Beslist door voormannen · ${n}`,
-    hint: "Verlof en ruilen die een voorman in de chauffeursapp besliste, de laatste 14 dagen. Heropen er een om hem terug te draaien en zelf te beslissen.",
+    hint: "Verlof en ruilen die een voorman in de chauffeursapp besliste, de laatste 14 dagen. Hun beslissingen zijn definitief.",
     approved: "Goedgekeurd",
     rejected: "Afgewezen",
     by: (who: string, when: string) => `${who} · ${when}`,
-    reopen: "Heropenen",
-    reopenAsk: "Heropenen? Een goedkeuring wordt teruggedraaid en de aanvraag wacht weer op een beslissing.",
-    confirm: "Heropenen",
-    cancel: "Annuleren",
-    reopened: "Heropend. Hij wacht weer op een beslissing.",
-    gone: "Dit is al heropend of veranderd. Vernieuwen.",
-    busy: "De dienst kan niet terug: de chauffeur heeft die dag een andere dienst, of de dienst is veranderd.",
-    denied: "Je hebt geen rechten om dit te heropenen.",
-    failed: "Heropenen lukte niet. Vernieuw en probeer het opnieuw.",
   },
   confirm: {
     button: "Uren bevestigen",

@@ -15,7 +15,7 @@ import { getFormat, getT } from "@/lib/i18n/server";
 import { loadTeamWeek, requireVoorman } from "@/lib/supabase/driver-team";
 import { D, Ic } from "../_ui/icons";
 import { DriverSkeleton } from "../_ui/skeleton";
-import { card, muted, pageTitle, smallKicker } from "../_ui/styles";
+import { pageTitle, smallKicker } from "../_ui/styles";
 import { Board } from "./board";
 import { DepotTag } from "./depot-tag";
 
@@ -28,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT("team")).board.pageTitle };
 }
 
-/** The Board: a team leader's depots, one published week at a time, today first. */
+/** The Board: a team leader's depots, one week at a time (published or not yet), today first. */
 export default function TeamBoardPage({ searchParams }: PageProps<"/driver/team">) {
   return (
     <Suspense fallback={<DriverSkeleton cards={[56, 60, 64, 72, 300]} />}>
@@ -67,9 +67,14 @@ async function TeamBoard({ searchParams }: Pick<PageProps<"/driver/team">, "sear
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <h1 style={pageTitle}>{tb.pageTitle}</h1>
-          <Link href="/driver/team/alerts" aria-label={t.alerts.pageTitle} className="glass press" style={{ width: 44, height: 44, borderRadius: 14, display: "grid", placeItems: "center", color: "var(--text)", flex: "none" }}>
-            <Ic d={D.bell} size={20} />
-          </Link>
+          <div style={{ display: "flex", gap: 8, flex: "none" }}>
+            <Link href="/driver/team/hours" aria-label={tb.hours} className="glass press" style={headBtn}>
+              <Ic d={D.clock} size={20} />
+            </Link>
+            <Link href="/driver/team/alerts" aria-label={t.alerts.pageTitle} className="glass press" style={headBtn}>
+              <Ic d={D.bell} size={20} />
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -85,17 +90,18 @@ async function TeamBoard({ searchParams }: Pick<PageProps<"/driver/team">, "sear
         <WeekLink href={offset < AHEAD ? href(offset + 1) : null} label={tb.next} d={D.right} />
       </nav>
 
-      {!week.published ? (
-        <section className="glass" style={card}>
-          <p style={muted}>{tb.notPublished}</p>
-        </section>
-      ) : (
-        // Keyed by week, so another week starts on its own day.
-        <Board key={monday} week={week} depots={role.depots} startDay={startDay} me={me.id} />
+      {!week.published && (
+        <p role="note" style={{ margin: 0, padding: "10px 14px", borderRadius: 16, background: "var(--warn-bg)", color: "var(--warn)", fontSize: 14, fontWeight: 600, lineHeight: 1.45 }}>
+          {tb.draft}
+        </p>
       )}
+      {/* Keyed by week, so another week starts on its own day. */}
+      <Board key={monday} week={week} depots={role.depots} startDay={startDay} me={me.id} />
     </main>
   );
 }
+
+const headBtn: CSSProperties = { width: 44, height: 44, borderRadius: 14, display: "grid", placeItems: "center", color: "var(--text)", flex: "none" };
 
 function WeekLink({ href, label, d }: { href: string | null; label: string; d: string }) {
   const look: CSSProperties = {

@@ -120,21 +120,28 @@ export function shiftState(s: TeamShift, today: string, now: string): ShiftState
 }
 
 /**
- * Why the voorman cannot change this shift (van, driver, times) or cancel it,
- * or null when they can. The database checks the same (voorman_set_van,
- * voorman_shift_save, voorman_shift_cancel).
+ * Why the voorman cannot change this shift's van, or null when they can. A
+ * van can still change after the driver clocked in. The database checks the
+ * same (voorman_set_van).
  */
-export function vanLock(s: TeamShift, today: string): "mine" | "settled" | "past" | "clocked" | null {
-  if (s.mine) return "mine";
+export function vanLock(s: TeamShift, today: string): "settled" | "past" | null {
   if (s.status !== "planned") return "settled";
   if (s.day < today) return "past";
-  if (s.clock) return "clocked";
   return null;
+}
+
+/**
+ * Why the voorman cannot change this shift's driver or times, or remove it,
+ * or null when they can: once the driver clocked in, the clock is their
+ * hours (voorman_shift_save, voorman_shift_cancel).
+ */
+export function editLock(s: TeamShift, today: string): "settled" | "past" | "clocked" | null {
+  return vanLock(s, today) ?? (s.clock ? "clocked" : null);
 }
 
 /** Whether a no-show can be marked (on) or undone (off) for this shift today. */
 export function noShowAction(s: TeamShift, today: string): "mark" | "undo" | null {
-  if (s.mine || s.day > today) return null;
+  if (s.day > today) return null;
   if (s.status === "no_show") return "undo";
   if (s.status === "planned" && !s.clock) return "mark";
   return null;
@@ -591,3 +598,85 @@ export const absenceShare = (t: KpiCounts) => (t.shifts + t.sick ? (t.sick + t.n
 /** How an on-time share looks: fine from 90 %, a warning from 75 %, bad below. */
 export const onTimeTone = (share: number | null): "ok" | "warn" | "crit" | "none" =>
   share === null ? "none" : share >= 0.9 ? "ok" : share >= 0.75 ? "warn" : "crit";
+
+// ── Hours ───────────────────────────────────────────────────────────────
+
+/** One shift on the Hours page: planned, clocked and (once approved) worked times, all "HH:MM". */
+export type HoursShift = {
+  id: string;
+  depotId: string;
+  driver: string;
+  mine: boolean;
+  route: string | null;
+  vehicle: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  status: "planned" | "confirmed" | "no_show";
+  clock: { in: string; out: string | null; breakMinutes: number | null; auto: boolean } | null;
+  worked: { startsAt: string; endsAt: string; breakMinutes: number; hours: number; approved: boolean; approvedBy: string | null } | null;
+};
+
+export type TeamHours = { day: string; today: string; shifts: HoursShift[] };
+
+type RawHoursShift = {
+  id: string;
+  depot_id: string;
+  driver: string;
+  mine: boolean;
+  route: string | null;
+  vehicle: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  status: HoursShift["status"];
+  clock: { in: string; out: string | null; break: number | null; auto: boolean | null } | null;
+  worked: { starts_at: string; ends_at: string; break: number; hours: number | string; approved: boolean; approved_by: string | null } | null;
+};
+
+export function parseHours(r: { day: string; today: string; shifts: RawHoursShift[] | null }): TeamHours {
+  return {
+    day: r.day,
+    today: r.today,
+    shifts: (r.shifts ?? []).map((s) => ({
+      id: s.id,
+      depotId: s.depot_id,
+      driver: s.driver,
+      mine: s.mine,
+      route: s.route,
+      vehicle: s.vehicle,
+      startsAt: s.starts_at,
+      endsAt: s.ends_at,
+      status: s.status,
+      clock: s.clock ? { in: s.clock.in, out: s.clock.out, breakMinutes: s.clock.break, auto: !!s.clock.auto } : null,
+      worked: s.worked
+        ? {
+            startsAt: s.worked.starts_at,
+            endsAt: s.worked.ends_at,
+            breakMinutes: s.worked.break,
+            hours: Number(s.worked.hours) || 0,
+            approved: s.worked.approved,
+            approvedBy: s.worked.approved_by,
+          }
+        : null,
+    })),
+  };
+}
+
+/** Where a shift stands on the Hours page. */
+export function hoursState(s: HoursShift): "approved" | "noShow" | "working" | "open" {
+  if (s.worked?.approved) return "approved";
+  if (s.status === "no_show") return "noShow";
+  if (s.clock && !s.clock.out) return "working";
+  return "open";
+}
+
+/** The error key for a failed voorman_hours_save. */
+export function hoursErrorKey(message: string): "approved" | "working" | "clocked" | "times" | "old" | "future" | "gone" | "generic" {
+  if (/already approved/i.test(message)) return "approved";
+  if (/still clocked in/i.test(message)) return "working";
+  if (/already clocked in/i.test(message)) return "clocked";
+  if (/times and the break/i.test(message)) return "times";
+  if (/too long ago/i.test(message)) return "old";
+  if (/not come yet/i.test(message)) return "future";
+  if (/not found/i.test(message)) return "gone";
+  return "generic";
+}

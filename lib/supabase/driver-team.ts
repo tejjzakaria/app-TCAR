@@ -7,7 +7,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { parseDepotVans, parseIncidents, parseKpis, parseRequests, parseTeam, parseTeamWeek, TEAM_ALERTS, type RawTeam, type RawTeamWeek, type TeamAlert, type TeamRole } from "@/lib/driver-team";
+import { parseDepotVans, parseHours, parseIncidents, parseKpis, parseRequests, parseTeam, parseTeamWeek, TEAM_ALERTS, type RawTeam, type RawTeamWeek, type TeamAlert, type TeamRole } from "@/lib/driver-team";
 import { getDriver, requireDriver } from "./driver";
 
 /**
@@ -94,4 +94,12 @@ export async function loadTeamKpis(weeks: number) {
   const { data, error } = await supabase.rpc("voorman_kpis", { weeks });
   if (error || !data) return null;
   return parseKpis(data as Parameters<typeof parseKpis>[0]);
+}
+
+/** A past day's shifts at the voorman's depots with their clock and hours; null before migration 20261209220000. */
+export async function loadTeamHours(day: string) {
+  const { supabase } = await requireVoorman();
+  const { data, error } = await supabase.rpc("voorman_hours", { day });
+  if (error || !data) return null;
+  return parseHours(data as Parameters<typeof parseHours>[0]);
 }

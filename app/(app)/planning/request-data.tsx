@@ -134,18 +134,13 @@ export async function loadDriverRequests(opts: { leaveOnly?: boolean } = {}): Pr
 
 /**
  * Leave and swaps a team leader (voorman) decided in the driver app in the
- * last 14 days, which the office can reopen. Empty before migration
- * 20261209080000 (no decided_by_voorman column).
+ * last 14 days, for the record (their decisions are final). Empty before
+ * migration 20261209080000 (no decided_by_voorman column).
  */
-export async function loadTeamDecisions(opts: { leaveOnly?: boolean } = {}): Promise<{ items: TeamDecision[]; canLeave: boolean; canSwap: boolean }> {
-  const [plan1, plan2, leave1, leave2] = await Promise.all([
-    requireAccess("planning", 1),
-    requireAccess("planning", 2),
-    requireAccess("leave", 1),
-    requireAccess("leave", 2),
-  ]);
+export async function loadTeamDecisions(opts: { leaveOnly?: boolean } = {}): Promise<{ items: TeamDecision[] }> {
+  const [plan1, leave1] = await Promise.all([requireAccess("planning", 1), requireAccess("leave", 1)]);
   const { supabase } = plan1;
-  if (!plan1.allowed && !leave1.allowed) return { items: [], canLeave: false, canSwap: false };
+  if (!plan1.allowed && !leave1.allowed) return { items: [] };
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
   const [leaveRes, swapRes] = await Promise.all([
     supabase
@@ -215,7 +210,7 @@ export async function loadTeamDecisions(opts: { leaveOnly?: boolean } = {}): Pro
       note: r.decision_note,
     })),
   ].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt));
-  return { items, canLeave: plan2.allowed || leave2.allowed, canSwap: plan2.allowed };
+  return { items };
 }
 
 async function DriverRequestsLoader({ leaveOnly }: { leaveOnly?: boolean }) {

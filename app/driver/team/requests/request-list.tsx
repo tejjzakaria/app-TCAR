@@ -22,7 +22,7 @@ type Target = { kind: "leave"; item: TeamLeave } | { kind: "swap"; item: TeamSwa
 /**
  * The requests to decide, leave first. Approve or reject opens a short
  * confirm with an optional note for the driver; the decision is final (the
- * office can reopen it) and the driver gets a message.
+ * office does not check or reopen it) and the driver gets a message.
  */
 export function RequestList({ requests, depots }: { requests: TeamRequests; depots: TeamDepot[] }) {
   const t = useT("team").requests;
@@ -38,7 +38,7 @@ export function RequestList({ requests, depots }: { requests: TeamRequests; depo
         </section>
       ) : (
         <>
-          <p style={{ ...muted, fontSize: 13, margin: "0 6px" }}>{t.officeCanUndo}</p>
+          <p style={{ ...muted, fontSize: 13, margin: "0 6px" }}>{t.final}</p>
           {requests.leave.length > 0 && (
             <Group title={t.leave}>
               {requests.leave.map((l) => (

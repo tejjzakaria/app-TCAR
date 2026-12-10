@@ -44,27 +44,3 @@ export async function decideSwap(id: string, approve: boolean, note?: string): P
   revalidatePath("/planning");
   return { ok: true };
 }
-
-/**
- * Reopens leave a team leader decided in the driver app: an approval's
- * effects are undone and it waits for a decision again (Planning or Leave, edit).
- */
-export async function reopenLeave(id: string): Promise<Result> {
-  if (typeof id !== "string" || !UUID.test(id)) return { ok: false, reason: "failed" };
-  const { supabase } = await requireUser();
-  const { error } = await supabase.rpc("leave_reopen", { request: id });
-  if (error) return { ok: false, reason: reason(error.code) };
-  revalidatePath("/planning");
-  revalidatePath("/leave");
-  return { ok: true };
-}
-
-/** Reopens a swap a team leader decided: an approved one moves the shift back to the driver who offered it. */
-export async function reopenSwap(id: string): Promise<Result> {
-  if (typeof id !== "string" || !UUID.test(id)) return { ok: false, reason: "failed" };
-  const { supabase } = await requireUser();
-  const { error } = await supabase.rpc("swap_reopen", { swap: id });
-  if (error) return { ok: false, reason: reason(error.code) };
-  revalidatePath("/planning");
-  return { ok: true };
-}
