@@ -20,8 +20,7 @@ import { toast } from "@/lib/toast";
 import { addShift, publishWeek, updateShift, type TextKind } from "./actions";
 import { Board } from "./Board";
 import { ConfirmHoursDialog } from "./ConfirmHoursDialog";
-import { CopyDayDialog } from "./CopyDay";
-import { CopyWeeksDialog } from "./CopyWeeks";
+import { CopyDialog, type CopyTab } from "./Copy";
 import { DayDialog } from "./DayDialog";
 import { DriverWeekDialog } from "./DriverWeekDialog";
 import { ALL_DEPOTS, DEPOT_COOKIE, dayKey, dayMap, defaultsFor, freeVanFor, inputOf, run, vanOn } from "./plan";
@@ -36,8 +35,7 @@ type Open =
   | { kind: "day"; depotId: string; day: string }
   | { kind: "standard" }
   | { kind: "driver"; driverId: string }
-  | { kind: "copy" }
-  | { kind: "copyWeeks" }
+  | { kind: "copy"; tab?: CopyTab; from?: string; depotId?: string }
   | { kind: "publish" }
   | { kind: "text"; textKind: TextKind }
   | { kind: "confirm" }
@@ -334,14 +332,9 @@ function PlanningBoard({
             {t.standardWeek}
           </button>
           {canEdit && (
-            <>
-              <button type="button" className="btn2" onClick={() => setOpen({ kind: "copy" })} style={toolBtn}>
-                {t.copyDay}
-              </button>
-              <button type="button" className="btn2" onClick={() => setOpen({ kind: "copyWeeks" })} style={toolBtn}>
-                {t.copyWeeksButton}
-              </button>
-            </>
+            <button type="button" className="btn2" onClick={() => setOpen({ kind: "copy" })} style={toolBtn}>
+              {t.copyButton}
+            </button>
           )}
           {data.canConfirm && week.monday <= week.today && (
             <button
@@ -439,9 +432,8 @@ function PlanningBoard({
         <DayDialog
           depot={depotMap.get(open.depotId)!}
           day={days.get(dayKey(open.depotId, open.day))!}
-          week={week}
-          boardDepotIds={depot === ALL_DEPOTS ? all.depots.map((d) => d.id) : [open.depotId]}
           canEdit={canEdit}
+          onCopy={() => setOpen({ kind: "copy", tab: "day", from: open.day, depotId: open.depotId })}
           onClose={() => setOpen(null)}
           onDone={done}
         />
@@ -459,21 +451,11 @@ function PlanningBoard({
         <ConfirmHoursDialog data={data} look={look} days={days} initialDay={null} onClose={() => setOpen(null)} />
       )}
       {open?.kind === "copy" && (
-        <CopyDayDialog
+        <CopyDialog
           week={week}
           depots={all.depots}
-          depotId={depot === ALL_DEPOTS ? null : depot}
-          days={data.days}
-          shifts={data.shifts}
-          onClose={() => setOpen(null)}
-          onDone={done}
-        />
-      )}
-      {open?.kind === "copyWeeks" && (
-        <CopyWeeksDialog
-          week={week}
-          depots={all.depots}
-          depotId={depot === ALL_DEPOTS ? null : depot}
+          boardDepotId={depot === ALL_DEPOTS ? null : depot}
+          initial={{ tab: open.tab, from: open.from, depotId: open.depotId }}
           onClose={() => setOpen(null)}
           onDone={done}
         />

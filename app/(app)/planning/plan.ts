@@ -17,6 +17,8 @@ export const ALL_DEPOTS = "all";
 /** Copy weeks: the most weeks one block holds, and the most weeks one copy goes to. */
 export const MAX_COPY_BLOCK = 4;
 export const MAX_COPY_WEEKS = 12;
+/** Copy a day: the most days one copy goes to (about six months of every day). */
+export const MAX_COPY_DAYS = 186;
 
 export function dayMap(days: PlanDay[]) {
   return new Map(days.map((d) => [dayKey(d.depotId, d.day), d]));
