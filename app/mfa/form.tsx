@@ -6,11 +6,12 @@
  */
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { F } from "@/lib/fonts";
 import { createClient } from "@/lib/supabase/client";
 import { logEvent } from "@/lib/activity";
 import { useT } from "@/lib/i18n/client";
+import { CODE_LENGTH, CodeInput } from "./code-input";
 
 /** The server ended this session (signed out elsewhere, or revoked by someone with full access). */
 function sessionGone(error: { name?: string; code?: string; status?: number } | null | undefined) {
@@ -82,6 +83,10 @@ export function TwoStep() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped on every wrong code, to shake the boxes.
+  const [wrongTries, setWrongTries] = useState(0);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const codeId = useId();
   const [copied, setCopied] = useState(false);
   // Asking for a reset of the authenticator: the panel, then the request.
   const [lost, setLost] = useState<"closed" | "open" | "asking" | "asked">("closed");
@@ -168,11 +173,13 @@ export function TwoStep() {
     void check();
   }, [check]);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (step.kind !== "enroll" && step.kind !== "verify") return;
-    const digits = code.replace(/\D/g, "");
-    if (digits.length !== 6) return setError(t.errCode);
+  const verify = async (value: string) => {
+    if (busy || (step.kind !== "enroll" && step.kind !== "verify")) return;
+    const digits = value.replace(/\D/g, "");
+    if (digits.length !== CODE_LENGTH) {
+      codeRef.current?.focus();
+      return setError(t.errCode);
+    }
     setBusy(true);
     setError(null);
     const sb = createClient();
@@ -183,6 +190,9 @@ export function TwoStep() {
         void logEvent(sb, "mfa_failed", null, { during: step.kind === "enroll" ? "setup" : "sign-in" });
       setBusy(false);
       setCode("");
+      setWrongTries((n) => n + 1);
+      // Back to the first box, ready for the next code.
+      requestAnimationFrame(() => codeRef.current?.focus());
       const wrongCode = error.code === "mfa_verification_failed" || /invalid|expired|code/i.test(error.message);
       setError(
         !wrongCode
@@ -198,6 +208,11 @@ export function TwoStep() {
     await logEvent(sb, "signed_in");
     router.replace("/dashboard");
     router.refresh();
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void verify(code);
   };
 
   // Throws away the setup on screen and shows a new QR code.
@@ -244,7 +259,7 @@ export function TwoStep() {
   const enroll = step.kind === "enroll";
 
   return (
-    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "var(--bg)", color: "var(--text)" }}>
+    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "clamp(16px, 4vw, 24px)", background: "var(--bg)", color: "var(--text)" }}>
       <div style={card}>
         <div style={{ font: `500 11px ${F.mono}`, letterSpacing: ".16em", color: "var(--muted)" }}>{t.eyebrow}</div>
 
@@ -317,30 +332,28 @@ export function TwoStep() {
                 {t.verifyLead}
               </p>
             )}
-            <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>
-              {t.codeLabel}
-              <input
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <label htmlFor={codeId} style={{ fontSize: 13, fontWeight: 600 }}>
+                {t.codeLabel}
+              </label>
+              <CodeInput
+                ref={codeRef}
+                id={codeId}
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, "").slice(0, 7))}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-                placeholder={t.codePlaceholder}
-                aria-invalid={error ? true : undefined}
-                style={{
-                  height: 54,
-                  padding: "0 16px",
-                  borderRadius: 14,
-                  border: "1px solid var(--line)",
-                  background: "var(--field)",
-                  color: "var(--text)",
-                  font: `600 20px ${F.mono}`,
-                  letterSpacing: ".3em",
+                onChange={(digits) => {
+                  setCode(digits);
+                  if (error) setError(null);
                 }}
+                onComplete={(digits) => void verify(digits)}
+                invalid={!!error}
+                shake={wrongTries}
+                busy={busy}
+                autoFocus
+                describedBy={error ? `${codeId}-error` : undefined}
               />
-            </label>
+            </div>
             {error && (
-              <div role="alert" style={{ fontSize: 14, color: "var(--err)", fontWeight: 500 }}>
+              <div id={`${codeId}-error`} role="alert" style={{ fontSize: 14, color: "var(--err)", fontWeight: 500 }}>
                 {error}
               </div>
             )}
@@ -430,7 +443,7 @@ const card: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 16,
-  padding: 32,
+  padding: "clamp(22px, 6vw, 32px)",
   borderRadius: 28,
   background: "var(--glass)",
   border: "1px solid var(--glass-line)",

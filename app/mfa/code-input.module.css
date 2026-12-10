@@ -1,0 +1,169 @@
+/**
+ * Developer: Zakaria Tejjani
+ * Email: zakaria.tejjani@gmail.com
+ * Phone: +31682057991
+ */
+
+/* Six digit boxes with one real input laid over them: typing, pasting,
+   backspace and the phone's "fill in code" all go through that one input. */
+.wrap {
+  position: relative;
+  width: 100%;
+}
+
+.boxes {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2.6vw, 12px);
+}
+
+.group {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  gap: clamp(6px, 1.8vw, 10px);
+}
+
+.dash {
+  flex: none;
+  width: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.box {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: clamp(52px, 15vw, 62px);
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--field);
+  color: var(--text);
+  font-size: clamp(22px, 6.4vw, 28px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.filled {
+  border-color: var(--text2);
+  background: var(--sel);
+}
+
+.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--ring);
+}
+
+/* A blinking caret in the box the next digit goes into. */
+.active:not(.filled)::after {
+  content: "";
+  width: 2px;
+  height: 42%;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: otp-caret 1.1s step-end infinite;
+}
+
+.digit {
+  animation: otp-pop 0.16s ease-out;
+}
+
+.error .box {
+  border-color: var(--err);
+}
+.error .active {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--err) 22%, transparent);
+}
+.error .active::after {
+  background: var(--err);
+}
+.shake {
+  animation: otp-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.busy .box {
+  opacity: 0.6;
+}
+
+/* The real input: invisible, but covering the boxes so a tap anywhere focuses it. */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px; /* 16px or more: iOS does not zoom in on focus */
+  letter-spacing: -0.5em;
+  text-indent: -9999px;
+  cursor: text;
+  -webkit-tap-highlight-color: transparent;
+}
+.input::selection {
+  background: transparent;
+}
+/* The global autofill rule paints a solid background, which would hide the boxes. */
+.wrap .input:-webkit-autofill,
+.wrap .input:-webkit-autofill:hover,
+.wrap .input:-webkit-autofill:focus {
+  -webkit-text-fill-color: transparent !important;
+  -webkit-box-shadow: none !important;
+  box-shadow: none !important;
+}
+.input:read-only {
+  cursor: wait;
+}
+
+@keyframes otp-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes otp-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes otp-shake {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(3px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-6px);
+  }
+  40%,
+  60% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shake,
+  .digit,
+  .active:not(.filled)::after {
+    animation: none;
+  }
+}

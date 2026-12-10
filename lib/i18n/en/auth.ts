@@ -25,7 +25,6 @@ const en = {
     copied: "Copied",
     verifyLead: "Open your authenticator app and enter the 6-digit code for Team Cargo.",
     codeLabel: "6-digit code",
-    codePlaceholder: "123 456",
     checking: "Checking…",
     turnOn: "Turn on two-step sign-in",
     continue: "Continue",

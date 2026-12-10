@@ -27,7 +27,6 @@ const nl: typeof en = {
     copied: "Gekopieerd",
     verifyLead: "Open je authenticator-app en voer de 6-cijferige code voor Team Cargo in.",
     codeLabel: "6-cijferige code",
-    codePlaceholder: "123 456",
     checking: "Controleren…",
     turnOn: "Tweestapsverificatie aanzetten",
     continue: "Doorgaan",
