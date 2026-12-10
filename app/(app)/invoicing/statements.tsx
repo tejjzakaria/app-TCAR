@@ -129,6 +129,8 @@ export type StatementDetail = {
       unnamed: { code: string; date: string }[];
       missing: { code: string; dates: string[] }[];
     } | null;
+    /** FedEx: what the calendar month still lacks (package export days, weekdays with no data at all). */
+    fedexMonth: { exportRoutes: string[]; exportCovers: string | null; exportGaps: string[]; noData: string[] } | null;
   } | null;
   /** The partner's daily report uploaded with the statement. */
   dailyFile: { path: string; name: string } | null;
@@ -1955,7 +1957,12 @@ function MatchReview({
     byDates.set(k, [...(byDates.get(k) ?? []), m.code]);
   }
   const fxMissing = [...byDates].map(([dates, codes]) => `${codes.join(", ")} (${dates})`);
+  const fm = s.review?.fedexMonth ?? null;
+  const fmGaps = fm && fm.exportGaps.length ? fm : null;
+  const fmNoData = fm?.noData ?? [];
   if (
+    !fmGaps &&
+    !fmNoData.length &&
     !toCheck.length &&
     !fallback.length &&
     !noDriver.length &&
@@ -2074,6 +2081,18 @@ function MatchReview({
         <div style={item}>
           <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: "var(--muted)", flex: "none" }} />
           <span>{t.fedexMissing(fxMissing.join("; "))}</span>
+        </div>
+      )}
+      {fmGaps && (
+        <div style={item}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: "var(--warn)", flex: "none" }} />
+          <span>{t.fedexExportGap(fmGaps.exportRoutes.join(", "), fmGaps.exportCovers ?? "—", fmGaps.exportGaps)}</span>
+        </div>
+      )}
+      {fmNoData.length > 0 && (
+        <div style={item}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: "var(--warn)", flex: "none" }} />
+          <span>{t.fedexNoData(fmNoData.join(", "))}</span>
         </div>
       )}
       {noDriver.length > 0 && (

@@ -41,8 +41,7 @@ const nl: typeof en = {
       `Het tabblad Pivot Merge in "${name}" heeft geen kolommen Stop Date, Route en Naam om chauffeurs uit te lezen.`,
     twoWorkbooks: "Voeg maar één FedEx-werkmap met een tabblad Pivot Merge toe.",
     workbookOnly: "De werkmap zegt alleen wie er reed. Voeg de pakketexport en de Stop Activity Reports erbij toe.",
-    twoExports: "Voeg maar één pakketexport van FedEx toe. Stop Activity Reports mogen er zoveel zijn als je wilt.",
-    noStopsInPeriod: "De Stop Activity Reports hebben geen dagen binnen de periode van de pakketexport.",
+    noStopsInPeriod: "Deze bestanden hebben op geen enkele dag stops.",
   },
 
   partner: "Partner",
@@ -87,7 +86,7 @@ const nl: typeof en = {
     readerHelp: {
       dpd: "Voeg de pdf-factuur toe en het Excel-dagrapport dat DPD erbij stuurt. Chauffeurs worden gekoppeld via de kolommen Tour en Driver, en gedeelde routes worden verdeeld naar het werk dat elke chauffeur deed. Je kunt alles achteraf aanpassen.",
       fedex:
-        "Sleep de pakketexport van FedEx en de Stop Activity Reports (één per dag) samen hierheen. Routes in de Stop Activity Reports worden geteld met de eigen stops van FedEx, ophalingen inbegrepen; de andere routes met de pakketexport, die ook de periode bepaalt. Voeg ook je FedEx-werkmap toe (die met het tabblad Pivot Merge), dan krijgt elke dag de chauffeur die daar staat.",
+        "Sleep de bestanden van één kalendermaand samen hierheen: de pakketexport(s) van FedEx en de Stop Activity Reports (één per dag). Het overzicht beslaat de maand waarin de meeste dagen vallen, zodat het totaal van elke chauffeur de hele maand is; dagen daarbuiten vallen weg. Routes in de Stop Activity Reports worden geteld met de eigen stops van FedEx, ophalingen inbegrepen; de andere routes met de pakketexport. De export van FedEx beslaat 4 weken, dus voeg ook de vorige toe om de maand compleet te maken. Voeg je FedEx-werkmap toe (die met het tabblad Pivot Merge), dan krijgt elke dag de chauffeur die daar staat.",
     },
     invoiceFile: "Factuur",
     invoiceHint: "De pdf-factuur",
@@ -268,6 +267,9 @@ const nl: typeof en = {
       `"${name}" is gekoppeld aan ${driver} (${count(days, "dag", "dagen")} op ${routes}). Controleer of dat klopt.`,
     fedexUnnamed: (list) => `Geen naam in Pivot Merge, nog open: ${list}.`,
     fedexMissing: (list) => `Niet in de werkmap, nog open: ${list}.`,
+    fedexExportGap: (routes, covers, gapList) =>
+      `Routes ${routes} worden geteld uit de pakketexport, die ${covers} beslaat. Hun dagen ${gapList.join(" en ")} ontbreken: importeer deze maand opnieuw met de pakketexport voor die dagen.`,
+    fedexNoData: (days) => `Helemaal geen FedEx-gegevens op ${days}. Reden er routes, dan ontbreekt het Stop Activity Report van die dag.`,
     saveFirst: "Sla eerst je wijzigingen in de tabel op of verwerp ze.",
     notFoundLine: (days, routes) =>
       `reed ${count(days, "dag", "dagen")} op ${routes}, maar staat niet in Chauffeurs. Die dagen hebben nog geen chauffeur.`,

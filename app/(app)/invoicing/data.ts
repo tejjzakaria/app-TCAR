@@ -6,7 +6,7 @@
 
 import "server-only";
 import { may } from "@/lib/access";
-import { eur, num as fmtNum, todayIso } from "@/lib/dates";
+import { addDays, eur, num as fmtNum, todayIso } from "@/lib/dates";
 import { getFormat, getT } from "@/lib/i18n/server";
 import type { Formatters } from "@/lib/i18n/format";
 import { requireUser } from "@/lib/supabase/server";
@@ -53,6 +53,7 @@ function readReview(f: Formatters, v: unknown): StatementDetail["review"] {
     : [];
   const period = o.period as { from?: unknown; to?: unknown } | null | undefined;
   const fx = o.fedex && typeof o.fedex === "object" ? (o.fedex as Record<string, unknown>) : null;
+  const fm = o.fedex_month && typeof o.fedex_month === "object" ? (o.fedex_month as Record<string, unknown>) : null;
   const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]).filter((x) => x && typeof x === "object") : []);
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is string => typeof n === "string") : []);
   return {
@@ -77,6 +78,29 @@ function readReview(f: Formatters, v: unknown): StatementDetail["review"] {
             .map((x) => ({ code: x.code as string, dates: dayRanges(f, strings(x.dates)) })),
         }
       : null,
+    fedexMonth:
+      fm && typeof fm.month === "string"
+        ? (() => {
+            const month = fm.month as string;
+            const first = `${month}-01`;
+            const from = typeof fm.exportFrom === "string" ? fm.exportFrom : null;
+            const to = typeof fm.exportTo === "string" ? fm.exportTo : null;
+            const routes = strings(fm.exportRoutes);
+            // Days of the month the package export(s) did not cover, for the routes counted from them.
+            const before = from && from > first ? periodLabel(f, first, addDays(from, -1)) : null;
+            const last = (() => {
+              const [y, m] = month.split("-").map(Number);
+              return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+            })();
+            const after = to && to < last ? periodLabel(f, addDays(to, 1), last) : null;
+            return {
+              exportRoutes: routes,
+              exportCovers: from && to ? periodLabel(f, from, to) : null,
+              exportGaps: routes.length ? [before, after].filter((x): x is string => !!x) : [],
+              noData: dayRanges(f, strings(fm.noData)),
+            };
+          })()
+        : null,
   };
 }
 

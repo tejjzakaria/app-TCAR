@@ -12,11 +12,15 @@ import { assignDrivers, assignFedexDays, saveAssigned } from "@/lib/statements/a
 import { DPD_INSTRUCTIONS, readDpdDaily, type DpdDay } from "@/lib/statements/dpd";
 import {
   combineFedex,
+  fedexDays,
+  fedexMonth,
+  mergeFedexExports,
   mergeStopActivity,
   PIVOT_SHEET,
   readFedexExport,
   readPivotMerge,
   readStopActivity,
+  type FedexCoverage,
   type FedexDrivers,
   type FedexExport,
   type StopActivity,
@@ -185,7 +189,8 @@ export async function importStatement(path: string, fileName: string, options: I
       }
       files.push({ path: p, name: extraNames[i], data });
     }
-    let exported: { fedex: FedexExport; path: string; name: string } | null = null;
+    // FedEx settles in 4-week periods, so a month can take more than one package export.
+    const exports: { fedex: FedexExport; path: string; name: string }[] = [];
     const reports: StopActivity[] = [];
     let workbook: { drivers: FedexDrivers; fileName: string; path: string } | null = null;
     for (const f of files) {
@@ -214,29 +219,30 @@ export async function importStatement(path: string, fileName: string, options: I
       }
       const asExport = rows ? readFedexExport(rows) : null;
       const asReport = !asExport && rows ? readStopActivity(rows) : null;
-      if (asExport) {
-        if (exported) {
-          await discard();
-          return { ok: false, error: t.twoExports };
-        }
-        exported = { fedex: asExport, path: f.path, name: f.name };
-      } else if (asReport) reports.push(asReport);
+      if (asExport) exports.push({ fedex: asExport, path: f.path, name: f.name });
+      else if (asReport) reports.push(asReport);
       else {
         await discard();
         return { ok: false, error: files.length > 1 ? t.unknownFile(f.name) : t.unknownExport };
       }
     }
-    if (!exported && !reports.length) {
+    if (!exports.length && !reports.length) {
       await discard();
       return { ok: false, error: t.workbookOnly };
     }
-    const fedex = combineFedex(exported?.fedex ?? null, reports.length ? mergeStopActivity(reports) : null);
-    if (!fedex) {
+    // One calendar month: the one most of the exports' and reports' days fall in.
+    const merged = mergeFedexExports(exports.map((e) => e.fedex));
+    const stops = reports.length ? mergeStopActivity(reports) : null;
+    const month = fedexMonth(fedexDays(merged, stops));
+    const combined = month ? combineFedex(merged, stops, month) : null;
+    if (!combined) {
       await discard();
       return { ok: false, error: t.noStopsInPeriod };
     }
-    // The statement keeps the package export (else the first report); the reports and the workbook were only read.
-    const kept = exported ?? files.find((f) => f.path !== workbook?.path)!;
+    const { fedex, coverage } = combined;
+    // The statement keeps the package export with the most days in the month (else the first report); the rest was only read.
+    const inMonth = (e: FedexExport) => e.routes.reduce((n, r) => n + r.details.days.filter((d) => d.date.startsWith(month!)).length, 0);
+    const kept = [...exports].sort((a, b) => inMonth(b.fedex) - inMonth(a.fedex))[0] ?? files.find((f) => f.path !== workbook?.path)!;
     const read = fromFedex(fedex, partners ?? []);
     const { data: id, error } = await supabase.rpc("import_partner_statement", {
       payload: { ...read, partner_id: chosen?.id ?? read.partner_id, file_path: kept.path, file_name: kept.name },
@@ -248,13 +254,11 @@ export async function importStatement(path: string, fileName: string, options: I
     }
     const counted = uploaded.filter((p) => p !== kept.path);
     if (counted.length) await storage.remove(counted);
-    // Who drove each day, from the workbook. The statement is saved already: when this fails, the drivers can still be set by hand.
-    if (workbook) {
-      try {
-        await saveFedexDrivers(supabase, id, chosen?.id ?? read.partner_id, workbook);
-      } catch (error) {
-        console.error("Setting FedEx drivers failed", error);
-      }
+    // Who drove each day, from the workbook, and what the month still lacks. The statement is saved already: when this fails, the drivers can still be set by hand.
+    try {
+      await saveFedexDrivers(supabase, id, chosen?.id ?? read.partner_id, workbook, coverage);
+    } catch (error) {
+      console.error("Setting FedEx drivers failed", error);
     }
     revalidatePath("/invoicing");
     return { ok: true, id };
@@ -334,13 +338,26 @@ export async function importStatement(path: string, fileName: string, options: I
   return { ok: true, id };
 }
 
-/** FedEx: sets each day's driver from the workbook's Pivot Merge on a statement just saved, and what is left to check. */
+/**
+ * FedEx: sets each day's driver from the workbook's Pivot Merge on a
+ * statement just saved, and keeps what is left to check, with what the month
+ * still lacks (no workbook: only that).
+ */
 async function saveFedexDrivers(
   supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
   statementId: string,
   partnerId: string | null,
-  workbook: { drivers: FedexDrivers; fileName: string },
+  workbook: { drivers: FedexDrivers; fileName: string } | null,
+  coverage: FedexCoverage,
 ) {
+  if (!workbook) {
+    const reviewed = await supabase
+      .from("partner_statements")
+      .update({ review: { fedex_month: coverage } })
+      .eq("id", statementId);
+    if (reviewed.error) throw new Error(reviewed.error.message);
+    return;
+  }
   const { data, error } = await supabase
     .from("partner_statement_routes")
     .select("id, code, lines:partner_statement_lines(line_date)")
@@ -356,7 +373,10 @@ async function saveFedexDrivers(
     const saved = await supabase.rpc("save_statement_drivers", { statement: statementId, drivers: res.drivers, days: res.days });
     if (saved.error) throw new Error(saved.error.message);
   }
-  const reviewed = await supabase.from("partner_statements").update({ review: res.review }).eq("id", statementId);
+  const reviewed = await supabase
+    .from("partner_statements")
+    .update({ review: { ...res.review, fedex_month: coverage } })
+    .eq("id", statementId);
   if (reviewed.error) throw new Error(reviewed.error.message);
 }
 

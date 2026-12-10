@@ -32,6 +32,12 @@
 // only its names are taken (readPivotMerge). Its month totals are distinct
 // counts too, but FedEx reuses Stop IDs every day, so those undercount (route
 // 220 in Nov 2026: 239 against 1,216 summed over the days): never use them.
+//
+// A statement covers one calendar month (decided 2026-12-10, so each driver's
+// total is the whole month): the month most of the uploaded days fall in
+// (fedexMonth). Days outside it are left out. FedEx's package export follows
+// its own 4-week settlement, so several can be uploaded together to cover a
+// month (mergeFedexExports); FedexCoverage says what the month still lacks.
 
 import "server-only";
 
@@ -73,6 +79,18 @@ export type ExportRoute = {
   lines: ExportLine[];
 };
 export type FedexExport = { periodStart: string; periodEnd: string; routes: ExportRoute[]; totals: StopCounts };
+
+/** What a month's statement still lacks, kept in the statement's review. */
+export type FedexCoverage = {
+  /** "2026-11" */
+  month: string;
+  /** Routes counted from the package export(s), and the days of the month those cover (first to last). */
+  exportRoutes: string[];
+  exportFrom: string | null;
+  exportTo: string | null;
+  /** Weekdays (Mon–Fri) of the month, up to the last day in the files, with no data in any file. */
+  noData: string[];
+};
 
 const HEADERS = { route: "route", date: "service date", code: "scan code", address: "address1", postal: "postal code" } as const;
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
@@ -296,31 +314,96 @@ export function mergeStopActivity(reports: StopActivity[]): StopActivity {
   return out;
 }
 
+/** A route's days back as counts per day. */
+const daysOf = (r: ExportRoute) => new Map(r.details.days.map(({ date, ...c }) => [date, c as StopCounts]));
+
+/** Several package exports as one; a day of a route in more than one is counted once, from the one with more packages. */
+export function mergeFedexExports(exports: FedexExport[]): FedexExport | null {
+  if (exports.length <= 1) return exports[0] ?? null;
+  const days = new Map<string, Map<string, StopCounts>>();
+  for (const e of exports)
+    for (const r of e.routes) {
+      let to = days.get(r.code);
+      if (!to) days.set(r.code, (to = new Map()));
+      for (const [date, c] of daysOf(r)) {
+        const seen = to.get(date);
+        if (!seen || c.packages > seen.packages) to.set(date, c);
+      }
+    }
+  return build(days, "package-export");
+}
+
+/** Every day in the uploaded files: package exports, Stop Activity Reports and the workbook's Pivot Merge. */
+export function fedexDays(exported: FedexExport | null, stops: StopActivity | null, drivers: FedexDrivers | null = null): string[] {
+  const all = new Set<string>();
+  for (const r of exported?.routes ?? []) for (const d of r.details.days) all.add(d.date);
+  for (const [, days] of stops ?? []) for (const d of days.keys()) all.add(d);
+  for (const [, days] of drivers ?? []) for (const d of days.keys()) all.add(d);
+  return [...all].sort();
+}
+
+/** The calendar month ("2026-11") most of these days fall in; the earlier one on a tie. Null without days. */
+export function fedexMonth(days: string[]): string | null {
+  const count = new Map<string, number>();
+  for (const d of days) count.set(d.slice(0, 7), (count.get(d.slice(0, 7)) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [m, n] of [...count].sort((a, b) => a[0].localeCompare(b[0]))) if (!best || n > count.get(best)!) best = m;
+  return best;
+}
+
+const lastOfMonth = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+};
+
 /**
- * The statement from FedEx's files: routes in the Stop Activity Reports are
- * counted from them (FedEx's Stop IDs, pickups included), every other route
- * from the package export. With a package export, its period is the
- * statement's and report days outside it are left out; without one, the
- * reports' own days are.
+ * The statement for one calendar month from FedEx's files: routes in the Stop
+ * Activity Reports are counted from them (FedEx's Stop IDs, pickups
+ * included), every other route from the package export(s). Days outside the
+ * month are left out; the period is the whole month. Also what the month
+ * still lacks (FedexCoverage). Null when no day falls in the month.
  */
-export function combineFedex(exported: FedexExport | null, stops: StopActivity | null): FedexExport | null {
-  if (!stops?.size) return exported;
-  const from = exported?.periodStart ?? null;
-  const to = exported?.periodEnd ?? null;
+export function combineFedex(
+  exported: FedexExport | null,
+  stops: StopActivity | null,
+  month: string,
+): { fedex: FedexExport; coverage: FedexCoverage } | null {
+  const from = `${month}-01`;
+  const to = lastOfMonth(month);
+  const inMonth = (days: Map<string, StopCounts>) => new Map([...days].filter(([date]) => date >= from && date <= to));
   const routes = new Map<string, ExportRoute>();
-  for (const r of exported?.routes ?? []) routes.set(r.code, r);
-  for (const [code, days] of stops) {
-    const within = new Map([...days].filter(([date]) => (!from || date >= from) && (!to || date <= to)));
+  for (const r of exported?.routes ?? []) {
+    const within = inMonth(daysOf(r));
+    if (within.size) routes.set(r.code, buildRoute(r.code, within, "package-export"));
+  }
+  for (const [code, days] of stops ?? []) {
+    const within = inMonth(days);
     if (within.size) routes.set(code, buildRoute(code, within, "stop-activity"));
   }
   const out = [...routes.values()].sort((a, b) => byCode(a.code, b.code));
-  const allDays = out.flatMap((r) => r.details.days.map((d) => d.date)).sort();
+  const allDays = [...new Set(out.flatMap((r) => r.details.days.map((d) => d.date)))].sort();
   if (!allDays.length) return null;
+
+  const fromExport = out.filter((r) => r.details.source === "package-export");
+  const exportDays = fromExport.flatMap((r) => r.details.days.map((d) => d.date)).sort();
+  const have = new Set(allDays);
+  const noData: string[] = [];
+  for (let d = from; d <= allDays[allDays.length - 1];) {
+    const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
+    if (wd >= 1 && wd <= 5 && !have.has(d)) noData.push(d);
+    const next = new Date(`${d}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    d = next.toISOString().slice(0, 10);
+  }
   return {
-    periodStart: from ?? allDays[0],
-    periodEnd: to ?? allDays[allDays.length - 1],
-    routes: out,
-    totals: totalsOf(out),
+    fedex: { periodStart: from, periodEnd: to, routes: out, totals: totalsOf(out) },
+    coverage: {
+      month,
+      exportRoutes: fromExport.map((r) => r.code),
+      exportFrom: exportDays[0] ?? null,
+      exportTo: exportDays[exportDays.length - 1] ?? null,
+      noData,
+    },
   };
 }
 
