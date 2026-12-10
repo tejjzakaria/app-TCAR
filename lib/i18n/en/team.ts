@@ -273,6 +273,7 @@ const en = {
       damage: { label: "Damage", hint: "A van check is finished with damage" },
       requests: { label: "Requests", hint: "Leave or a swap waits on you" },
       weekly: { label: "Weekly summary", hint: "Monday 07:00: last week in numbers" },
+      vans: { label: "Van switched", hint: "A driver scans and takes another van than planned" },
     },
   },
 

@@ -5,6 +5,7 @@
  * Phone: +31682057991
  */
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { F } from "@/lib/fonts";
 import { useT } from "@/lib/i18n/client";
@@ -65,7 +66,9 @@ const AUTO_NEXT_MS = 1400;
 /**
  * Step 1: the driver scans the QR sticker on the windshield. Only a sticker
  * from Fleet starts the check (driver_van_check_scan decides); there is no
- * reading the plate or typing it.
+ * reading the plate or typing it. Another van than the planned one asks
+ * whether to switch to it (migration 20261210090000): confirmed, it is the
+ * driver's van today and its check asks every photo.
  */
 export function ScanStep({
   shift,
@@ -110,31 +113,43 @@ export function ScanStep({
   const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const busyRef = useRef(false);
+  const router = useRouter();
+  // Another van than the planned one was scanned: the question whether to switch to it.
+  const [offer, setOffer] = useState<{ code: string; scanned: string; planned: string } | null>(null);
 
   const start = useCallback(
-    async (code: string) => {
+    async (code: string, switchVan = false) => {
       if (busyRef.current) return false;
       busyRef.current = true;
       setBusy(true);
       setError(null);
-      const { data, error: err } = await createDriverBrowserClient().rpc("driver_van_check_scan", { shift: shift.id, code });
+      // switch_van only when switching: a database before migration 20261210090000 does not know it.
+      const args = switchVan ? { shift: shift.id, code, switch_van: true } : { shift: shift.id, code };
+      const { data, error: err } = await createDriverBrowserClient().rpc("driver_van_check_scan", args);
       busyRef.current = false;
       setBusy(false);
       if (err) {
+        if (!switchVan && err.code === "P0001" && /not the van planned/i.test(err.message ?? "") && err.details) {
+          setOffer({ code, scanned: err.details, planned: err.hint ?? "" });
+          return false;
+        }
         setError(explain(err, t.errors));
         return false;
       }
       const r = data as StartResult;
+      setOffer(null);
       onStarted(checkFromResult(r, check), { planned: r.planned, offRoad: r.off_road });
       setScanning(false);
       setJustScanned(true);
+      // The shift has the new van now: Today and the plan follow.
+      if (switchVan) router.refresh();
       return true;
     },
-    [shift.id, check, t.errors, onStarted],
+    [shift.id, check, t.errors, onStarted, router],
   );
 
-  // The camera runs while scanning.
-  const live = scanning;
+  // The camera runs while scanning, not while the switch question is open.
+  const live = scanning && !offer;
   useEffect(() => {
     if (!live) return;
     let stream: MediaStream | null = null;
@@ -245,7 +260,7 @@ export function ScanStep({
         <p style={intro}>{shift.vehicle ? t.scanBodyPlanned(showPlate(shift.vehicle)) : t.scanBody}</p>
       </div>
 
-      {help && problem && (
+      {!offer && help && problem && (
         <CameraHelp
           problem={problem}
           retrying={camera === "starting"}
@@ -266,8 +281,23 @@ export function ScanStep({
       {/* The phone's own camera: needs no permission from the browser. */}
       <input ref={photoRef} type="file" accept="image/*" capture="environment" onChange={(e) => void onPhoto(e)} hidden />
 
+      {offer && (
+        <SwitchOffer
+          t={t}
+          scanned={offer.scanned}
+          planned={offer.planned}
+          busy={busy}
+          onYes={() => void start(offer.code, true)}
+          onNo={() => {
+            setOffer(null);
+            setError(null);
+            setScanning(true);
+          }}
+        />
+      )}
+
       {/* The camera, or the van once scanned. Hidden, not gone, behind the help: "Try again" needs the video. */}
-      {(camera !== "off" || done || help) && (
+      {!offer && (camera !== "off" || done || help) && (
         <div role="img" aria-label={t.camera} style={help ? { ...viewBox, display: "none" } : viewBox}>
           {!done && (
             <video
@@ -396,7 +426,7 @@ export function ScanStep({
           </>
         ) : (
           <>
-            {check && (
+            {check && !offer && (
               <button type="button" className="drv-btn2 press" onClick={() => setScanning(false)}>
                 {t.cancel}
               </button>
@@ -405,6 +435,56 @@ export function ScanStep({
         )}
       </div>
     </>
+  );
+}
+
+/** The question after scanning another van than the planned one: switch to it, or scan again. */
+export function SwitchOffer({
+  t,
+  scanned,
+  planned,
+  busy,
+  onYes,
+  onNo,
+}: {
+  t: CheckT;
+  scanned: string;
+  planned: string;
+  busy: boolean;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  return (
+    <section className="glass drv-pop" style={{ borderRadius: 24, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        <span
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 14,
+            flex: "none",
+            display: "grid",
+            placeItems: "center",
+            background: "var(--warn-bg)",
+            color: "var(--warn)",
+          }}
+        >
+          <Ic d={D.swap} size={20} />
+        </span>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 17, fontWeight: 700 }}>{t.switchTitle(showPlate(scanned))}</div>
+          {planned && <div style={{ fontSize: 13, color: "var(--muted)" }}>{t.switchPlanned(showPlate(planned))}</div>}
+        </div>
+      </div>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{t.switchBody}</p>
+      <button type="button" className="drv-cta press" disabled={busy} onClick={onYes}>
+        {busy ? <span className="drv-spin" /> : <Ic d={D.swap} size={18} />}
+        {busy ? t.switching : t.switchYes(showPlate(scanned))}
+      </button>
+      <button type="button" className="drv-btn2 press" disabled={busy} onClick={onNo}>
+        {t.switchNo}
+      </button>
+    </section>
   );
 }
 

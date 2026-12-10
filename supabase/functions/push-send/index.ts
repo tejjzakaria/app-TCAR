@@ -47,7 +47,7 @@ const DEFAULT_TTL = 3 * 24 * 60 * 60;
  * messages, an automatic clock-out, the break reminder and a team leader's alerts (not the weekly
  * summary). The rest may wait until the phone wakes, to save its battery.
  */
-const URGENT = /^(reminder_|shift_|swap_|message$|clock_auto$|break_reminder$|team_(sick|late|damage|request)$)/;
+const URGENT = /^(reminder_|shift_|swap_|message$|clock_auto$|break_reminder$|team_(sick|late|damage|request|van)$)/;
 const BATCH = 100;
 /** Stop taking new batches after this long, so one call never runs away. */
 const BUDGET_MS = 40_000;
@@ -416,6 +416,22 @@ function compose(item: Item, l: Locale): Message {
       return {
         title: nl ? `Schade gemeld · ${plate(String(d.plate))}` : `Damage reported · ${plate(String(d.plate))}`,
         body: note ? `${d.name}: ${note}` : nl ? `${d.name}, buscheck ${dayLabel(s.day, l)}` : `${d.name}, van check ${dayLabel(s.day, l)}`,
+        url: `/driver/team?day=${s.day}`,
+        tag,
+      };
+    }
+    case "team_van": {
+      // A driver switched van by scanning another one (migration 20261210090000).
+      const s = shift!;
+      const from = typeof d.from === "string" && d.from ? plate(d.from) : null;
+      const to = plate(String(d.plate));
+      return {
+        title: nl ? `Bus gewisseld · ${to}` : `Van switched · ${to}`,
+        body: from
+          ? nl
+            ? `${d.name} neemt ${to} in plaats van ${from} · ${dayLabel(s.day, l)} ${times(s)}`.trim()
+            : `${d.name} takes ${to} instead of ${from} · ${dayLabel(s.day, l)} ${times(s)}`.trim()
+          : `${d.name} · ${dayLabel(s.day, l)} ${times(s)}`.trim(),
         url: `/driver/team?day=${s.day}`,
         tag,
       };

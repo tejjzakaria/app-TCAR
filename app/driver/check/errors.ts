@@ -26,6 +26,7 @@ export function explain(error: DbError, t: Errors): string {
     case "P0001":
       // The scanned van in the detail, the planned one in the hint.
       if (/not the van planned/i.test(msg)) return t.wrongVan(showPlate(error.details ?? ""), showPlate(error.hint ?? ""));
+      if (/off the road/i.test(msg)) return t.switchOffRoad(showPlate(error.details ?? ""));
       return t.unknown;
     case "23505":
       // Two taps at once on two shifts: the database keeps one clocked in.

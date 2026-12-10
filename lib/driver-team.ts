@@ -523,7 +523,7 @@ export function shiftErrorKey(message: string, detail?: string | null):
 // ── Phase 3: alerts ──────────────────────────────────────────────────────
 
 /** The alerts a team leader can turn off (migration 20261209090000). */
-export const TEAM_ALERTS = ["sick", "late", "damage", "requests", "weekly"] as const;
+export const TEAM_ALERTS = ["sick", "late", "damage", "requests", "weekly", "vans"] as const;
 export type TeamAlert = (typeof TEAM_ALERTS)[number];
 
 // ── Phase 4: KPIs ────────────────────────────────────────────────────────

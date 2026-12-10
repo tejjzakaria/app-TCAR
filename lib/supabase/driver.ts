@@ -399,7 +399,7 @@ type RawTodayShift = {
   earlier?: { worked_minutes: number; break_minutes: number };
 };
 
-const REASONS = new Set(["every_shift", "first", "asked", "van_changed", "schedule", "no_van"]);
+const REASONS = new Set(["every_shift", "first", "asked", "van_changed", "schedule", "no_van", "switched"]);
 
 /** The plan as the database sends it, known items and reasons only. */
 function readPlan(raw: Record<string, string | null>): DriverPlan {

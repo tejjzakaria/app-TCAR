@@ -273,6 +273,7 @@ const nl: typeof en = {
       damage: { label: "Schade", hint: "Een buscheck is afgerond met schade" },
       requests: { label: "Aanvragen", hint: "Verlof of een ruil wacht op jou" },
       weekly: { label: "Weekoverzicht", hint: "Maandag 07:00: vorige week in cijfers" },
+      vans: { label: "Bus gewisseld", hint: "Een chauffeur scant en neemt een andere bus dan gepland" },
     },
   },
 

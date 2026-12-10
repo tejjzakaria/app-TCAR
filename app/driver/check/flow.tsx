@@ -257,6 +257,21 @@ export function CheckFlow({ shift, firstName, next = null }: { shift: DriverToda
   );
 }
 
+const linkBtn: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 6,
+  width: "100%",
+  marginTop: 14,
+  padding: "6px 0",
+  border: 0,
+  background: "transparent",
+  color: "var(--green)",
+  font: `600 14px ${F.body}`,
+  cursor: "pointer",
+};
+
 const backBtn: CSSProperties = {
   width: 44,
   height: 44,
@@ -366,14 +381,21 @@ function ClockIn({
             {t.scanNewVan}
           </button>
         ) : (
-          <SlideButton
-            label={t.slideClockIn}
-            releaseLabel={t.releaseClockIn}
-            busyLabel={t.clockingIn}
-            hint={t.slideHint}
-            icon={D.power}
-            onComplete={clockIn}
-          />
+          <>
+            <SlideButton
+              label={t.slideClockIn}
+              releaseLabel={t.releaseClockIn}
+              busyLabel={t.clockingIn}
+              hint={t.slideHint}
+              icon={D.power}
+              onComplete={clockIn}
+            />
+            {/* Before clock-in the driver may still take another van: scanning it asks to switch. */}
+            <button type="button" onClick={onRescan} style={linkBtn}>
+              <Ic d={D.qr} size={16} />
+              {t.otherVanLink}
+            </button>
+          </>
         )}
       </div>
     </>

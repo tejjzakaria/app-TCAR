@@ -96,8 +96,12 @@ export type VanCheckItem = (typeof VAN_CHECK_ITEMS)[number];
 /** The six photos among the items, in the order the app asks for them. */
 export const PHOTO_ITEMS = ["front", "back", "left", "right", "interior", "dashboard"] as const satisfies readonly VanCheckItem[];
 
-/** Why an item is asked on a shift: as for the photos, plus "no_van" (QR scan without a planned van). */
-export type ItemReason = PhotosReason | "no_van";
+/**
+ * Why an item is asked on a shift: as for the photos, plus "no_van" (QR scan
+ * without a planned van) and "switched" (the driver switched to this van by
+ * scanning it: every photo and the damage question, migration 20261210090000).
+ */
+export type ItemReason = PhotosReason | "no_van" | "switched";
 
 /** A rule for every item (company_settings.van_check_rules). */
 export type VanCheckRules = Record<VanCheckItem, VanCheckRule>;

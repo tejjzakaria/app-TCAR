@@ -103,6 +103,7 @@ const en = {
       van_changed: "Another van than last time",
       schedule: "Your regular van check",
       no_van: "No van was planned for you",
+      switched: "You switched to this van",
     } as Record<string, string>,
     stepsTitle: "Your steps today",
     stepsBody: "Do the green step. The next one opens by itself.",
@@ -352,8 +353,17 @@ const en = {
     matchedBody: (route: string | null) => (route ? `This is your assigned van for ${route}` : "This is your assigned van"),
     noPlannedBody: "No van was planned for you. The office sees which one you took.",
     /** "Not the planned van (V-123-AB)" */
-    otherVan: (plate: string) => `${plate} · not the planned van`,
-    otherVanBody: (planned: string) => `You are planned on ${planned}. Scan that van, or ask the office to change your van.`,
+    otherVan: (plate: string) => `${plate} · your van today`,
+    otherVanBody: (planned: string) => `Switched from ${planned}. The office and your team leader are told.`,
+    /** Another van than the planned one was scanned: switch to it? */
+    switchTitle: (plate: string) => `Switch to ${plate}?`,
+    switchPlanned: (planned: string) => `You are planned on ${planned}`,
+    switchBody: "This van becomes your van for this shift. You take all the photos of it and answer the damage question. The office and your team leader are told.",
+    switchYes: (plate: string) => `Yes, switch to ${plate}`,
+    switchNo: "No, scan again",
+    switching: "Switching…",
+    /** Under "Clock in": take another van than the one checked. */
+    otherVanLink: "Taking another van? Scan its QR code",
     offRoad: "This van is marked off the road. Check with the office before you drive it.",
     continuePhotos: "Continue to photos",
     /** Why the photos are asked today, by van_checks.photos_reason. */
@@ -364,6 +374,7 @@ const en = {
       van_changed: "Another van than at your last check",
       schedule: "Your regular van check",
       no_van: "No van was planned for you",
+      switched: "You switched to this van",
     } as Record<string, string>,
     noPhotosToday: "No photos needed today. Continue to clock in.",
     scanAgain: "Scan again",
@@ -465,7 +476,7 @@ const en = {
     /** "Van V-482-TK scanned" */
     sumVan: (plate: string) => `Van ${plate} scanned`,
     sumVanMatched: (route: string | null) => (route ? `Matched to route ${route}` : "Matched to your shift"),
-    sumVanOther: "Not the planned van · the office is told",
+    sumVanOther: "You switched to this van · the office is told",
     sumPhotos: "6 vehicle photos taken",
     sumPhotosN: (n: number) => (n === 1 ? "1 vehicle photo taken" : `${n} vehicle photos taken`),
     /** No scan asked today: "Van V-482-TK (planned)" */
@@ -532,6 +543,8 @@ const en = {
       /** "This is V-123-AB, but you are planned on V-482-TK. …" */
       wrongVan: (scanned: string, planned: string) =>
         `This is ${scanned}, but you are planned on ${planned}. Take that van, or ask the office to change your van.`,
+      /** Switching to a van that is marked off the road. */
+      switchOffRoad: (plate: string) => `${plate} is off the road and can't be used. Take another van, or call the office.`,
       /** The office changed the van after the check. */
       vanChanged: (planned: string) => `The office changed your van to ${planned}. Scan that van before you clock in.`,
       upload: "The photo did not upload. Check your internet and tap to try again.",
