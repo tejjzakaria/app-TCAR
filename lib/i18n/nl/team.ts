@@ -85,7 +85,14 @@ const nl: typeof en = {
     damageNote: "Schade",
     photos: "Foto's van de buscheck",
     photo: (kind: string) => `Foto: ${kind}`,
-    photoKinds: { front: "Voorkant", back: "Achterkant", left: "Links", right: "Rechts", interior: "Binnen", dashboard: "Dashboard" } as Record<string, string>,
+    photoKinds: {
+      front: "Voorkant",
+      back: "Achterkant",
+      left: "Links",
+      right: "Rechts",
+      interior: "Binnen",
+      dashboard: "Dashboard",
+    } as Record<string, string>,
     report: "Incident melden",
     locks: {
       settled: "Deze dienst is afgerond en kan hier niet meer veranderen.",
@@ -117,6 +124,7 @@ const nl: typeof en = {
     busy: {
       planned: (where: string | null) => (where ? `Ingepland bij ${where}` : "Al ingepland"),
       also: (shifts) => `Ook ${shifts}`,
+      overlapWarn: (shifts) => `Overlapt met hun dienst ${shifts}. Opslaan kan gewoon.`,
       sick: "Ziek",
       leave: "Met verlof",
       unavailable: "Kan niet werken",
@@ -147,7 +155,8 @@ const nl: typeof en = {
     swaps: "Ruilen",
     kinds: { Holiday: "Vakantie", ATV: "ATV", Unpaid: "Onbetaald verlof" } as Record<string, string>,
     days: (n: number) => (n === 1 ? "1 dag" : `${n} dagen`),
-    wouldCancel: (n: number) => (n === 1 ? "Goedkeuren haalt 1 geplande dienst uit de week:" : `Goedkeuren haalt ${n} geplande diensten uit de week:`),
+    wouldCancel: (n: number) =>
+      n === 1 ? "Goedkeuren haalt 1 geplande dienst uit de week:" : `Goedkeuren haalt ${n} geplande diensten uit de week:`,
     noShifts: "Geen geplande diensten in deze periode.",
     asked: (ago: string) => `Gevraagd ${ago}`,
     agreed: "Beide chauffeurs zijn akkoord",
@@ -291,7 +300,14 @@ const nl: typeof en = {
     trendHint: "Hoogstens 15 minuten na het begin ingeklokt. Het getal onder elke balk is de week.",
     drivers: "Chauffeurs",
     sortBy: "Sorteer",
-    sorts: { onTime: "Minst op tijd", absence: "Meeste verzuim", damage: "Meeste schade", fines: "Meeste boetes", shifts: "Meeste diensten", name: "Naam" },
+    sorts: {
+      onTime: "Minst op tijd",
+      absence: "Meeste verzuim",
+      damage: "Meeste schade",
+      fines: "Meeste boetes",
+      shifts: "Meeste diensten",
+      name: "Naam",
+    },
     you: "Jij",
     short: {
       shifts: (n: number) => (n === 1 ? "1 dienst" : `${n} diensten`),
@@ -306,14 +322,17 @@ const nl: typeof en = {
 
   hours: {
     pageTitle: "Uren",
-    intro: "Controleer de tijden van de diensten van je team en keur ze goed. Goedgekeurde uren zijn definitief: ze gaan naar de salarisadministratie en de chauffeur krijgt een bericht.",
+    intro:
+      "Controleer de tijden van de diensten van je team en keur ze goed. Goedgekeurde uren zijn definitief: ze gaan naar de salarisadministratie en de chauffeur krijgt een bericht.",
     notReady: "Uren goedkeuren staat nog niet aan.",
     today: "Vandaag",
     yesterday: "Gisteren",
     nothing: "Geen diensten op je depots op deze dag.",
     approveAll: (n: number) => (n === 1 ? "1 ingeklokte dienst goedkeuren" : `${n} ingeklokte diensten goedkeuren`),
-    approveAllAsk: (n: number) => (n === 1 ? "1 dienst goedkeuren met de ingeklokte tijden?" : `${n} diensten goedkeuren met de ingeklokte tijden?`),
-    approveAllBody: "Elk met de tijden die de chauffeur heeft ingeklokt en de vastgelegde pauze. Goedgekeurde uren kun je hier daarna niet meer wijzigen.",
+    approveAllAsk: (n: number) =>
+      n === 1 ? "1 dienst goedkeuren met de ingeklokte tijden?" : `${n} diensten goedkeuren met de ingeklokte tijden?`,
+    approveAllBody:
+      "Elk met de tijden die de chauffeur heeft ingeklokt en de vastgelegde pauze. Goedgekeurde uren kun je hier daarna niet meer wijzigen.",
     approvedAll: (n: number) => (n === 1 ? "1 dienst goedgekeurd." : `${n} diensten goedgekeurd.`),
     states: { approved: "Goedgekeurd", noShow: "Niet verschenen", working: "Nog aan het werk", open: "Goed te keuren" },
     planned: (from: string, to: string) => `Gepland ${from} – ${to}`,

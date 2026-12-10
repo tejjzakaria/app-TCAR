@@ -87,7 +87,10 @@ const en = {
     damageNote: "Damage",
     photos: "Van check photos",
     photo: (kind: string) => `Photo: ${kind}`,
-    photoKinds: { front: "Front", back: "Back", left: "Left", right: "Right", interior: "Inside", dashboard: "Dashboard" } as Record<string, string>,
+    photoKinds: { front: "Front", back: "Back", left: "Left", right: "Right", interior: "Inside", dashboard: "Dashboard" } as Record<
+      string,
+      string
+    >,
     report: "Report incident",
     locks: {
       settled: "This shift is settled and can't be changed here.",
@@ -120,6 +123,8 @@ const en = {
       planned: (where: string | null) => (where ? `Planned at ${where}` : "Planned already"),
       /** Already has a shift that day; another one is fine when the times don't overlap. "Also 07:00–12:00 Utrecht" */
       also: (shifts: string) => `Also ${shifts}`,
+      /** The times overlap another shift of theirs that day: allowed, just a heads-up. "Overlaps 08:00–22:00 911. You can still add it." */
+      overlapWarn: (shifts: string) => `Overlaps their shift ${shifts}. You can still save it.`,
       sick: "Sick",
       leave: "On leave",
       unavailable: "Can't work",
@@ -150,7 +155,8 @@ const en = {
     swaps: "Swaps",
     kinds: { Holiday: "Holiday", ATV: "ATV", Unpaid: "Unpaid leave" } as Record<string, string>,
     days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
-    wouldCancel: (n: number) => (n === 1 ? "Approving takes 1 planned shift off the week:" : `Approving takes ${n} planned shifts off the week:`),
+    wouldCancel: (n: number) =>
+      n === 1 ? "Approving takes 1 planned shift off the week:" : `Approving takes ${n} planned shifts off the week:`,
     noShifts: "No planned shifts in this period.",
     asked: (ago: string) => `Asked ${ago}`,
     agreed: "Both drivers agreed",
@@ -185,8 +191,10 @@ const en = {
     planned: (name: string, route: string | null) => (route ? `${name} · route ${route}` : name),
     askChange: (plate: string) => `Give ${plate}?`,
     askSwap: (plate: string, name: string) => `Swap with ${name}?`,
-    swapBody: (mine: string, theirs: string, name: string) => `${theirs} goes to this shift and ${mine} goes to ${name}. Both drivers get a message.`,
-    swapBodyNoVan: (theirs: string, name: string) => `${theirs} goes to this shift; ${name} is left without a van. Both drivers get a message.`,
+    swapBody: (mine: string, theirs: string, name: string) =>
+      `${theirs} goes to this shift and ${mine} goes to ${name}. Both drivers get a message.`,
+    swapBodyNoVan: (theirs: string, name: string) =>
+      `${theirs} goes to this shift; ${name} is left without a van. Both drivers get a message.`,
     changeBody: "The driver gets a message with the new van.",
     checkedNote: (plate: string) => `They already checked ${plate}, so they check the new van before clocking in.`,
     confirm: "Change van",
@@ -292,7 +300,14 @@ const en = {
     trendHint: "Clocked in at most 15 minutes after the start. The number under each bar is the week.",
     drivers: "Drivers",
     sortBy: "Sort",
-    sorts: { onTime: "Least on time", absence: "Most absent", damage: "Most damage", fines: "Most fines", shifts: "Most shifts", name: "Name" },
+    sorts: {
+      onTime: "Least on time",
+      absence: "Most absent",
+      damage: "Most damage",
+      fines: "Most fines",
+      shifts: "Most shifts",
+      name: "Name",
+    },
     you: "You",
     short: {
       shifts: (n: number) => (n === 1 ? "1 shift" : `${n} shifts`),
@@ -307,7 +322,8 @@ const en = {
 
   hours: {
     pageTitle: "Hours",
-    intro: "Check the times of your team's shifts and approve them. Approved hours are final: they go to payroll and the driver gets a message.",
+    intro:
+      "Check the times of your team's shifts and approve them. Approved hours are final: they go to payroll and the driver gets a message.",
     notReady: "Approving hours is not switched on yet.",
     today: "Today",
     yesterday: "Yesterday",

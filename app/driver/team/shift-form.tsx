@@ -16,6 +16,16 @@ import { ErrorLine, FieldLabel, SheetHead } from "./sheet-parts";
 
 const TIME = /^\d{2}:\d{2}$/;
 
+/** Minutes from..to of a shift's times; an end at or before the start is the next morning. Null when a time is missing. */
+function span(start: string | null, end: string | null): [number, number] | null {
+  if (!start || !end || !TIME.test(start.slice(0, 5)) || !TIME.test(end.slice(0, 5))) return null;
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const from = min(start);
+  let to = min(end);
+  if (to <= from) to += 24 * 60;
+  return [from, to];
+}
+
 /**
  * Adds a shift, or changes one (`shift`), at the team leader's depots: who,
  * which day of the week (today or later), the depot, times, route and a note
@@ -87,9 +97,20 @@ export function ShiftForm({
   const alsoText = (o: TeamDriverOption) => {
     const other = o.planned.filter((p) => p.id !== shift?.id);
     if (!other.length) return null;
-    return t.busy.also(other.map((p) => `${p.startsAt && p.endsAt ? `${p.startsAt}–${p.endsAt}` : (p.startsAt ?? "")} ${p.route ?? p.depot}`.trim()).join(", "));
+    return t.busy.also(
+      other
+        .map((p) => `${p.startsAt && p.endsAt ? `${p.startsAt}–${p.endsAt}` : (p.startsAt ?? "")} ${p.route ?? p.depot}`.trim())
+        .join(", "),
+    );
   };
   const picked = list?.find((o) => o.id === driver) ?? null;
+  // Their other shifts that day whose times overlap these (unknown times count, as in Planning): allowed, with a warning.
+  const mine = span(start, end);
+  const clash = (picked?.planned ?? []).filter((p) => {
+    if (p.id === shift?.id) return false;
+    const other = span(p.startsAt, p.endsAt);
+    return !mine || !other || (mine[0] < other[1] && other[0] < mine[1]);
+  });
   const dayList = shift && !days.includes(shift.day) ? [shift.day, ...days] : days;
 
   async function save() {
@@ -123,13 +144,29 @@ export function ShiftForm({
 
   return (
     <>
-      <SheetHead id="team-sheet-title" title={shift ? t.titleEdit : t.titleAdd} busy={saving} backLabel={tAll.vans.back} closeLabel={tAll.sheet.close} onBack={onBack} onClose={onClose} />
+      <SheetHead
+        id="team-sheet-title"
+        title={shift ? t.titleEdit : t.titleAdd}
+        busy={saving}
+        backLabel={tAll.vans.back}
+        closeLabel={tAll.sheet.close}
+        onBack={onBack}
+        onClose={onClose}
+      />
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
-        style={{ display: "flex", flexDirection: "column", gap: 14, overflowY: "auto", maxHeight: "70dvh", margin: "0 -4px", padding: "2px 4px" }}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 14,
+          overflowY: "auto",
+          maxHeight: "70dvh",
+          margin: "0 -4px",
+          padding: "2px 4px",
+        }}
       >
         <div>
           <FieldLabel htmlFor="sf-day">{t.day}</FieldLabel>
@@ -152,7 +189,13 @@ export function ShiftForm({
               const why = busyText(o);
               return (
                 <option key={o.id} value={o.id} disabled={!!why}>
-                  {why ? `${o.name} · ${why}` : alsoText(o) ? `${o.name} · ${alsoText(o)}` : o.licences ? `${o.name} · ${o.licences}` : o.name}
+                  {why
+                    ? `${o.name} · ${why}`
+                    : alsoText(o)
+                      ? `${o.name} · ${alsoText(o)}`
+                      : o.licences
+                        ? `${o.name} · ${o.licences}`
+                        : o.name}
                 </option>
               );
             })}
@@ -212,6 +255,26 @@ export function ShiftForm({
         </div>
 
         {!shift && <p style={{ ...muted, fontSize: 13, margin: "-4px 4px 0" }}>{t.vanAfter}</p>}
+        {clash.length > 0 && (
+          <p
+            role="status"
+            style={{
+              margin: 0,
+              padding: "10px 12px",
+              borderRadius: 14,
+              fontSize: 14,
+              fontWeight: 600,
+              background: "var(--warn-bg)",
+              color: "var(--warn)",
+            }}
+          >
+            {t.busy.overlapWarn(
+              clash
+                .map((p) => `${p.startsAt && p.endsAt ? `${p.startsAt.slice(0, 5)}–${p.endsAt.slice(0, 5)} ` : ""}${p.route ?? p.depot}`)
+                .join(", "),
+            )}
+          </p>
+        )}
         {error && <ErrorLine text={error} />}
         <button type="submit" className="drv-cta press" disabled={saving || !list}>
           {saving ? t.saving : shift ? t.save : t.add}
